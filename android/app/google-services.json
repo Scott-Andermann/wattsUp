@@ -1,0 +1,46 @@
+{
+  "project_info": {
+    "project_number": "649414919936",
+    "project_id": "wattsup-d8407",
+    "storage_bucket": "wattsup-d8407.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:649414919936:android:6f1e2114110478a2e2d5e5",
+        "android_client_info": {
+          "package_name": "com.sandermann.wattsup"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "649414919936-acmu9a1grhc66c6rf070vf1egcj0dagl.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBaIedviMEwS4BU425ZQ0HHtDKgirtU-IY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "649414919936-acmu9a1grhc66c6rf070vf1egcj0dagl.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "649414919936-aklki1cpo3bcb60a6pvfpfmepr3cklpu.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.sandermann.wattsup"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
