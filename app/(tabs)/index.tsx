@@ -1,75 +1,131 @@
 import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import { useRouter } from 'expo-router';
+import { Pressable, ScrollView, StyleSheet } from 'react-native';
 
-import { HelloWave } from '@/components/HelloWave';
-import ParallaxScrollView from '@/components/ParallaxScrollView';
 import { ThemedText } from '@/components/ThemedText';
 import { ThemedView } from '@/components/ThemedView';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export default function HomeScreen() {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+
   return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+    <ThemedView style={[styles.container, { paddingTop: insets.top }]}>
+      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+        {/* User Info Section */}
+        <ThemedView style={styles.userInfoSection}>
+          <Image 
+            source={{ uri: 'https://placehold.co/100x100?text=Profile' }} 
+            style={styles.profileImage}
+          />
+          <ThemedView style={styles.userDetails}>
+            <ThemedText type="subtitle">User 123</ThemedText>
+            <ThemedText>FTP: 278W</ThemedText>
+            <ThemedText>Rides: 24</ThemedText>
+          </ThemedView>
+        </ThemedView>
+
+        {/* Featured Ride Section */}
+        <ThemedView style={styles.section}>
+          <ThemedText type="subtitle" style={styles.sectionHeader}>Featured Ride</ThemedText>
+          <Pressable 
+            style={styles.chartPlaceholder}
+            onPress={() => console.log('Featured Ride Chart pressed')}
+          >
+            <ThemedText>Chart</ThemedText>
+          </Pressable>
+        </ThemedView>
+
+        {/* Last Ride Section */}
+        <ThemedView style={styles.section}>
+          <ThemedText type="subtitle" style={styles.sectionHeader}>Last Ride</ThemedText>
+          <Pressable 
+            style={styles.chartPlaceholder}
+            onPress={() => console.log('Last Ride Chart pressed')}
+          >
+            <ThemedText>Chart</ThemedText>
+          </Pressable>
+        </ThemedView>
+
+        {/* Action Buttons Section */}
+        <ThemedView style={styles.buttonSection}>
+          <Pressable 
+            style={({ pressed }) => [styles.button, pressed && styles.buttonPressed]}
+            onPress={() => router.push('/build')}
+          >
+            <ThemedText type="defaultSemiBold">Build a Ride</ThemedText>
+          </Pressable>
+
+          <Pressable 
+            style={({ pressed }) => [styles.button, pressed && styles.buttonPressed]}
+            onPress={() => router.push('../search')}
+          >
+            <ThemedText type="defaultSemiBold">Search</ThemedText>
+          </Pressable>
+        </ThemedView>
+      </ScrollView>
+    </ThemedView>
   );
 }
 
 const styles = StyleSheet.create({
-  titleContainer: {
+  container: {
+    flex: 1,
+  },
+  scrollContent: {
+    padding: 24,
+    gap: 24,
+    paddingBottom: 72,
+  },
+  userInfoSection: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 20,
+    marginBottom: 10,
   },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
+  profileImage: {
+    width: 100,
+    height: 100,
+    borderRadius: 12,
+    backgroundColor: '#ccc',
   },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
+  userDetails: {
+    gap: 4,
+  },
+  section: {
+    gap: 12,
+  },
+  sectionHeader: {
+    fontSize: 18,
+    fontWeight: '600',
+  },
+  chartPlaceholder: {
+    height: 180,
+    borderRadius: 20,
+    borderWidth: 2,
+    borderColor: '#333',
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderStyle: 'solid',
+  },
+  buttonSection: {
+    gap: 16,
+    marginTop: 10,
+    paddingBottom: 24,
+  },
+  button: {
+    height: 56,
+    borderRadius: 16,
+    borderWidth: 2,
+    borderColor: '#333',
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderStyle: 'solid',
+    backgroundColor: 'transparent',
+  },
+  buttonPressed: {
+    opacity: 0.7,
+    backgroundColor: 'rgba(0,0,0,0.05)',
   },
 });

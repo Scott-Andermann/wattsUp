@@ -10,7 +10,7 @@ import { IconSymbol } from '@/components/ui/IconSymbol';
 import { getAuth, signOut } from '@react-native-firebase/auth';
 import { Alert, TouchableOpacity } from 'react-native';
 
-export default function TabTwoScreen() {
+export default function SettingsScreen() {
   return (
     <ParallaxScrollView
       headerBackgroundColor={{ light: '#D0D0D0', dark: '#353636' }}
