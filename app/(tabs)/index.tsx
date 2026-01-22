@@ -4,29 +4,38 @@ import { Pressable, ScrollView, StyleSheet } from 'react-native';
 
 import { ThemedText } from '@/components/ThemedText';
 import { ThemedView } from '@/components/ThemedView';
+import { getUserProfile } from '@/services/firestore';
+import { useQuery } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export default function HomeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
 
+   const { data: profile, isLoading: isFetching } = useQuery({
+    queryKey: ["userProfile"],
+    queryFn: getUserProfile,
+  });
+
   return (
     <ThemedView style={[styles.container, { paddingTop: insets.top }]}>
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         {/* User Info Section */}
-        <Pressable onPress={() => router.push('/profile')}  >
-          <ThemedView style={styles.userInfoSection}>
-            <Image 
-              source={{ uri: 'https://placehold.co/100x100?text=Profile' }} 
-              style={styles.profileImage}
-              />
-            <ThemedView style={styles.userDetails}>
-              <ThemedText type="subtitle">User 123</ThemedText>
-              <ThemedText>FTP: 278W</ThemedText>
-              <ThemedText>Rides: 24</ThemedText>
+        {profile ? 
+          <Pressable onPress={() => router.push('/profile')}  >
+            <ThemedView style={styles.userInfoSection}>
+              <Image 
+                source={{ uri: 'https://placehold.co/100x100?text=Profile' }} 
+                style={styles.profileImage}
+                />
+              <ThemedView style={styles.userDetails}>
+                <ThemedText type="subtitle">{profile.name}</ThemedText>
+                <ThemedText>FTP: 278W</ThemedText>
+                <ThemedText>Rides: {profile.rides ?? 0}</ThemedText>
+              </ThemedView>
             </ThemedView>
-          </ThemedView>
-        </Pressable>
+          </Pressable>
+        : null }
 
         {/* Featured Ride Section */}
         <ThemedView style={styles.section}>

@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import { Platform, Pressable, StyleSheet } from 'react-native';
 
 import { Collapsible } from '@/components/Collapsible';
 import { ExternalLink } from '@/components/ExternalLink';
@@ -8,9 +8,11 @@ import { ThemedText } from '@/components/ThemedText';
 import { ThemedView } from '@/components/ThemedView';
 import { IconSymbol } from '@/components/ui/IconSymbol';
 import { getAuth, signOut } from '@react-native-firebase/auth';
+import { useRouter } from 'expo-router';
 import { Alert, TouchableOpacity } from 'react-native';
 
 export default function SettingsScreen() {
+  const router = useRouter();
   return (
     <ParallaxScrollView
       headerBackgroundColor={{ light: '#D0D0D0', dark: '#353636' }}
@@ -25,6 +27,16 @@ export default function SettingsScreen() {
       <ThemedView style={styles.titleContainer}>
         <ThemedText type="title">Explore</ThemedText>
       </ThemedView>
+      
+      <Pressable 
+        style={[styles.profileButton, { backgroundColor: '#007AFF15' }]} 
+        onPress={() => router.push('/profile')}
+      >
+        <IconSymbol name="person.fill" size={24} color="#007AFF" />
+        <ThemedText style={styles.profileButtonText}>Edit Profile</ThemedText>
+        <IconSymbol name="chevron.right" size={20} color="#007AFF" />
+      </Pressable>
+
       <ThemedText>This app includes example code to help you get started.</ThemedText>
       <Collapsible title="File-based routing">
         <ThemedText>
@@ -130,5 +142,19 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontWeight: 'bold',
     fontSize: 16,
+  },
+  profileButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 16,
+    borderRadius: 16,
+    marginVertical: 12,
+    gap: 12,
+  },
+  profileButtonText: {
+    flex: 1,
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#007AFF',
   },
 });
