@@ -14,24 +14,26 @@ export default function HomeScreen() {
     <ThemedView style={[styles.container, { paddingTop: insets.top }]}>
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         {/* User Info Section */}
-        <ThemedView style={styles.userInfoSection}>
-          <Image 
-            source={{ uri: 'https://placehold.co/100x100?text=Profile' }} 
-            style={styles.profileImage}
-          />
-          <ThemedView style={styles.userDetails}>
-            <ThemedText type="subtitle">User 123</ThemedText>
-            <ThemedText>FTP: 278W</ThemedText>
-            <ThemedText>Rides: 24</ThemedText>
+        <Pressable onPress={() => router.push('/profile')}  >
+          <ThemedView style={styles.userInfoSection}>
+            <Image 
+              source={{ uri: 'https://placehold.co/100x100?text=Profile' }} 
+              style={styles.profileImage}
+              />
+            <ThemedView style={styles.userDetails}>
+              <ThemedText type="subtitle">User 123</ThemedText>
+              <ThemedText>FTP: 278W</ThemedText>
+              <ThemedText>Rides: 24</ThemedText>
+            </ThemedView>
           </ThemedView>
-        </ThemedView>
+        </Pressable>
 
         {/* Featured Ride Section */}
         <ThemedView style={styles.section}>
           <ThemedText type="subtitle" style={styles.sectionHeader}>Featured Ride</ThemedText>
           <Pressable 
             style={styles.chartPlaceholder}
-            onPress={() => console.log('Featured Ride Chart pressed')}
+            onPress={() => router.push({pathname: '../ride', params: {id: 2, type: "featured"}})}
           >
             <ThemedText>Chart</ThemedText>
           </Pressable>
@@ -42,7 +44,7 @@ export default function HomeScreen() {
           <ThemedText type="subtitle" style={styles.sectionHeader}>Last Ride</ThemedText>
           <Pressable 
             style={styles.chartPlaceholder}
-            onPress={() => console.log('Last Ride Chart pressed')}
+            onPress={() => router.push({pathname: '../ride', params: {id: 1, type: "last"}})}
           >
             <ThemedText>Chart</ThemedText>
           </Pressable>
