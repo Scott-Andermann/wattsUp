@@ -3,10 +3,13 @@ import { ThemedView } from "@/components/ThemedView";
 import { IconSymbol } from "@/components/ui/IconSymbol";
 import { useThemeColor } from "@/hooks/useThemeColor";
 import { getUserProfile, updateUserProfile, UserProfile } from "@/services/firestore";
+import { getProfileImage, saveProfileImage } from "@/services/storage";
 import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Image } from "expo-image";
+import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
-import React from "react";
+import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -27,6 +30,8 @@ const ProfileScreen = () => {
   const inputBgColor = useThemeColor({ light: "#f8f8f8", dark: "#252323" }, "background");
   const borderColor = useThemeColor({ light: "#eee", dark: "#333" }, "icon");
   const placeholderColor = useThemeColor({ light: "#999", dark: "#666" }, "text");
+
+  const [localImage, setLocalImage] = useState<string | null>(null);
 
   const { data: profile, isLoading: isFetching } = useQuery({
     queryKey: ["userProfile"],
@@ -56,6 +61,30 @@ const ProfileScreen = () => {
       mutation.mutate(value);
     },
   });
+
+  useEffect(() => {
+    const loadImage = async () => {
+      const uri = await getProfileImage();
+      if (uri) setLocalImage(uri);
+    };
+    loadImage();
+  }, []);
+
+  const pickImage = async () => {
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.7,
+    });
+
+    if (!result.canceled) {
+      const uri = result.assets[0].uri;
+      setLocalImage(uri);
+      await saveProfileImage(uri);
+      // We can also invalidate a local cache if needed, but for now we just update state
+    }
+  };
 
   if (isFetching) {
     return (
@@ -89,9 +118,16 @@ const ProfileScreen = () => {
           </View>
 
           <View style={styles.avatarContainer}>
-            <View style={[styles.avatarPlaceholder, { backgroundColor: tintColor + "15" }]}>
-              <IconSymbol name="person.fill" size={60} color={tintColor} />
-            </View>
+            <Pressable onPress={pickImage} style={({ pressed }) => [styles.avatarPlaceholder, { backgroundColor: tintColor + "15", opacity: pressed ? 0.7 : 1 }]}>
+              {localImage ? (
+                <Image source={{ uri: localImage }} style={styles.avatarImage} />
+              ) : (
+                <IconSymbol name="person.fill" size={60} color={tintColor} />
+              )}
+              <View style={[styles.editBadge, { backgroundColor: tintColor }]}>
+                <IconSymbol name="paperplane.fill" size={12} color="#fff" />
+              </View>
+            </Pressable>
           </View>
 
           <View style={styles.form}>
@@ -236,6 +272,24 @@ const styles = StyleSheet.create({
     alignItems: "center",
     borderWidth: 4,
     borderColor: "rgba(0,0,0,0.05)",
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  avatarImage: {
+    width: '100%',
+    height: '100%',
+  },
+  editBadge: {
+    position: 'absolute',
+    bottom: 8,
+    right: 8,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 2,
+    borderColor: '#fff',
   },
   form: {
     gap: 24,

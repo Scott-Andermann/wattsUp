@@ -1,21 +1,34 @@
 import { Image } from 'expo-image';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
+import React, { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet } from 'react-native';
 
 import { ThemedText } from '@/components/ThemedText';
 import { ThemedView } from '@/components/ThemedView';
 import { getUserProfile } from '@/services/firestore';
+import { getProfileImage } from '@/services/storage';
 import { useQuery } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export default function HomeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const [localImage, setLocalImage] = useState<string | null>(null);
 
-   const { data: profile, isLoading: isFetching } = useQuery({
+  const { data: profile } = useQuery({
     queryKey: ["userProfile"],
     queryFn: getUserProfile,
   });
+
+  useFocusEffect(
+    useCallback(() => {
+      const loadImage = async () => {
+        const uri = await getProfileImage();
+        setLocalImage(uri);
+      };
+      loadImage();
+    }, [])
+  );
 
   return (
     <ThemedView style={[styles.container, { paddingTop: insets.top }]}>
@@ -25,7 +38,7 @@ export default function HomeScreen() {
           <Pressable onPress={() => router.push('/profile')}  >
             <ThemedView style={styles.userInfoSection}>
               <Image 
-                source={{ uri: 'https://placehold.co/100x100?text=Profile' }} 
+                source={localImage ? { uri: localImage } : { uri: 'https://placehold.co/100x100?text=Profile' }} 
                 style={styles.profileImage}
                 />
               <ThemedView style={styles.userDetails}>

@@ -6,6 +6,7 @@ export interface UserProfile {
   age?: number;
   weight?: number;
   height?: number;
+  ftp?: number;
   updatedAt?: any;
   rides?: number;
 }
