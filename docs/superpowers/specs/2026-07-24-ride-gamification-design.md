@@ -175,8 +175,9 @@ interface CrackConfig {
 
 - **Automatic:** during `isWork` landmarks only, if `watts < targetWatts * (1 - shortfallPct)`
   continuously for `sustainedSec`, the ride latches as `cracked`. Warmup, recovery, and cooldown
-  landmarks are never evaluated. The latch is permanent for the ride — a rider who blows up and
-  then rallies still cracked.
+  landmarks are never evaluated. The latch holds for the rest of the *ride* — a rider who blows
+  up and then rallies still cracked. Only the rider can clear it, and only once the ride has
+  ended (via an "I have to go" exit or the post-ride confirmation below).
 - **Explicit early exit:** a rider ending before the stage completes picks a reason, and **that
   reason is authoritative**:
   - **"I'm cooked"** → `cracked`.
@@ -192,15 +193,32 @@ The division of labour that falls out:
 
 | Ride ended by | `cracked` determined by |
 |---|---|
-| Finishing the stage | The detector alone — a rider who quietly soft-pedals the last two intervals to the finish is still recorded as cracked. |
+| Finishing the stage | The detector, **subject to post-ride confirmation** — a rider who quietly soft-pedals the last two intervals to the finish is still caught, but gets the final word on it. |
 | Exiting early | The rider's stated reason alone. |
+
+Two mechanisms keep an honest rider from being mislabeled on a ride they *did* finish — the case
+an exit prompt never reaches:
+
+- **Pause** (`pause` / `resume` actions). While paused, ticks accumulate `pausedSec` and nothing
+  else: no elapsed time, no landmark progress, no burn or regen, and the detector does not run.
+  `shortfallSec` resets to 0 on resume, so a dip from before the break cannot carry across it.
+  This is the root-cause fix for conversations, mechanicals, and bottle refills.
+- **Post-ride confirmation** (`reclassify` action). Offered *only* when a detector latch fired on
+  a ride the rider finished — never after a clean ride, and never after an early exit where they
+  already gave a reason. The prompt names the moment (`crackAtElapsedSec`, e.g. "you dropped off
+  target at 24:00 — blow up, or a break?") and lets them reclassify.
+
+Pause is the clean path; the confirmation is the safety net for the ride where they forgot to
+reach for it.
 
 Outcome is therefore **two independent fields, not one enum** — which is what correctly handles
 the rider who blows up mid-workout and still limps to the finish:
 
 ```ts
-cracked: boolean;                    // latched by the detector or by an "I'm cooked" exit
+cracked: boolean;                    // latched by the detector or an "I'm cooked" exit;
+                                     // clearable by the rider once the ride has ended
 burnAtCrackJ: number | null;         // burnedJ at the moment it latched
+crackAtElapsedSec: number | null;    // when it latched, for the post-ride prompt
 endReason: "completed" | "abandoned";
 ```
 
@@ -216,7 +234,12 @@ two of them:
 - **Upper bound — "crack burn":** `min(burnAtCrackJ)` across rides where `cracked === true`.
 
 ```ts
-estimateCapacity(rideOutcomes, opts): { lowerJ, upperJ, sampleCount }
+estimateCapacity(rideOutcomes, opts): {
+  lowerJ: number | null;    // null until any non-cracked ride exists in the window
+  upperJ: number | null;    // null at cold start — no cracked ride yet
+  inverted: boolean;        // lowerJ > upperJ; expected, see below
+  sampleCount: number;
+}
 ```
 
 Computed over a **rolling window (default 90 days)** rather than all-time, for two reasons: one
@@ -256,8 +279,11 @@ interface RideState {
   setResults: EffortSetResult[];        // finalized as each set completes
   effort: EffortBudgetState;
   shortfallSec: number;                 // consecutive under-target seconds, resets on recovery
+  paused: boolean;
+  pausedSec: number;                    // total time spent paused
   cracked: boolean;
   burnAtCrackJ: number | null;
+  crackAtElapsedSec: number | null;     // when the latch fired, for the post-ride prompt
   status: "active" | "ended";
   endReason: "completed" | "abandoned" | null;
 }
@@ -272,16 +298,20 @@ than something inferred from the tick stream:
 ```ts
 type RideAction =
   | { type: "tick"; watts: number; hr: number; dt: number }
-  | { type: "end"; reason: "abandoned" | "cracked" };   // rider-supplied exit reason
+  | { type: "pause" }
+  | { type: "resume" }                                  // also resets shortfallSec
+  | { type: "end"; reason: "abandoned" | "cracked" }    // rider-supplied exit reason
+  | { type: "reclassify"; cracked: boolean };           // post-ride only
 ```
 
-On `tick`:
+On `tick`: if `paused`, add `dt` to `pausedSec` and return — nothing else advances. Otherwise:
 1. Advance `elapsedSec` and `landmarkProgressSec`.
 2. Accumulate into the current landmark (watt sum, max, time-in-zone) and, if that landmark
    belongs to an effort set, into that set's accumulator.
 3. Call `updateBudget`.
 4. If the current landmark `isWork`, update `shortfallSec`; on crossing `sustainedSec`, latch
-   `cracked = true` and record `burnAtCrackJ` (only the first latch writes).
+   `cracked = true` and record `burnAtCrackJ` and `crackAtElapsedSec` (only the first latch
+   writes).
 5. On landmark completion (`landmarkProgressSec >= durationSec`): advance the index, reset
    `shortfallSec`; if this was a set's final rep, finalize an `EffortSetResult` (avg watts
    across the set's work intervals) and flag `isNewPR` against `loadedPRs[patternKey]`.
@@ -297,13 +327,17 @@ not finish the stage." The `cracked` flag is what separates them, and the two ar
 `cracked === false && endReason === "abandoned"` is the unpenalized "I have to go" case, which
 still contributes a survived-burn lower bound.
 
+On `reclassify` (rejected unless `status === "ended"`): set `cracked` to the rider's answer,
+clearing `burnAtCrackJ` and `crackAtElapsedSec` when set to `false`. Persistence runs **after**
+any reclassification, so a corrected label is what reaches the capacity model.
+
 Effort-set PRs fall out correctly for early exits with no extra handling: sets are only
 finalized when their last rep completes, so a set cut short by an exit simply never produces a
 result, while sets finished before the exit still count.
 
 Pure selectors for the future UI: `selectCurrentLandmark`, `selectStoryProgressPct`,
-`selectMatchesBurned`, `selectCapacityBracket`, `selectCracked`, `selectSetResults`,
-`selectNewPRs`.
+`selectMatchesBurned`, `selectCapacityBracket`, `selectCracked`, `selectPaused`,
+`selectNeedsCrackConfirmation`, `selectSetResults`, `selectNewPRs`.
 
 ## Record Persistence (`services/effortRecords.ts`)
 
@@ -322,7 +356,7 @@ Ride outcomes are stored separately, since they feed the capacity model rather t
 
 - Collection: `users/{uid}/rideOutcomes/{rideId}` →
   `{ rideId, workoutSignature, endedAt, ftpAtRide, totalBurnJ, peakBurnJ, cracked,
-     burnAtCrackJ, endReason }`.
+     burnAtCrackJ, crackAtElapsedSec, pausedSec, endReason }`.
 - `ftpAtRide` is stored explicitly so a burn total is always interpretable against the threshold
   it was measured with — this is what makes the "absolute joules" choice safe over months.
 - **`loadRecentOutcomes(windowDays): Promise<RideOutcome[]>`** — feeds `estimateCapacity`.
@@ -350,7 +384,8 @@ Pure units, no device needed:
   duration bucketing and tolerance; `patternKey` formatting.
 - **effortBudget** — burn above threshold, regen below, floor at zero, peak high-water tracking.
 - **crackDetector** — latches only after `sustainedSec` *consecutive* under-target seconds;
-  resets on recovery; ignores non-work landmarks; stays latched after a rally.
+  resets on recovery; ignores non-work landmarks; stays latched after a rally; never advances
+  while paused.
 - **capacity** — bracket from mixed outcomes; `abandoned` rides raise the lower bound;
   `cracked` rides set the upper bound; rides outside the window are excluded.
 - **rideReducer** — scripted tick arrays → correct landmark finalization, set avg-power, live PR
@@ -359,6 +394,12 @@ Pure units, no device needed:
   finish (→ stays `cracked`); `"I have to go"` exit with no prior shortfall (→ not cracked);
   `"I have to go"` exit *after* a shortfall latched (→ latch **cleared**, not cracked);
   `"I'm cooked"` exit with no prior shortfall (→ `cracked`).
+- **rideReducer, pause & reclassify** — a long zero-watt pause mid-work-interval advances only
+  `pausedSec` and never latches (the conversation case); `shortfallSec` resets across a
+  pause/resume so a pre-break dip cannot carry over; `reclassify` on an ended ride clears the
+  latch and its metadata; `reclassify` is rejected while `status === "active"`;
+  `selectNeedsCrackConfirmation` is true only for a detector latch on a `completed` ride and
+  false after a clean ride or an early exit.
 - **effortRecords** — against a mocked Firestore: PR diff writes only improvements; outcome doc
   written for abandoned rides; `rides` increments only on `completed`.
 
