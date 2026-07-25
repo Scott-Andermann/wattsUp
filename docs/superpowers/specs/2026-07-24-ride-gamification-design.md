@@ -177,15 +177,23 @@ interface CrackConfig {
   continuously for `sustainedSec`, the ride latches as `cracked`. Warmup, recovery, and cooldown
   landmarks are never evaluated. The latch is permanent for the ride — a rider who blows up and
   then rallies still cracked.
-- **Explicit early exit:** a rider ending before the stage completes picks a reason. The two
-  paths must stay separate, because one feeds the fitness model and the other must not:
+- **Explicit early exit:** a rider ending before the stage completes picks a reason, and **that
+  reason is authoritative**:
   - **"I'm cooked"** → `cracked`.
-  - **"I have to go"** → `abandoned`, **no penalty**.
-- **The automatic detector outranks a clean-exit claim.** If a shortfall crack had already
-  latched *before* the rider tapped exit, the ride stays `cracked` whatever reason they give —
-  the failure already happened. The exit reason only classifies an *otherwise-clean* early exit.
-  This keeps the capacity estimate honest while never falsely penalizing a rider who was on
-  target right up to the moment life intervened.
+  - **"I have to go"** → **not** cracked, no penalty — and this **clears any latch the detector
+    already set**.
+- **The rider's stated reason outranks the detector.** Soft-pedalling through a two-minute
+  conversation before deciding to head home is, to the detector, indistinguishable from blowing
+  up. wattsUp is meant to be encouraging, so ambiguous cases resolve in the rider's favour. A
+  rider who misreports distorts only their own capacity estimate — a cost they alone bear, and a
+  poor reason to call an honest rider a failure.
+
+The division of labour that falls out:
+
+| Ride ended by | `cracked` determined by |
+|---|---|
+| Finishing the stage | The detector alone — a rider who quietly soft-pedals the last two intervals to the finish is still recorded as cracked. |
+| Exiting early | The rider's stated reason alone. |
 
 Outcome is therefore **two independent fields, not one enum** — which is what correctly handles
 the rider who blows up mid-workout and still limps to the finish:
@@ -215,6 +223,17 @@ Computed over a **rolling window (default 90 days)** rather than all-time, for t
 bad day (illness, heat, no sleep) shouldn't permanently depress the upper bound, and the window
 stops the bracket mixing rides recorded against materially different FTPs. The bracket rising
 across successive windows is the fitness trend the rider actually reads.
+
+**Cold start.** Until the rider has at least one `cracked` ride inside the window there is no
+upper bound. Surface the lower bound alone — "most you've handled: 42 matches" — and show no
+bracket at all. Inventing a ceiling from an FTP formula would undo the entire point of this
+model.
+
+**Inverted brackets are expected, not a bug.** Because an "I have to go" exit is taken at the
+rider's word, the lower bound can legitimately exceed the upper bound (a rider who genuinely
+cracked, reported otherwise, and banked the burn as survived). `estimateCapacity` returns the
+bracket as-is with `inverted: true` rather than clamping or discarding data; callers fall back
+to showing the lower bound alone, exactly as in the cold-start case.
 
 ## Ride Reducer (`rideReducer.ts`) & Selectors (`selectors.ts`)
 
@@ -268,15 +287,15 @@ On `tick`:
    across the set's work intervals) and flag `isNewPR` against `loadedPRs[patternKey]`.
 6. After the last landmark: `status = "ended"`, `endReason = "completed"`.
 
-On `end`: set `status = "ended"`, `endReason = "abandoned"`, and if `reason === "cracked"` latch
-`cracked` (recording `burnAtCrackJ`) unless already latched. An `abandoned` reason never clears
-an existing latch — the detector outranks the claim.
+On `end`: set `status = "ended"` and `endReason = "abandoned"`, then set `cracked` **from the
+supplied reason** — `"cracked"` latches it (recording `burnAtCrackJ` if not already set), and
+`"abandoned"` **clears** both `cracked` and `burnAtCrackJ`. The rider's reason is the final word
+on an early exit.
 
 Note that **both** exit reasons produce `endReason = "abandoned"` — that field means only "did
-not finish the stage." The `cracked` flag is what separates the two, and the fields are read
-together: `cracked === false && endReason === "abandoned"` is the unpenalized "I have to go"
-case that still contributes a survived-burn lower bound, while `cracked === true` excludes the
-ride from that bound regardless of how it ended.
+not finish the stage." The `cracked` flag is what separates them, and the two are read together:
+`cracked === false && endReason === "abandoned"` is the unpenalized "I have to go" case, which
+still contributes a survived-burn lower bound.
 
 Effort-set PRs fall out correctly for early exits with no extra handling: sets are only
 finalized when their last rep completes, so a set cut short by an exit simply never produces a
@@ -336,9 +355,10 @@ Pure units, no device needed:
   `cracked` rides set the upper bound; rides outside the window are excluded.
 - **rideReducer** — scripted tick arrays → correct landmark finalization, set avg-power, live PR
   flagging, completion; a full simulated stage end-to-end. Plus the outcome matrix explicitly:
-  clean completion; crack-then-rally-to-finish; `"I have to go"` exit with no prior shortfall
-  (→ `abandoned`, not cracked); `"I have to go"` exit *after* a shortfall latched (→ stays
-  `cracked`); `"I'm cooked"` exit with no prior shortfall (→ `cracked`).
+  clean completion; soft-pedal to the finish (→ `cracked` by detector); crack-then-rally-to-
+  finish (→ stays `cracked`); `"I have to go"` exit with no prior shortfall (→ not cracked);
+  `"I have to go"` exit *after* a shortfall latched (→ latch **cleared**, not cracked);
+  `"I'm cooked"` exit with no prior shortfall (→ `cracked`).
 - **effortRecords** — against a mocked Firestore: PR diff writes only improvements; outcome doc
   written for abandoned rides; `rides` increments only on `completed`.
 
@@ -346,10 +366,6 @@ Pure units, no device needed:
 
 - **Archetype excluded from `patternKey`** (best 4×2min is unified across climb/sprint). Change
   to include archetype if per-type records are wanted instead.
-- **Capacity needs a cold-start story.** Until a rider has at least one `cracked` ride there is
-  no upper bound, so the bracket is open-ended. Proposed: surface only the survived-burn lower
-  bound ("most you've handled: 42 matches") and show no bracket until the first crack lands.
-  This avoids inventing a fake ceiling from a formula, which is the whole point of the change.
 - **Shortfall defaults (10% / 30s) are guesses** and should be tuned against real rides. They
   are exported constants for exactly that reason.
 
