@@ -10,9 +10,11 @@ Keep the rider engaged through long (1+ hour) structured workouts by turning eac
 into a **stage story** the rider progresses through, layered with two self-referential
 game mechanics:
 
-1. **Effort budget ("matches")** — a depleting, pacing-focused resource that makes each
-   individual ride a decision-making game: spend matches to chase records, but blow through
-   them early and you risk cracking before the stage ends.
+1. **Effort budget ("matches burned")** — an open-ended accumulator of work done above
+   threshold. There is no preset capacity: how many matches a rider can burn before cracking is
+   *learned* from their own history rather than derived from a formula. The burn total doubles
+   as a difficulty rating for the ride and, bracketed against crack events, as a fitness trend
+   against their past self.
 2. **Effort-structure personal records** — bests keyed by the *structure* of an effort set
    (`1×4min`, `4×2min`, `8×30s`), with average power as the number chased. Because records
    cross workouts, they surface genuine fitness progression over time.
@@ -43,8 +45,10 @@ The simulated feed and (later) real BLE are interchangeable tick producers.
   storyGenerator.ts   # generateStage() — procedural, offline, deterministic
   storyEmbellish.ts   # embellishStage() — optional async LLM garnish (isolated boundary)
   effortSets.ts       # detectEffortSets() — group consecutive equal-duration efforts
-  effortBudget.ts     # updateBudget() — simplified W′-balance analogue
-  rideReducer.ts      # initRideState() + rideReducer(state, tick)
+  effortBudget.ts     # updateBudget() — open-ended match-burn accumulator
+  crackDetector.ts    # sustained-shortfall detection → cracked label
+  capacity.ts         # estimateCapacity() — learned bracket from ride history
+  rideReducer.ts      # initRideState() + rideReducer(state, action)
   selectors.ts        # pure selectors for the future UI
   simulatedFeed.ts    # (stage, onTick) => stop — dev/test power producer
   __tests__/          # unit tests per module
@@ -128,30 +132,89 @@ fragmenting into climb-vs-sprint variants. *(Flagged for user veto.)*
 
 ## Effort Budget Engine (`effortBudget.ts`)
 
-A simplified, tunable analogue of the sports-science **W′ balance** model, parameterized off FTP.
+An **open-ended** accumulator of work above threshold. There is no preset capacity and no
+"remaining" number — the engine counts only what the rider has spent. How much they *can* spend
+is learned from history (see Learned Capacity below), never derived from a formula.
 
 ```ts
 interface EffortBudgetConfig {
-  thresholdWatts: number;   // default = ftp
-  capacityJ: number;        // "match book" size, default derived from ftp (tunable)
+  thresholdWatts: number;   // = FTP in effect at ride time (stored on the ride record)
   regenFactor: number;      // 0..1 scaling of below-threshold recovery
+  joulesPerMatch: number;   // display unit: burnedJ / joulesPerMatch => integer "matches"
 }
 interface EffortBudgetState {
-  remainingJ: number;       // current matches, in joules
-  capacityJ: number;
-  cracked: boolean;         // true once remainingJ hits 0 this ride
+  burnedJ: number;          // running total, floored at 0, no ceiling
+  peakBurnedJ: number;      // high-water mark (regen can pull burnedJ back down)
 }
 
 updateBudget(state, watts, dtSec, config): EffortBudgetState
 ```
 
-- Above threshold: `remainingJ -= (watts - threshold) * dt` (burn ∝ how far over).
-- Below threshold: `remainingJ += (threshold - watts) * dt * regenFactor`, capped at `capacityJ`.
-- Clamp `remainingJ` to `[0, capacityJ]`; set `cracked = true` the first time it reaches 0.
-  `cracked` is a persistent signal for the ride, independent of records (records are just best
-  avg power; cracking is a separate pacing outcome the UI can surface).
+- Above threshold: `burnedJ += (watts - threshold) * dt` (burn ∝ how far over).
+- Below threshold: `burnedJ -= (threshold - watts) * dt * regenFactor`, floored at 0.
+- `peakBurnedJ` tracks the maximum `burnedJ` reached, so a rider who digs deep and then recovers
+  still has the depth of that effort on record.
+- **No capacity clamp and no `cracked` flag — cracking is no longer this module's concern.**
 
-Pure function — tested with scripted `(watts, dt)` arrays asserting burn, regen, cap, and crack.
+`joulesPerMatch` defaults to a value scaled off FTP so "matches" reads as a human-friendly
+integer (a hard 4-min effort should cost a handful of matches, not 40 000 of anything).
+
+Pure function — tested with scripted `(watts, dt)` arrays asserting burn, regen, the zero floor,
+and peak tracking.
+
+## Crack Detection & Ride Outcome (`crackDetector.ts`)
+
+Cracking is a **workout-failure label**, detected independently of the burn counter.
+
+```ts
+interface CrackConfig {
+  shortfallPct: number;   // default 0.10 — more than 10% under target counts as shortfall
+  sustainedSec: number;   // default 30 — consecutive seconds required to latch
+}
+```
+
+- **Automatic:** during `isWork` landmarks only, if `watts < targetWatts * (1 - shortfallPct)`
+  continuously for `sustainedSec`, the ride latches as `cracked`. Warmup, recovery, and cooldown
+  landmarks are never evaluated. The latch is permanent for the ride — a rider who blows up and
+  then rallies still cracked.
+- **Explicit early exit:** a rider ending before the stage completes picks a reason. The two
+  paths must stay separate, because one feeds the fitness model and the other must not:
+  - **"I'm cooked"** → `cracked`.
+  - **"I have to go"** → `abandoned`, **no penalty**.
+- **The automatic detector outranks a clean-exit claim.** If a shortfall crack had already
+  latched *before* the rider tapped exit, the ride stays `cracked` whatever reason they give —
+  the failure already happened. The exit reason only classifies an *otherwise-clean* early exit.
+  This keeps the capacity estimate honest while never falsely penalizing a rider who was on
+  target right up to the moment life intervened.
+
+Outcome is therefore **two independent fields, not one enum** — which is what correctly handles
+the rider who blows up mid-workout and still limps to the finish:
+
+```ts
+cracked: boolean;                    // latched by the detector or by an "I'm cooked" exit
+burnAtCrackJ: number | null;         // burnedJ at the moment it latched
+endReason: "completed" | "abandoned";
+```
+
+## Learned Capacity (`capacity.ts`)
+
+Every ride emits one labeled data point, and the rider's true capacity is **bracketed** between
+two of them:
+
+- **Lower bound — "survived burn":** `max(totalBurnJ)` across rides where `cracked === false`.
+  This deliberately **includes `abandoned` rides**: a rider who burned 300 matches and left for
+  a school pickup still demonstrated they could survive 300 matches. Leaving early costs them a
+  workout completion, not evidence.
+- **Upper bound — "crack burn":** `min(burnAtCrackJ)` across rides where `cracked === true`.
+
+```ts
+estimateCapacity(rideOutcomes, opts): { lowerJ, upperJ, sampleCount }
+```
+
+Computed over a **rolling window (default 90 days)** rather than all-time, for two reasons: one
+bad day (illness, heat, no sleep) shouldn't permanently depress the upper bound, and the window
+stops the bracket mixing rides recorded against materially different FTPs. The bracket rising
+across successive windows is the fitness trend the rider actually reads.
 
 ## Ride Reducer (`rideReducer.ts`) & Selectors (`selectors.ts`)
 
@@ -173,25 +236,55 @@ interface RideState {
   perSet: SetAccumulator[];
   setResults: EffortSetResult[];        // finalized as each set completes
   effort: EffortBudgetState;
-  status: "active" | "completed";
+  shortfallSec: number;                 // consecutive under-target seconds, resets on recovery
+  cracked: boolean;
+  burnAtCrackJ: number | null;
+  status: "active" | "ended";
+  endReason: "completed" | "abandoned" | null;
 }
 
 initRideState(stage, config, loadedPRs): RideState
-rideReducer(state, tick /* {watts, hr, dt} */): RideState
+rideReducer(state, action): RideState
 ```
 
-Per tick, the reducer:
-1. Advances `elapsedSec` and `landmarkProgressSec`.
-2. Accumulates into the current landmark (watt sum, max, time-in-zone) and, if the landmark
+The reducer is **action-based**, since ending a ride early is now a first-class event rather
+than something inferred from the tick stream:
+
+```ts
+type RideAction =
+  | { type: "tick"; watts: number; hr: number; dt: number }
+  | { type: "end"; reason: "abandoned" | "cracked" };   // rider-supplied exit reason
+```
+
+On `tick`:
+1. Advance `elapsedSec` and `landmarkProgressSec`.
+2. Accumulate into the current landmark (watt sum, max, time-in-zone) and, if that landmark
    belongs to an effort set, into that set's accumulator.
-3. Calls `updateBudget`.
-4. On landmark completion (`landmarkProgressSec >= durationSec`): advances the index; if this
-   was a set's final rep, finalizes an `EffortSetResult` (avg watts across the set's work
-   intervals) and flags `isNewPR` against `loadedPRs[patternKey]`.
-5. Sets `status = "completed"` after the last landmark.
+3. Call `updateBudget`.
+4. If the current landmark `isWork`, update `shortfallSec`; on crossing `sustainedSec`, latch
+   `cracked = true` and record `burnAtCrackJ` (only the first latch writes).
+5. On landmark completion (`landmarkProgressSec >= durationSec`): advance the index, reset
+   `shortfallSec`; if this was a set's final rep, finalize an `EffortSetResult` (avg watts
+   across the set's work intervals) and flag `isNewPR` against `loadedPRs[patternKey]`.
+6. After the last landmark: `status = "ended"`, `endReason = "completed"`.
+
+On `end`: set `status = "ended"`, `endReason = "abandoned"`, and if `reason === "cracked"` latch
+`cracked` (recording `burnAtCrackJ`) unless already latched. An `abandoned` reason never clears
+an existing latch — the detector outranks the claim.
+
+Note that **both** exit reasons produce `endReason = "abandoned"` — that field means only "did
+not finish the stage." The `cracked` flag is what separates the two, and the fields are read
+together: `cracked === false && endReason === "abandoned"` is the unpenalized "I have to go"
+case that still contributes a survived-burn lower bound, while `cracked === true` excludes the
+ride from that bound regardless of how it ended.
+
+Effort-set PRs fall out correctly for early exits with no extra handling: sets are only
+finalized when their last rep completes, so a set cut short by an exit simply never produces a
+result, while sets finished before the exit still count.
 
 Pure selectors for the future UI: `selectCurrentLandmark`, `selectStoryProgressPct`,
-`selectEffortPct`, `selectCracked`, `selectSetResults`, `selectNewPRs`.
+`selectMatchesBurned`, `selectCapacityBracket`, `selectCracked`, `selectSetResults`,
+`selectNewPRs`.
 
 ## Record Persistence (`services/effortRecords.ts`)
 
@@ -205,6 +298,20 @@ Follows the existing Firestore convention (`users/{uid}`, `merge`).
   `EffortSetResult` against its stored record, write improvements (`achievedAt` =
   `serverTimestamp()`), and increment the profile `rides` counter. Returns which patterns were
   newly set for post-ride display.
+
+Ride outcomes are stored separately, since they feed the capacity model rather than the PR model:
+
+- Collection: `users/{uid}/rideOutcomes/{rideId}` →
+  `{ rideId, workoutSignature, endedAt, ftpAtRide, totalBurnJ, peakBurnJ, cracked,
+     burnAtCrackJ, endReason }`.
+- `ftpAtRide` is stored explicitly so a burn total is always interpretable against the threshold
+  it was measured with — this is what makes the "absolute joules" choice safe over months.
+- **`loadRecentOutcomes(windowDays): Promise<RideOutcome[]>`** — feeds `estimateCapacity`.
+- **`commitRideOutcome(rideState): Promise<void>`** — writes one outcome doc per ride, including
+  `abandoned` ones (they carry a valid survived-burn lower bound).
+
+Only `endReason === "completed"` increments the profile `rides` counter; `abandoned` rides are
+recorded but not counted as completed workouts.
 
 ## Simulated Feed (`simulatedFeed.ts`)
 
@@ -222,16 +329,29 @@ Pure units, no device needed:
   names/theme under a fixed seed.
 - **effortSets** — grouping of consecutive equal-duration efforts; recovery-as-separator;
   duration bucketing and tolerance; `patternKey` formatting.
-- **effortBudget** — burn above threshold, regen below, cap at capacity, crack at zero.
+- **effortBudget** — burn above threshold, regen below, floor at zero, peak high-water tracking.
+- **crackDetector** — latches only after `sustainedSec` *consecutive* under-target seconds;
+  resets on recovery; ignores non-work landmarks; stays latched after a rally.
+- **capacity** — bracket from mixed outcomes; `abandoned` rides raise the lower bound;
+  `cracked` rides set the upper bound; rides outside the window are excluded.
 - **rideReducer** — scripted tick arrays → correct landmark finalization, set avg-power, live PR
-  flagging, completion; a full simulated stage end-to-end.
-- **effortRecords** — against a mocked Firestore: PR diff writes only improvements; `rides`
-  increments.
+  flagging, completion; a full simulated stage end-to-end. Plus the outcome matrix explicitly:
+  clean completion; crack-then-rally-to-finish; `"I have to go"` exit with no prior shortfall
+  (→ `abandoned`, not cracked); `"I have to go"` exit *after* a shortfall latched (→ stays
+  `cracked`); `"I'm cooked"` exit with no prior shortfall (→ `cracked`).
+- **effortRecords** — against a mocked Firestore: PR diff writes only improvements; outcome doc
+  written for abandoned rides; `rides` increments only on `completed`.
 
-## Open Decision Flagged for Review
+## Open Decisions Flagged for Review
 
 - **Archetype excluded from `patternKey`** (best 4×2min is unified across climb/sprint). Change
   to include archetype if per-type records are wanted instead.
+- **Capacity needs a cold-start story.** Until a rider has at least one `cracked` ride there is
+  no upper bound, so the bracket is open-ended. Proposed: surface only the survived-burn lower
+  bound ("most you've handled: 42 matches") and show no bracket until the first crack lands.
+  This avoids inventing a fake ceiling from a formula, which is the whole point of the change.
+- **Shortfall defaults (10% / 30s) are guesses** and should be tuned against real rides. They
+  are exported constants for exactly that reason.
 
 ## Build Sequence (for the implementation plan)
 
@@ -239,7 +359,9 @@ Pure units, no device needed:
 2. `storySignature.ts` → `storyGenerator.ts` (+ tests).
 3. `effortSets.ts` (+ tests).
 4. `effortBudget.ts` (+ tests).
-5. `rideReducer.ts` + `selectors.ts` (+ tests).
-6. `services/effortRecords.ts` (+ mocked-Firestore tests).
-7. `simulatedFeed.ts` + a thin dev hook wiring the reducer to `ride.tsx` to prove the seam.
-8. `storyEmbellish.ts` (optional LLM garnish) last — off the critical path.
+5. `crackDetector.ts` (+ tests).
+6. `rideReducer.ts` + `selectors.ts` (+ tests, incl. the outcome matrix).
+7. `capacity.ts` (+ tests).
+8. `services/effortRecords.ts` — PRs + ride outcomes (+ mocked-Firestore tests).
+9. `simulatedFeed.ts` + a thin dev hook wiring the reducer to `ride.tsx` to prove the seam.
+10. `storyEmbellish.ts` (optional LLM garnish) last — off the critical path.
