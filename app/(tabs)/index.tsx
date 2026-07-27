@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { HudCard } from "@/components/ride/HudCard";
 import { HUD, HUD_MONO } from "@/constants/hud";
 import { getUserProfile } from "@/services/firestore";
+import { Image } from "expo-image";
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -32,7 +33,11 @@ export default function HomeScreen() {
     >
       <HudCard>
         <View style={styles.cardInner}>
-          <View style={styles.glow} pointerEvents="none" />
+          <Image
+            source={require("@/assets/images/home/glow.png")}
+            contentFit="contain"
+            style={styles.glow}
+          />
 
           <View style={styles.header}>
             <Text style={styles.brand}>wattsUp</Text>
@@ -195,8 +200,7 @@ const styles = StyleSheet.create({
     alignSelf: "center",
     width: 224,
     height: 224,
-    borderRadius: 112,
-    backgroundColor: "rgba(245,197,24,0.06)",
+    opacity: 0.25,
   },
   header: {
     flexDirection: "row",
