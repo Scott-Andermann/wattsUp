@@ -1,0 +1,196 @@
+import { notifyManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import React from "react";
+import { Alert } from "react-native";
+
+// React Query batches subscriber notifications via a scheduled macrotask by
+// default, which can land outside any act() scope in tests and flakes a
+// "not wrapped in act" warning. Making notifications synchronous is
+// TanStack's documented fix for testing: https://tanstack.com/query/latest/docs/framework/react/guides/testing
+notifyManager.setNotifyFunction((fn) => fn());
+notifyManager.setBatchNotifyFunction((fn) => fn());
+notifyManager.setScheduler((fn) => fn());
+
+// jest.mock factories are hoisted above imports, so require() is the only option.
+jest.mock("react-native-safe-area-context", () =>
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  require("react-native-safe-area-context/jest/mock").default
+);
+
+const mockPush = jest.fn();
+const mockBack = jest.fn();
+
+jest.mock("expo-router", () => ({
+  useRouter: () => ({ push: mockPush, back: mockBack }),
+  useLocalSearchParams: () => ({ id: mockParamId }),
+}));
+
+jest.mock("@/workouts/resolve", () => ({
+  isCatalogId: (id: string) => id.startsWith("catalog:"),
+  resolveWorkout: (id: string) => mockResolveWorkout(id),
+}));
+
+jest.mock("@/services/workouts", () => ({
+  deleteUserWorkout: (id: string) => mockDeleteUserWorkout(id),
+}));
+
+jest.mock("@/services/firestore", () => ({
+  getUserProfile: jest.fn(),
+}));
+
+import { getUserProfile } from "@/services/firestore";
+import type { Workout } from "@/workouts/types";
+
+import WorkoutDetailScreen from "../[id]";
+
+const mockGetUserProfile = getUserProfile as jest.Mock;
+const mockResolveWorkout = jest.fn();
+const mockDeleteUserWorkout = jest.fn();
+let mockParamId = "catalog:antelope";
+
+const catalogWorkout: Workout = {
+  id: "catalog:antelope",
+  name: "Antelope",
+  description: "Two twenty-minute sweet spot blocks.",
+  source: "catalog",
+  segments: [
+    {
+      kind: "repeat",
+      id: "s0",
+      reps: 2,
+      children: [
+        { id: "c0", duration: 1200, powerValue: 90, powerType: "percent" },
+        { id: "c1", duration: 240, powerValue: 55, powerType: "percent" },
+      ],
+    },
+  ],
+};
+
+const ownWorkout: Workout = {
+  ...catalogWorkout,
+  id: "w1",
+  name: "My Ride",
+  source: "user",
+};
+
+let queryClient: QueryClient;
+
+/**
+ * Lets any already-settled query's update (react-query batches notifications
+ * via a macrotask) reach the component before the test ends and RTL's
+ * auto-cleanup unmounts it — otherwise React logs an "update not wrapped in
+ * act" warning for a state change arriving on an unmounted tree.
+ */
+async function flush() {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+}
+
+function renderScreen() {
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <WorkoutDetailScreen />
+    </QueryClientProvider>
+  );
+}
+
+beforeEach(() => {
+  mockPush.mockReset();
+  mockBack.mockReset();
+  mockResolveWorkout.mockReset();
+  mockDeleteUserWorkout.mockReset();
+  mockGetUserProfile.mockReset();
+  mockGetUserProfile.mockResolvedValue({ ftp: 250 });
+  mockParamId = "catalog:antelope";
+
+  // gcTime: 0 on both queries and mutations so no cache entry lingers past
+  // the test and keeps a timer handle (and the jest worker) alive after
+  // cleanup unmounts. A Mutation schedules its own gc timeout — defaulting
+  // to 5 minutes — the instant it is created, independent of the queries
+  // default, so this screen's delete mutation needs its own override.
+  queryClient = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false, gcTime: 0 },
+      mutations: { gcTime: 0 },
+    },
+  });
+});
+
+afterEach(() => {
+  queryClient.clear();
+  jest.restoreAllMocks();
+});
+
+describe("WorkoutDetailScreen", () => {
+  it("offers Start Ride and Duplicate & Edit for a catalog workout, not Edit or Delete", async () => {
+    mockParamId = "catalog:antelope";
+    mockResolveWorkout.mockResolvedValue(catalogWorkout);
+
+    const view = await renderScreen();
+
+    await waitFor(() => expect(view.getByText("Antelope")).toBeTruthy());
+
+    expect(view.getByTestId("start-ride")).toBeTruthy();
+    expect(view.getByTestId("duplicate-and-edit")).toBeTruthy();
+    expect(view.queryByTestId("edit-workout")).toBeNull();
+    expect(view.queryByTestId("delete-workout")).toBeNull();
+
+    await flush();
+  });
+
+  it("offers Start Ride, Edit and Delete for the rider's own workout, not Duplicate & Edit", async () => {
+    mockParamId = "w1";
+    mockResolveWorkout.mockResolvedValue(ownWorkout);
+
+    const view = await renderScreen();
+
+    await waitFor(() => expect(view.getByText("My Ride")).toBeTruthy());
+
+    expect(view.getByTestId("start-ride")).toBeTruthy();
+    expect(view.getByTestId("edit-workout")).toBeTruthy();
+    expect(view.getByTestId("delete-workout")).toBeTruthy();
+    expect(view.queryByTestId("duplicate-and-edit")).toBeNull();
+
+    await flush();
+  });
+
+  it("deletes only after the destructive confirmation is accepted", async () => {
+    mockParamId = "w1";
+    mockResolveWorkout.mockResolvedValue(ownWorkout);
+    mockDeleteUserWorkout.mockResolvedValue(undefined);
+    const alertSpy = jest.spyOn(Alert, "alert").mockImplementation((_title, _msg, buttons) => {
+      const deleteButton = buttons?.find((b) => b.text === "Delete");
+      deleteButton?.onPress?.();
+    });
+
+    const view = await renderScreen();
+
+    await waitFor(() => expect(view.getByText("My Ride")).toBeTruthy());
+
+    await act(async () => {
+      fireEvent.press(view.getByTestId("delete-workout"));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(alertSpy).toHaveBeenCalled();
+    await waitFor(() => expect(mockDeleteUserWorkout).toHaveBeenCalledWith("w1"));
+    await waitFor(() => expect(mockBack).toHaveBeenCalled());
+
+    await flush();
+  });
+
+  it("shows a not-found state instead of crashing when the workout is gone", async () => {
+    mockParamId = "gone";
+    mockResolveWorkout.mockResolvedValue(null);
+
+    const view = await renderScreen();
+
+    await waitFor(() =>
+      expect(view.getByText("That workout no longer exists.")).toBeTruthy()
+    );
+    expect(view.queryByTestId("start-ride")).toBeNull();
+
+    await flush();
+  });
+});

@@ -56,6 +56,8 @@ export default function RootLayout() {
           <Stack.Screen name="(auth)" options={{ headerShown: false }} />
           <Stack.Screen name="search" options={{ presentation: 'modal', headerShown: true, headerTitle: 'Search', headerStyle: { backgroundColor: '#fff' }, headerTintColor: '#000' }} />
           <Stack.Screen name="ride" options={{ headerShown: false }} />
+          <Stack.Screen name="workout/[id]" options={{ headerShown: false }} />
+          <Stack.Screen name="workout/edit" options={{ headerShown: false }} />
           <Stack.Screen
             name="ride-detail"
             options={{
