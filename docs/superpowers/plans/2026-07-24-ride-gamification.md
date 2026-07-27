@@ -2520,7 +2520,10 @@ describe("buildRideCommit", () => {
   });
 
   it("reports a clean completion", () => {
-    const commit = buildRideCommit(ride(start(), 300, 300), options);
+    // Must ride ON target (350W). At 300W the rider is >10% under the work
+    // landmarks' 350W target, so the detector latches a crack after 30s and
+    // this would not be a clean completion at all.
+    const commit = buildRideCommit(ride(start(), 350, 300), options);
     expect(commit.endReason).toBe("completed");
     expect(commit.cracked).toBe(false);
     expect(commit.burnAtCrackJ).toBeNull();
