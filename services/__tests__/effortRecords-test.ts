@@ -1,0 +1,194 @@
+import type { RideCommit } from '@/game/rideCommit';
+
+// The firestore mock is built entirely inside the jest.mock factory so it has no
+// out-of-scope references. babel-plugin-jest-hoist hoists jest.mock() calls above
+// all imports (including the value import of '@/services/effortRecords' below),
+// so a factory that closes over module-scope consts would read them before they
+// are initialized (a TDZ ReferenceError) the moment the mocked module is actually
+// required. Keeping all mutable state inside the factory and exposing it via a
+// `__state` property on the mocked default export avoids that hazard entirely.
+jest.mock('@react-native-firebase/firestore', () => {
+  const state = {
+    serverTimestamp: { __type: 'serverTimestamp' } as any,
+    docSnapshots: new Map<string, any>(),
+    setCalls: [] as { path: string; data: any; options: any }[],
+    updateCalls: [] as { path: string; data: any }[],
+    outcomeDocs: [] as any[],
+  };
+
+  const makeDoc = (path: string): any => ({
+    get: jest.fn(async () => ({
+      exists: () => state.docSnapshots.has(path),
+      data: () => state.docSnapshots.get(path),
+    })),
+    set: jest.fn(async (data: any, options: any) => {
+      state.setCalls.push({ path, data, options });
+      state.docSnapshots.set(path, { ...(state.docSnapshots.get(path) ?? {}), ...data });
+    }),
+    update: jest.fn(async (data: any) => {
+      state.updateCalls.push({ path, data });
+    }),
+    collection: jest.fn((name: string) => makeCollection(`${path}/${name}`)),
+  });
+
+  const makeCollection = (path: string): any => {
+    const collection: any = {
+      doc: jest.fn((id: string) => makeDoc(`${path}/${id}`)),
+      where: jest.fn(() => collection),
+      get: jest.fn(async () => ({
+        docs: state.outcomeDocs.map((d: any) => ({ data: () => d })),
+      })),
+    };
+    return collection;
+  };
+
+  const mockFirestoreFn: any = jest.fn(() => ({
+    collection: jest.fn((name: string) => makeCollection(name)),
+  }));
+  mockFirestoreFn.FieldValue = {
+    serverTimestamp: jest.fn(() => state.serverTimestamp),
+    increment: jest.fn((n: number) => ({ __type: 'increment', n })),
+  };
+  mockFirestoreFn.__state = state;
+
+  return {
+    __esModule: true,
+    default: mockFirestoreFn,
+  };
+});
+
+jest.mock('@react-native-firebase/auth', () => ({
+  getAuth: jest.fn(() => ({ currentUser: { uid: 'user-1' } })),
+}));
+
+import mockFirestoreDefault from '@react-native-firebase/firestore';
+
+import {
+  commitRideOutcome,
+  commitRideRecords,
+  loadEffortPRs,
+  loadRecentOutcomes,
+} from '@/services/effortRecords';
+
+// Reach into the self-contained mock's tracking state. These are plain aliases
+// (not copies) of the objects the factory above created, so mutating them here
+// (docSnapshots.clear(), etc.) is visible to the mock on the next call.
+const state: any = (mockFirestoreDefault as any).__state;
+const docSnapshots: Map<string, any> = state.docSnapshots;
+const setCalls: { path: string; data: any; options: any }[] = state.setCalls;
+const updateCalls: { path: string; data: any }[] = state.updateCalls;
+const mockServerTimestamp = state.serverTimestamp;
+
+const commit: RideCommit = {
+  rideId: 'ride-1',
+  workoutSignature: 'abcd1234',
+  endedAtMs: 1_700_000_000_000,
+  ftpAtRide: 250,
+  totalBurnJ: 30000,
+  peakBurnJ: 32000,
+  cracked: false,
+  burnAtCrackJ: null,
+  crackAtElapsedSec: null,
+  pausedSec: 0,
+  endReason: 'completed',
+  records: [{ patternKey: '4x120', bestAvgWatts: 320 }],
+  countsAsCompletedRide: true,
+};
+
+beforeEach(() => {
+  docSnapshots.clear();
+  setCalls.length = 0;
+  updateCalls.length = 0;
+  state.outcomeDocs = [];
+  jest.clearAllMocks();
+});
+
+describe('loadEffortPRs', () => {
+  it('returns an empty map when asked for nothing', async () => {
+    expect(await loadEffortPRs([])).toEqual({});
+  });
+
+  it('omits patterns with no stored record', async () => {
+    expect(await loadEffortPRs(['4x120'])).toEqual({});
+  });
+
+  it('returns stored bests keyed by pattern', async () => {
+    docSnapshots.set('users/user-1/effortRecords/4x120', {
+      patternKey: '4x120',
+      bestAvgWatts: 305,
+    });
+    expect(await loadEffortPRs(['4x120'])).toEqual({ '4x120': 305 });
+  });
+});
+
+describe('commitRideRecords', () => {
+  it('writes an improvement with a server timestamp', async () => {
+    await commitRideRecords(commit);
+    const written = setCalls.find((c) => c.path.includes('effortRecords/4x120'));
+    expect(written?.data).toMatchObject({
+      patternKey: '4x120',
+      bestAvgWatts: 320,
+      rideId: 'ride-1',
+      achievedAt: mockServerTimestamp,
+    });
+    expect(written?.options).toEqual({ merge: true });
+  });
+
+  it('does not write when the stored record is already better', async () => {
+    docSnapshots.set('users/user-1/effortRecords/4x120', {
+      patternKey: '4x120',
+      bestAvgWatts: 400,
+    });
+    await commitRideRecords(commit);
+    expect(setCalls.filter((c) => c.path.includes('effortRecords'))).toHaveLength(0);
+  });
+
+  it('increments the rides counter on a completed ride', async () => {
+    await commitRideRecords(commit);
+    expect(setCalls.some((c) => c.path === 'users/user-1')).toBe(true);
+  });
+
+  it('does not increment the rides counter on an abandoned ride', async () => {
+    await commitRideRecords({ ...commit, countsAsCompletedRide: false, records: [] });
+    expect(setCalls.some((c) => c.path === 'users/user-1')).toBe(false);
+  });
+});
+
+describe('commitRideOutcome', () => {
+  it('writes an outcome document for a completed ride', async () => {
+    await commitRideOutcome(commit);
+    const written = setCalls.find((c) => c.path.includes('rideOutcomes/ride-1'));
+    expect(written?.data).toMatchObject({
+      rideId: 'ride-1',
+      ftpAtRide: 250,
+      totalBurnJ: 30000,
+      cracked: false,
+      endReason: 'completed',
+    });
+  });
+
+  it('writes an outcome document for an abandoned ride too', async () => {
+    await commitRideOutcome({ ...commit, endReason: 'abandoned', countsAsCompletedRide: false });
+    const written = setCalls.find((c) => c.path.includes('rideOutcomes/ride-1'));
+    expect(written?.data).toMatchObject({ endReason: 'abandoned' });
+  });
+});
+
+describe('loadRecentOutcomes', () => {
+  it('returns stored outcomes', async () => {
+    state.outcomeDocs = [
+      {
+        rideId: 'ride-0',
+        endedAtMs: 1_699_000_000_000,
+        ftpAtRide: 250,
+        totalBurnJ: 20000,
+        cracked: false,
+        burnAtCrackJ: null,
+        endReason: 'completed',
+      },
+    ];
+    const outcomes = await loadRecentOutcomes(90, 1_700_000_000_000);
+    expect(outcomes).toHaveLength(1);
+    expect(outcomes[0].rideId).toBe('ride-0');
+  });
+});
