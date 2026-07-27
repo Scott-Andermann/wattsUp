@@ -1,0 +1,94 @@
+import { repeat, ride, seg, workout } from "@/workouts/testing/helpers";
+import { MAX_NAME_LEN, validateWorkout } from "@/workouts/validate";
+
+const valid = () => workout([seg("s0", ride(600, 60)), repeat("s1", 3, [ride(120, 100)])]);
+
+const codes = (w: Parameters<typeof validateWorkout>[0]) =>
+  validateWorkout(w).errors.map((e) => e.message);
+
+describe("validateWorkout", () => {
+  it("accepts a well-formed workout", () => {
+    expect(validateWorkout(valid())).toEqual({ ok: true, errors: [] });
+  });
+
+  it("rejects an empty name", () => {
+    expect(codes(workout(valid().segments, { name: "  " }))).toContain("Name is required");
+  });
+
+  it("rejects a name over the length limit", () => {
+    const long = "x".repeat(MAX_NAME_LEN + 1);
+    expect(codes(workout(valid().segments, { name: long }))).toContain(
+      `Name must be ${MAX_NAME_LEN} characters or fewer`
+    );
+  });
+
+  it("rejects a workout with no intervals after expansion", () => {
+    expect(codes(workout([repeat("s0", 4, [])]))).toContain("Workout needs at least one interval");
+  });
+
+  it("rejects an interval shorter than the minimum", () => {
+    expect(codes(workout([seg("s0", ride(4, 60))]))).toContain(
+      "Interval must be between 5s and 4h"
+    );
+  });
+
+  it("rejects an interval longer than the maximum", () => {
+    expect(codes(workout([seg("s0", ride(14401, 60))]))).toContain(
+      "Interval must be between 5s and 4h"
+    );
+  });
+
+  it("rejects a percent target outside 1-200", () => {
+    expect(codes(workout([seg("s0", ride(600, 201))]))).toContain(
+      "Power must be between 1% and 200% FTP"
+    );
+  });
+
+  it("rejects a watts target outside 1-2000", () => {
+    const tooBig = { ...ride(600, 0), powerValue: 2001, powerType: "watts" as const };
+    expect(codes(workout([seg("s0", tooBig)]))).toContain("Power must be between 1W and 2000W");
+  });
+
+  it("applies the same bounds to a ramp's end value", () => {
+    expect(codes(workout([seg("s0", ride(600, 50, 250))]))).toContain(
+      "Power must be between 1% and 200% FTP"
+    );
+  });
+
+  it("rejects reps outside 2-20", () => {
+    expect(codes(workout([repeat("s0", 1, [ride(120, 100)])]))).toContain(
+      "Repeat must be between 2 and 20 reps"
+    );
+    expect(codes(workout([repeat("s0", 21, [ride(120, 100)])]))).toContain(
+      "Repeat must be between 2 and 20 reps"
+    );
+  });
+
+  it("rejects a repeat block with no children", () => {
+    expect(codes(workout([seg("s0", ride(600, 60)), repeat("s1", 3, [])]))).toContain(
+      "Repeat needs at least one interval"
+    );
+  });
+
+  it("rejects a workout longer than six hours", () => {
+    expect(codes(workout([repeat("s0", 6, [ride(3700, 60)])]))).toContain(
+      "Workout must be 6h or shorter"
+    );
+  });
+
+  it("requires percent power on catalog workouts", () => {
+    const wattsInterval = { ...ride(600, 0), powerValue: 200, powerType: "watts" as const };
+    const catalog = workout([seg("s0", wattsInterval)], { source: "catalog" });
+    expect(codes(catalog)).toContain("Catalog workouts must use %FTP, not watts");
+  });
+
+  it("allows watts power on rider-authored workouts", () => {
+    const wattsInterval = { ...ride(600, 0), powerValue: 200, powerType: "watts" as const };
+    expect(validateWorkout(workout([seg("s0", wattsInterval)])).ok).toBe(true);
+  });
+
+  it("reports the path of the offending interval", () => {
+    const result = validateWorkout(workout([seg("s0", ride(600, 60)), seg("s1", ride(2, 60))]));
+    expect(result.errors[0].path).toBe("s1");
+  });
+});
