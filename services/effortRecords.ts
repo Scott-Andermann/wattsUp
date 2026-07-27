@@ -11,6 +11,23 @@ export interface EffortRecord {
   rideId: string;
 }
 
+/**
+ * The shape actually persisted to a `rideOutcomes` document: `RideOutcome`
+ * plus the extra fields this collection carries that the capacity model
+ * (`RideOutcome`) does not need. Written by `commitRideOutcome` and read back
+ * (widened down to `RideOutcome`) by `loadRecentOutcomes`. Typing both ends
+ * against this one contract means a field added to `RideOutcome` fails to
+ * compile here instead of silently feeding `undefined` into
+ * `estimateCapacity`, where an untyped `undefined` can turn a `Math.max`/
+ * `Math.min` into `NaN` and defeat every `!== null` guard in that module.
+ */
+export type StoredRideOutcome = RideOutcome & {
+  workoutSignature: string;
+  peakBurnJ: number;
+  crackAtElapsedSec: number | null;
+  pausedSec: number;
+};
+
 const MS_PER_DAY = 86_400_000;
 
 const userDoc = () => {
@@ -85,25 +102,24 @@ export const commitRideRecords = async (commit: RideCommit): Promise<void> => {
  * too — they carry a valid survived-burn lower bound.
  */
 export const commitRideOutcome = async (commit: RideCommit): Promise<void> => {
+  const payload: StoredRideOutcome = {
+    rideId: commit.rideId,
+    workoutSignature: commit.workoutSignature,
+    endedAtMs: commit.endedAtMs,
+    ftpAtRide: commit.ftpAtRide,
+    totalBurnJ: commit.totalBurnJ,
+    peakBurnJ: commit.peakBurnJ,
+    cracked: commit.cracked,
+    burnAtCrackJ: commit.burnAtCrackJ,
+    crackAtElapsedSec: commit.crackAtElapsedSec,
+    pausedSec: commit.pausedSec,
+    endReason: commit.endReason,
+  };
+
   await userDoc()
     .collection('rideOutcomes')
     .doc(commit.rideId)
-    .set(
-      {
-        rideId: commit.rideId,
-        workoutSignature: commit.workoutSignature,
-        endedAtMs: commit.endedAtMs,
-        ftpAtRide: commit.ftpAtRide,
-        totalBurnJ: commit.totalBurnJ,
-        peakBurnJ: commit.peakBurnJ,
-        cracked: commit.cracked,
-        burnAtCrackJ: commit.burnAtCrackJ,
-        crackAtElapsedSec: commit.crackAtElapsedSec,
-        pausedSec: commit.pausedSec,
-        endReason: commit.endReason,
-      },
-      { merge: true }
-    );
+    .set(payload, { merge: true });
 };
 
 export const loadRecentOutcomes = async (
@@ -116,5 +132,5 @@ export const loadRecentOutcomes = async (
     .where('endedAtMs', '>=', cutoff)
     .get();
 
-  return snapshot.docs.map((doc) => doc.data() as RideOutcome);
+  return snapshot.docs.map((doc) => doc.data() as StoredRideOutcome);
 };
