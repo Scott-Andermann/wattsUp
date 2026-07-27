@@ -1,0 +1,10 @@
+{
+  "slug": "antelope",
+  "name": "Antelope",
+  "description": "Two twenty-minute sweet spot blocks. The best return on an hour you will find.",
+  "segments": [
+    { "sec": 600, "pct": 45, "to": 75 },
+    { "reps": 2, "children": [{ "sec": 1200, "pct": 90 }, { "sec": 240, "pct": 55 }] },
+    { "sec": 120, "pct": 50 }
+  ]
+}

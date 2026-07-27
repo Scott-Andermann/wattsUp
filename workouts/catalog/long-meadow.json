@@ -1,0 +1,10 @@
+{
+  "slug": "long-meadow",
+  "name": "Long Meadow",
+  "description": "An hour of unbroken aerobic riding. Settle in, hold the number, let the time pass.",
+  "segments": [
+    { "sec": 600, "pct": 45, "to": 65 },
+    { "sec": 2700, "pct": 68 },
+    { "sec": 300, "pct": 50 }
+  ]
+}

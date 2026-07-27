@@ -1,0 +1,10 @@
+{
+  "slug": "match-book",
+  "name": "Match Book",
+  "description": "Six thirty-second burns with long recoveries. Short, sharp, and over quickly.",
+  "segments": [
+    { "sec": 600, "pct": 45, "to": 80 },
+    { "reps": 6, "children": [{ "sec": 30, "pct": 150 }, { "sec": 150, "pct": 50 }] },
+    { "sec": 120, "pct": 50 }
+  ]
+}
