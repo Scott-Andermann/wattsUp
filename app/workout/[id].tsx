@@ -13,9 +13,11 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { ConnectTrainerModal } from "@/components/devices/ConnectTrainerModal";
 import { formatDuration, ZONE_LABELS } from "@/components/WorkoutCard";
 import { WorkoutProfileChart } from "@/components/WorkoutProfileChart";
 import { HUD, HUD_MONO } from "@/constants/hud";
+import { useStartRideGate } from "@/hooks/useStartRideGate";
 import { getUserProfile } from "@/services/firestore";
 import { deleteUserWorkout } from "@/services/workouts";
 import { deriveMetadata } from "@/workouts/derive";
@@ -33,8 +35,12 @@ export default function WorkoutDetailScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
+  const { modalVisible, requestRide, cancel } = useStartRideGate();
 
-  const { data: profile } = useQuery({ queryKey: ["userProfile"], queryFn: getUserProfile });
+  const { data: profile } = useQuery({
+    queryKey: ["userProfile"],
+    queryFn: getUserProfile,
+  });
   const ftp = profile?.ftp || 200;
 
   const { data: workout, isPending } = useQuery({
@@ -49,17 +55,26 @@ export default function WorkoutDetailScreen() {
       queryClient.invalidateQueries({ queryKey: ["userWorkouts"] });
       router.back();
     },
-    onError: () => Alert.alert("Could not delete", "Check your connection and try again."),
+    onError: () =>
+      Alert.alert("Could not delete", "Check your connection and try again."),
   });
 
-  const intervals = useMemo(() => (workout ? expandWorkout(workout) : []), [workout]);
-  const meta = useMemo(() => (workout ? deriveMetadata(workout, ftp) : null), [workout, ftp]);
+  const intervals = useMemo(
+    () => (workout ? expandWorkout(workout) : []),
+    [workout],
+  );
+  const meta = useMemo(
+    () => (workout ? deriveMetadata(workout, ftp) : null),
+    [workout, ftp],
+  );
 
   const goBack = () => router.back();
 
   if (isPending) {
     return (
-      <View style={[styles.page, styles.centered, { paddingTop: insets.top + 8 }]}>
+      <View
+        style={[styles.page, styles.centered, { paddingTop: insets.top + 8 }]}
+      >
         <ActivityIndicator testID="workout-detail-spinner" color={HUD.accent} />
       </View>
     );
@@ -67,9 +82,15 @@ export default function WorkoutDetailScreen() {
 
   if (!workout || !meta) {
     return (
-      <View style={[styles.page, styles.centered, { paddingTop: insets.top + 8 }]}>
+      <View
+        style={[styles.page, styles.centered, { paddingTop: insets.top + 8 }]}
+      >
         <Text style={styles.emptyText}>That workout no longer exists.</Text>
-        <Pressable testID="detail-back-notfound" style={styles.secondaryButton} onPress={goBack}>
+        <Pressable
+          testID="detail-back-notfound"
+          style={styles.secondaryButton}
+          onPress={goBack}
+        >
           <Text style={styles.secondaryButtonText}>Back</Text>
         </Pressable>
       </View>
@@ -96,21 +117,34 @@ export default function WorkoutDetailScreen() {
         >
           <Ionicons name="chevron-back" size={22} color={HUD.muted} />
         </Pressable>
-        <Text style={styles.eyebrow}>{fromCatalog ? "Library" : "My Workout"}</Text>
+        <Text style={styles.eyebrow}>
+          {fromCatalog ? "Library" : "My Workout"}
+        </Text>
       </View>
 
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.scrollContent}
+      >
         <Text style={styles.title}>{workout.name}</Text>
         {workout.description ? (
           <Text style={styles.description}>{workout.description}</Text>
         ) : null}
 
         <View style={styles.chartWrap}>
-          <WorkoutProfileChart intervals={intervals} ftp={ftp} height={140} width={320} />
+          <WorkoutProfileChart
+            intervals={intervals}
+            ftp={ftp}
+            height={140}
+            width={320}
+          />
         </View>
 
         <View style={styles.statsRow}>
-          <Stat label="Duration" value={formatDuration(meta.totalDurationSec)} />
+          <Stat
+            label="Duration"
+            value={formatDuration(meta.totalDurationSec)}
+          />
           <Stat label="IF" value={meta.intensityFactor.toFixed(2)} />
           <Stat label="TSS" value={String(Math.round(meta.tss))} />
           <Stat label="Type" value={ZONE_LABELS[meta.primaryType]} />
@@ -119,7 +153,9 @@ export default function WorkoutDetailScreen() {
         <View style={styles.segmentList}>
           {intervals.map((interval) => (
             <View key={interval.id} style={styles.segmentRow}>
-              <Text style={styles.segmentText}>{formatDuration(interval.duration)}</Text>
+              <Text style={styles.segmentText}>
+                {formatDuration(interval.duration)}
+              </Text>
               <Text style={styles.segmentText}>
                 {interval.powerEndValue === undefined
                   ? `${interval.powerValue}${interval.powerType === "percent" ? "%" : "W"}`
@@ -136,7 +172,10 @@ export default function WorkoutDetailScreen() {
         <Pressable
           testID="start-ride"
           style={styles.primaryButton}
-          onPress={() => router.push({ pathname: "/ride", params: { workoutId: workout.id } })}
+          onPress={() => requestRide({ id: workout.id, type: "user" })}
+          accessibilityRole="button"
+          accessibilityLabel="Start Ride"
+          hitSlop={12}
         >
           <Text style={styles.primaryButtonText}>Start Ride</Text>
         </Pressable>
@@ -146,7 +185,10 @@ export default function WorkoutDetailScreen() {
             testID="duplicate-and-edit"
             style={styles.secondaryButton}
             onPress={() =>
-              router.push({ pathname: "/workout/edit", params: { duplicateFrom: workout.id } })
+              router.push({
+                pathname: "/workout/edit",
+                params: { duplicateFrom: workout.id },
+              })
             }
           >
             <Text style={styles.secondaryButtonText}>Duplicate & Edit</Text>
@@ -156,7 +198,12 @@ export default function WorkoutDetailScreen() {
             <Pressable
               testID="edit-workout"
               style={[styles.secondaryButton, styles.halfButton]}
-              onPress={() => router.push({ pathname: "/workout/edit", params: { id: workout.id } })}
+              onPress={() =>
+                router.push({
+                  pathname: "/workout/edit",
+                  params: { id: workout.id },
+                })
+              }
             >
               <Text style={styles.secondaryButtonText}>Edit</Text>
             </Pressable>
@@ -170,6 +217,8 @@ export default function WorkoutDetailScreen() {
           </View>
         )}
       </View>
+
+      <ConnectTrainerModal visible={modalVisible} onCancel={cancel} />
     </View>
   );
 }

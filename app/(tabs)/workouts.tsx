@@ -1,7 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import React, { useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { WorkoutCard, ZONE_LABELS } from "@/components/WorkoutCard";
@@ -30,13 +37,24 @@ export default function WorkoutsScreen() {
   const [zone, setZone] = useState<Zone | null>(null);
   const [durationIndex, setDurationIndex] = useState(0);
 
-  const { data: profile } = useQuery({ queryKey: ["userProfile"], queryFn: getUserProfile });
+  const { data: profile } = useQuery({
+    queryKey: ["userProfile"],
+    queryFn: getUserProfile,
+  });
   const ftp = profile?.ftp || 200;
 
-  const catalog = useQuery({ queryKey: ["catalog"], queryFn: loadCatalog, staleTime: Infinity });
-  const mine = useQuery({ queryKey: ["userWorkouts"], queryFn: listUserWorkouts });
+  const catalog = useQuery({
+    queryKey: ["catalog"],
+    queryFn: loadCatalog,
+    staleTime: Infinity,
+  });
+  const mine = useQuery({
+    queryKey: ["userWorkouts"],
+    queryFn: listUserWorkouts,
+  });
 
-  const source: Workout[] = (tab === "library" ? catalog.data : mine.data) ?? [];
+  const source: Workout[] =
+    (tab === "library" ? catalog.data : mine.data) ?? [];
 
   const visible = useMemo(() => {
     if (tab === "mine") return source;
@@ -69,7 +87,12 @@ export default function WorkoutsScreen() {
             accessibilityState={{ selected: tab === value }}
             style={[styles.segment, tab === value && styles.segmentActive]}
           >
-            <Text style={[styles.segmentText, tab === value && styles.segmentTextActive]}>
+            <Text
+              style={[
+                styles.segmentText,
+                tab === value && styles.segmentTextActive,
+              ]}
+            >
               {value === "library" ? "Library" : "My Workouts"}
             </Text>
           </Pressable>
@@ -89,9 +112,17 @@ export default function WorkoutsScreen() {
                 onPress={() => setDurationIndex(index)}
                 accessibilityRole="button"
                 accessibilityState={{ selected: durationIndex === index }}
-                style={[styles.chip, durationIndex === index && styles.chipActive]}
+                style={[
+                  styles.chip,
+                  durationIndex === index && styles.chipActive,
+                ]}
               >
-                <Text style={[styles.chipText, durationIndex === index && styles.chipTextActive]}>
+                <Text
+                  style={[
+                    styles.chipText,
+                    durationIndex === index && styles.chipTextActive,
+                  ]}
+                >
                   {filter.label}
                 </Text>
               </Pressable>
@@ -112,7 +143,12 @@ export default function WorkoutsScreen() {
                 accessibilityState={{ selected: zone === value }}
                 style={[styles.chip, zone === value && styles.chipActive]}
               >
-                <Text style={[styles.chipText, zone === value && styles.chipTextActive]}>
+                <Text
+                  style={[
+                    styles.chipText,
+                    zone === value && styles.chipTextActive,
+                  ]}
+                >
                   {ZONE_LABELS[value]}
                 </Text>
               </Pressable>
@@ -121,7 +157,10 @@ export default function WorkoutsScreen() {
         </View>
       ) : null}
 
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.scrollContent}
+      >
         {tab === "library" ? (
           <>
             {catalog.isPending ? (
@@ -134,7 +173,9 @@ export default function WorkoutsScreen() {
 
             {!catalog.isPending && visible.length === 0 ? (
               <View style={styles.emptyState}>
-                <Text style={styles.emptyText}>No workouts match those filters.</Text>
+                <Text style={styles.emptyText}>
+                  No workouts match those filters.
+                </Text>
               </View>
             ) : null}
           </>
@@ -149,8 +190,13 @@ export default function WorkoutsScreen() {
             ) : null}
 
             {mine.isError ? (
-              <Pressable style={styles.emptyState} onPress={() => mine.refetch()}>
-                <Text style={styles.emptyText}>Could not load your workouts. Tap to retry.</Text>
+              <Pressable
+                style={styles.emptyState}
+                onPress={() => mine.refetch()}
+              >
+                <Text style={styles.emptyText}>
+                  Could not load your workouts. Tap to retry.
+                </Text>
               </Pressable>
             ) : null}
 
@@ -165,7 +211,12 @@ export default function WorkoutsScreen() {
         )}
 
         {visible.map((workout) => (
-          <WorkoutCard key={workout.id} workout={workout} ftp={ftp} onPress={() => open(workout)} />
+          <WorkoutCard
+            key={workout.id}
+            workout={workout}
+            ftp={ftp}
+            onPress={() => open(workout)}
+          />
         ))}
       </ScrollView>
 

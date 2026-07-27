@@ -43,7 +43,6 @@ export default function HomeScreen() {
           />
 
           <View style={styles.header}>
-            <Text style={styles.brand}>wattsUp</Text>
             <Pressable
               onPress={() => router.push("/profile")}
               accessibilityRole="button"
@@ -63,7 +62,7 @@ export default function HomeScreen() {
               contentFit="contain"
               style={styles.logo}
             />
-            <Text style={styles.tagline}>Get on the bike.</Text>
+            <Text style={styles.tagline}>Get on the bike</Text>
 
             {hasFtp ? (
               <View style={styles.ftpChip}>
@@ -96,15 +95,15 @@ export default function HomeScreen() {
             ) : null}
 
             <Pressable
-              onPress={() => requestRide({ id: "2", type: "featured" })}
+              onPress={() => router.push("/workouts")}
               accessibilityRole="button"
-              accessibilityLabel="Start ride"
+              accessibilityLabel="Select Workout"
               style={({ pressed }) => [
                 styles.primaryButton,
                 pressed && styles.primaryButtonPressed,
               ]}
             >
-              <Text style={styles.primaryButtonText}>Start ride</Text>
+              <Text style={styles.primaryButtonText}>Select Workout</Text>
             </Pressable>
 
             <Pressable
@@ -143,17 +142,7 @@ export default function HomeScreen() {
                 hitSlop={8}
                 style={({ pressed }) => pressed && styles.linkPressed}
               >
-                <Text style={styles.link}>Search</Text>
-              </Pressable>
-              <View style={styles.dot} />
-              <Pressable
-                onPress={() => router.push("/profile")}
-                accessibilityRole="button"
-                accessibilityLabel="Profile"
-                hitSlop={8}
-                style={({ pressed }) => pressed && styles.linkPressed}
-              >
-                <Text style={styles.link}>Profile</Text>
+                <Text style={styles.link}>History</Text>
               </Pressable>
               <View style={styles.dot} />
               <Pressable
@@ -195,7 +184,7 @@ const styles = StyleSheet.create({
     opacity: 0.25,
   },
   header: {
-    flexDirection: "row",
+    flexDirection: "row-reverse",
     alignItems: "center",
     justifyContent: "space-between",
     zIndex: 1,

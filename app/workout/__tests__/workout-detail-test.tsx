@@ -19,10 +19,24 @@ jest.mock("react-native-safe-area-context", () =>
 
 const mockPush = jest.fn();
 const mockBack = jest.fn();
+const mockRequestRide = jest.fn();
+const mockCancel = jest.fn();
 
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: mockPush, back: mockBack }),
   useLocalSearchParams: () => ({ id: mockParamId }),
+}));
+
+jest.mock("@/hooks/useStartRideGate", () => ({
+  useStartRideGate: () => ({
+    modalVisible: false,
+    requestRide: mockRequestRide,
+    cancel: mockCancel,
+  }),
+}));
+
+jest.mock("@/components/devices/ConnectTrainerModal", () => ({
+  ConnectTrainerModal: () => null,
 }));
 
 jest.mock("@/workouts/resolve", () => ({
@@ -98,6 +112,8 @@ function renderScreen() {
 beforeEach(() => {
   mockPush.mockReset();
   mockBack.mockReset();
+  mockRequestRide.mockReset();
+  mockCancel.mockReset();
   mockResolveWorkout.mockReset();
   mockDeleteUserWorkout.mockReset();
   mockGetUserProfile.mockReset();
@@ -190,6 +206,25 @@ describe("WorkoutDetailScreen", () => {
       expect(view.getByText("That workout no longer exists.")).toBeTruthy()
     );
     expect(view.queryByTestId("start-ride")).toBeNull();
+
+    await flush();
+  });
+
+  it("starts a ride through the connect gate", async () => {
+    mockParamId = "catalog:antelope";
+    mockResolveWorkout.mockResolvedValue(catalogWorkout);
+
+    const view = await renderScreen();
+
+    await waitFor(() => expect(view.getByText("Antelope")).toBeTruthy());
+
+    fireEvent.press(view.getByTestId("start-ride"));
+
+    expect(mockRequestRide).toHaveBeenCalledWith({
+      id: "catalog:antelope",
+      type: "user",
+    });
+    expect(mockPush).not.toHaveBeenCalled();
 
     await flush();
   });
