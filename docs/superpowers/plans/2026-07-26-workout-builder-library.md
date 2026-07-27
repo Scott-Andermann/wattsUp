@@ -4302,6 +4302,187 @@ git commit -m "feat: hand a flat interval list to the ride screen"
 
 ---
 
+## Task 16: Surface the FTP ramp test as a generated workout
+
+**Files:**
+- Modify: `workouts/types.ts` (add `mode`), `workouts/validate.ts`, `workouts/catalog.ts`, `workouts/resolve.ts`, `components/WorkoutCard.tsx`, `app/workout/[id].tsx`
+- Test: extend `workouts/__tests__/validate-test.ts`, `workouts/__tests__/catalog-test.ts`, `workouts/__tests__/resolve-test.ts`
+
+**Interfaces:**
+- Consumes: `ftpRampWorkout` from `@/workouts/ftpRampWorkout`; `FTP_RAMP_WORKOUT_ID` from `@/game/ftpRamp`.
+- Produces: `Workout.mode?: "ftpRamp"`; `isGeneratedWorkout(workout): boolean` from `@/workouts/types`.
+
+**Why this task exists.** `workouts/ftpRampWorkout.ts` already exists on `main` and has **no consumers** — it is catalog-shaped (`id`, `name`, `description`, `source: "catalog"`) but carries `mode: "ftpRamp"` instead of `segments`, and its own docstring says the Library is what should deep-link to it. `app/ride.tsx` already reads a `mode` param and branches on `isFtpRamp`, and `game/ftpRamp.ts` already builds the intervals from a seed FTP at ride time. This task connects the two ends.
+
+**The concept it introduces:** a **generated workout** — one whose intervals do not exist until ride time, so it has no `segments`, no profile chart, and no derived metadata. Everything that walks segments must branch on it.
+
+- [ ] **Step 1: Write the failing tests**
+
+Add to `workouts/__tests__/validate-test.ts`:
+
+```ts
+  it("accepts a generated workout with no segments", () => {
+    const generated = workout([], { name: "FTP Ramp Test", mode: "ftpRamp", source: "catalog" });
+    expect(validateWorkout(generated)).toEqual({ ok: true, errors: [] });
+  });
+
+  it("still requires a name on a generated workout", () => {
+    const generated = workout([], { name: "", mode: "ftpRamp", source: "catalog" });
+    expect(validateWorkout(generated).errors.map((e) => e.message)).toContain("Name is required");
+  });
+
+  it("still rejects an authored workout with no segments", () => {
+    expect(codes(workout([]))).toContain("Workout needs at least one interval");
+  });
+```
+
+Add to `workouts/__tests__/catalog-test.ts`, inside `describe("loadCatalog")`:
+
+```ts
+  it("includes the FTP ramp test", async () => {
+    const ramp = (await loadCatalog()).find((w) => w.mode === "ftpRamp");
+    expect(ramp?.name).toBe("FTP Ramp Test");
+    expect(ramp?.segments).toEqual([]);
+  });
+
+  it("leaves every authored workout ungenerated", async () => {
+    const authored = (await loadCatalog()).filter((w) => w.mode === undefined);
+    expect(authored).toHaveLength(12);
+  });
+```
+
+Add to `workouts/__tests__/resolve-test.ts`:
+
+```ts
+  it("resolves the FTP ramp by its own unprefixed id without touching Firestore", async () => {
+    const ramp = await resolveWorkout("ftp-ramp");
+    expect(ramp?.mode).toBe("ftpRamp");
+    expect(mockGetUserWorkout).not.toHaveBeenCalled();
+  });
+```
+
+- [ ] **Step 2: Run the tests to verify they fail**
+
+Run: `npx jest workouts/__tests__/validate-test.ts workouts/__tests__/catalog-test.ts workouts/__tests__/resolve-test.ts`
+Expected: FAIL — `mode` is not a property of `Workout`, the ramp is absent from the catalog, and `resolveWorkout("ftp-ramp")` falls through to Firestore.
+
+- [ ] **Step 3: Add `mode` to the type**
+
+In `workouts/types.ts`, add to `Workout`:
+
+```ts
+  /**
+   * Set when the workout's intervals are generated at ride time rather than
+   * authored. A generated workout has no `segments`, no profile, and no
+   * derived metadata — the ride screen builds its intervals from the rider's
+   * own numbers when the ride starts.
+   */
+  mode?: "ftpRamp";
+```
+
+and export the predicate every consumer branches on:
+
+```ts
+export const isGeneratedWorkout = (workout: Workout): boolean =>
+  workout.mode !== undefined;
+```
+
+- [ ] **Step 4: Skip structural validation for generated workouts**
+
+In `workouts/validate.ts`, after the name rules and before the segment loop, return early:
+
+```ts
+  // A generated workout has no segments by design; only the name rule applies.
+  if (isGeneratedWorkout(workout)) {
+    return { ok: errors.length === 0, errors };
+  }
+```
+
+Import `isGeneratedWorkout` from `@/workouts/types`. Leave every other rule untouched — an *authored* workout with no segments must still be rejected.
+
+- [ ] **Step 5: Put the ramp in the catalog**
+
+In `workouts/catalog.ts`, import it and append it to the loaded list:
+
+```ts
+import { ftpRampWorkout } from "@/workouts/ftpRampWorkout";
+
+const GENERATED_WORKOUTS: Workout[] = [{ ...ftpRampWorkout, segments: [] }];
+```
+
+and return `[...loadAuthored(AUTHORED_WORKOUTS), ...GENERATED_WORKOUTS]` from `loadCatalog()`.
+
+The spread adds the empty `segments` the `Workout` type requires without editing `ftpRampWorkout.ts`, which another feature owns.
+
+- [ ] **Step 6: Resolve it by id**
+
+`ftpRampWorkout.id` is `"ftp-ramp"` — deliberately *not* `catalog:`-prefixed, because `game/ftpRamp.ts` uses that id for ride outcomes. Rather than special-casing the prefix, make `resolveWorkout` search the catalog by exact id first and fall through to Firestore only on a miss. In `workouts/resolve.ts`:
+
+```ts
+export async function resolveWorkout(id: string): Promise<Workout | null> {
+  const catalog = await loadCatalog();
+  const found = catalog.find((workout) => workout.id === id);
+  if (found) return found;
+
+  return isCatalogId(id) ? null : getUserWorkout(id);
+}
+```
+
+This is more robust than prefix-matching: any catalog id resolves from the catalog whatever it looks like, and a `catalog:`-prefixed id that is missing still returns `null` rather than querying Firestore for it.
+
+- [ ] **Step 7: Render it without a chart**
+
+In `components/WorkoutCard.tsx`, return early for a generated workout — description in place of the derived stats row, and no `WorkoutProfileChart`:
+
+```tsx
+  if (isGeneratedWorkout(workout)) {
+    return (
+      <Pressable
+        onPress={onPress}
+        testID={`workout-card-${workout.id}`}
+        style={({ pressed }) => [styles.card, { borderColor, opacity: pressed ? 0.7 : 1 }]}
+      >
+        <ThemedText type="defaultSemiBold" style={styles.name}>
+          {workout.name}
+        </ThemedText>
+        <ThemedText style={styles.stat}>{workout.description}</ThemedText>
+      </Pressable>
+    );
+  }
+```
+
+placed before the `deriveMetadata`/`expandWorkout` memos are used — keep the hooks themselves above the early return so hook order stays stable.
+
+In `app/workout/[id].tsx`, do the same for the body (description, no chart, no stats row, no segment list) and route Start Ride by mode:
+
+```tsx
+          onPress={() =>
+            router.push(
+              isGeneratedWorkout(workout)
+                ? { pathname: "/ride", params: { mode: workout.mode as string } }
+                : { pathname: "/ride", params: { workoutId: workout.id } }
+            )
+          }
+```
+
+`app/ride.tsx` already reads the `mode` param and branches on `isFtpRamp`; do not change it.
+
+Catalog workouts are read-only, so the ramp shows **Start Ride** only — no Duplicate & Edit, since there is nothing to edit.
+
+- [ ] **Step 8: Verify**
+
+Run: `npm test && npm run typecheck`
+Expected: all suites pass, no type errors.
+
+- [ ] **Step 9: Commit**
+
+```bash
+git add workouts components app
+git commit -m "feat: surface the FTP ramp test as a generated workout"
+```
+
+---
+
 ## Manual verification
 
 Automated tests cover the logic; these are the things only a running app shows.
@@ -4319,5 +4500,6 @@ Automated tests cover the logic; these are the things only a running app shows.
 - [ ] Turn off networking, force-quit, reopen. My Workouts still lists the saved workout from cache.
 - [ ] Tap **Start Ride**. The ride screen opens and its stage follows the chosen workout, not `DEFAULT_WORKOUT`.
 - [ ] Start a ride without a workout (the Just Ride path). It still falls back to `DEFAULT_WORKOUT`.
+- [ ] The Library lists **FTP Ramp Test** with its description and no profile chart. Its detail screen offers Start Ride only, and starting it runs the ramp — not a twelve-workout catalog entry.
 
 ---
