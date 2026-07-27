@@ -1,5 +1,7 @@
 import type { RideState } from "@/game/rideReducer";
 
+export const DEFAULT_WORKOUT_NAME = "default ride";
+
 export interface RideCommitRecord {
   patternKey: string;
   bestAvgWatts: number;
@@ -8,6 +10,7 @@ export interface RideCommitRecord {
 export interface RideCommit {
   rideId: string;
   workoutSignature: string;
+  workoutName: string;
   endedAtMs: number;
   ftpAtRide: number;
   totalBurnJ: number;
@@ -55,6 +58,7 @@ export function buildRideCommit(
   return {
     rideId: options.rideId,
     workoutSignature: state.stage.workoutSignature,
+    workoutName: DEFAULT_WORKOUT_NAME,
     endedAtMs: options.endedAtMs,
     ftpAtRide: options.ftpAtRide,
     totalBurnJ: state.effort.burnedJ,

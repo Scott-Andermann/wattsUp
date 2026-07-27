@@ -35,6 +35,7 @@ jest.mock('@react-native-firebase/firestore', () => {
     const collection: any = {
       doc: jest.fn((id: string) => makeDoc(`${path}/${id}`)),
       where: jest.fn(() => collection),
+      orderBy: jest.fn(() => collection),
       get: jest.fn(async () => ({
         docs: state.outcomeDocs.map((d: any) => ({ data: () => d })),
       })),
@@ -82,6 +83,7 @@ const mockServerTimestamp = state.serverTimestamp;
 const commit: RideCommit = {
   rideId: 'ride-1',
   workoutSignature: 'abcd1234',
+  workoutName: 'default ride',
   endedAtMs: 1_700_000_000_000,
   ftpAtRide: 250,
   totalBurnJ: 30000,
@@ -160,11 +162,18 @@ describe('commitRideOutcome', () => {
     const written = setCalls.find((c) => c.path.includes('rideOutcomes/ride-1'));
     expect(written?.data).toMatchObject({
       rideId: 'ride-1',
+      workoutName: 'default ride',
       ftpAtRide: 250,
       totalBurnJ: 30000,
       cracked: false,
       endReason: 'completed',
     });
+  });
+
+  it('writes workoutName default ride', async () => {
+    await commitRideOutcome(commit);
+    const written = setCalls.find((c) => c.path.includes('rideOutcomes/ride-1'));
+    expect(written?.data.workoutName).toBe('default ride');
   });
 
   it('writes an outcome document for an abandoned ride too', async () => {

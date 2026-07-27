@@ -26,6 +26,7 @@ export type StoredRideOutcome = RideOutcome & {
   peakBurnJ: number;
   crackAtElapsedSec: number | null;
   pausedSec: number;
+  workoutName?: string;
 };
 
 const MS_PER_DAY = 86_400_000;
@@ -105,6 +106,7 @@ export const commitRideOutcome = async (commit: RideCommit): Promise<void> => {
   const payload: StoredRideOutcome = {
     rideId: commit.rideId,
     workoutSignature: commit.workoutSignature,
+    workoutName: commit.workoutName,
     endedAtMs: commit.endedAtMs,
     ftpAtRide: commit.ftpAtRide,
     totalBurnJ: commit.totalBurnJ,

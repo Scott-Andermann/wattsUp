@@ -49,6 +49,12 @@ describe("buildRideCommit", () => {
     expect(commit.records).toEqual([{ patternKey: "2x60", bestAvgWatts: 300 }]);
   });
 
+  it("sets workoutName to the default ride label", () => {
+    expect(buildRideCommit(ride(start(), 300, 300), options).workoutName).toBe(
+      "default ride"
+    );
+  });
+
   it("counts a completed ride toward the rides counter", () => {
     expect(buildRideCommit(ride(start(), 300, 300), options).countsAsCompletedRide).toBe(true);
   });
