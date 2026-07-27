@@ -6,14 +6,12 @@ export type LandmarkArchetype =
   | "recovery"
   | "cooldown";
 
-/** One row of the Build screen. Shared by the builder UI and the game layer. */
-export interface RideInterval {
-  id: string;
-  duration: number; // seconds
-  powerValue: number;
-  powerType: "watts" | "percent";
-  targetRpm?: number;
-}
+/**
+ * One row of the Build screen. Owned by `workouts/types.ts` — the workout model
+ * is the builder's domain and the game layer is its consumer. Re-exported here
+ * so existing `@/game/types` imports keep working.
+ */
+export type { PowerType, RideInterval } from "@/workouts/types";
 
 /** One interval rendered as a story beat. */
 export interface Landmark {
