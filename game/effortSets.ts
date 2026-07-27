@@ -47,3 +47,22 @@ export function detectEffortSets(landmarks: Landmark[]): EffortSet[] {
   flush();
   return sets;
 }
+
+/**
+ * Render a `patternKey` for a human, e.g. "2x240" -> "2 x 4:00". The key's own
+ * format is a storage contract, so anything that does not parse is shown as-is
+ * rather than dropped — a summary row with an odd label beats a missing one.
+ */
+export function formatPatternKey(patternKey: string): string {
+  const match = /^(\d+)x(\d+)$/.exec(patternKey);
+  if (!match) return patternKey;
+
+  const reps = Number(match[1]);
+  const seconds = Number(match[2]);
+  const mins = Math.floor(seconds / 60);
+  const secs = seconds % 60;
+  const duration =
+    mins > 0 ? `${mins}:${String(secs).padStart(2, "0")}` : `${secs}s`;
+
+  return `${reps} x ${duration}`;
+}

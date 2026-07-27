@@ -26,6 +26,8 @@ export interface ScannedDevice {
 export interface SensorTick {
   watts: number;
   cadence?: number;
+  /** Instantaneous speed, only sent when the machine clears the More Data flag. */
+  speedKph?: number;
   hr?: number;
   dt: number;
 }

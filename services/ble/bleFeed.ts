@@ -25,6 +25,7 @@ export function bleFeed(onTick: TickHandler): StopFeed {
     onTick({
       watts: sample.watts,
       cadence: sample.cadenceRpm,
+      speedKph: sample.speedKph,
       dt,
     });
   };

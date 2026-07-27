@@ -1,38 +1,82 @@
-import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
-import React, { useEffect, useRef, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { RideTrainerChrome } from "@/components/devices/RideTrainerChrome";
-import GaugeComponent from "@/components/GaugeComponent";
-import RideChart from "@/components/RideChart";
-import { ThemedText } from "@/components/ThemedText";
-import { ThemedView } from "@/components/ThemedView";
-import { useTrainer } from "@/hooks/useTrainer";
+import { ExitPrompt } from '@/components/ride/ExitPrompt';
+import { formatTime } from '@/components/ride/formatTime';
+import { HudCard } from '@/components/ride/HudCard';
+import { PowerRing } from '@/components/ride/PowerRing';
+import { RideSummary } from '@/components/ride/RideSummary';
+import { HUD, HUD_MONO } from '@/constants/hud';
+import { SAMPLE_STALE_MS } from '@/game/rideClock';
+import { useRideSession } from '@/hooks/useRideSession';
+import { useTrainer } from '@/hooks/useTrainer';
+
+const TARGET_STEP_WATTS = 5;
+
+/** Coarse zone name for the power currently being held, relative to FTP. */
+function zoneLabel(watts: number, ftp: number): string {
+  const pct = watts / Math.max(ftp, 1);
+  if (pct < 0.55) return 'Endurance';
+  if (pct < 0.75) return 'Tempo';
+  if (pct < 0.9) return 'Threshold';
+  if (pct < 1.05) return 'VO2';
+  return 'Anaerobic';
+}
+
+function statusColor(status: string): string {
+  if (status === 'connected') return '#4ADE80';
+  if (status === 'connecting' || status === 'scanning') return HUD.accent;
+  return HUD.over;
+}
 
 const RideScreen = () => {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const trainer = useTrainer();
   const {
+    supported,
     status,
+    connectedDevice,
+    errorMessage,
     lastTick,
     ergEnabled,
     targetWatts: ergTarget,
+    ergError,
     autoConnect,
     reconnect,
+    setErgEnabled,
+    setTargetWatts,
     releaseErg,
   } = trainer;
+
+  const session = useRideSession(lastTick);
+  const {
+    landmark,
+    landmarkIndex,
+    landmarkCount,
+    landmarkElapsedSec,
+    landmarkRemainingSec,
+    landmarkProgressPct,
+    elapsedSec,
+    ftp,
+    paused,
+    ended,
+    pause,
+    resume,
+    end,
+  } = session;
+
+  const connected = status === 'connected';
   const reconnectAttempted = useRef(false);
-
-  const [time, setTime] = useState(0);
-  const [intervalTime, setIntervalTime] = useState(0);
-
-  const watts = lastTick?.watts ?? 0;
-  const targetWatts = ergEnabled ? ergTarget : 250;
-  const hr = 142;
-  const maxHr = 180;
 
   useEffect(() => {
     autoConnect();
@@ -42,154 +86,512 @@ const RideScreen = () => {
   }, [autoConnect, releaseErg]);
 
   useEffect(() => {
-    if (status === "disconnected" && !reconnectAttempted.current) {
+    if (status === 'disconnected' && !reconnectAttempted.current) {
       reconnectAttempted.current = true;
       reconnect();
     }
-    if (status === "connected") {
+    if (status === 'connected') {
       reconnectAttempted.current = false;
     }
   }, [status, reconnect]);
 
+  // Trainers go quiet when the rider stops pedalling, so a reading is only
+  // shown while it is recent — a held-over number would read as still riding.
+  const lastSampleAt = useRef(0);
   useEffect(() => {
-    const timer = setInterval(() => {
-      setTime((prev) => prev + 1);
-      setIntervalTime((prev) => prev + 1);
-    }, 1000);
-    return () => clearInterval(timer);
-  }, []);
+    if (lastTick) lastSampleAt.current = Date.now();
+  }, [lastTick]);
+  const fresh =
+    lastTick != null && Date.now() - lastSampleAt.current <= SAMPLE_STALE_MS;
 
-  const formatTime = (seconds: number) => {
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    return `${mins}:${secs.toString().padStart(2, "0")}`;
-  };
+  const watts = fresh ? lastTick!.watts : 0;
+  const cadence = fresh ? lastTick!.cadence : undefined;
+  const speedKph = fresh ? lastTick!.speedKph : undefined;
 
-  const chartData = Array.from({ length: 20 }, (_, i) => ({
-    x: i,
-    y: Math.random() * 100 + 150,
-  }));
+  const landmarkTarget = landmark?.targetWatts ?? 0;
+  const target = ergEnabled ? ergTarget : landmarkTarget;
 
-  const gaugeTotal = Math.max(targetWatts * 1.5, watts * 1.2, 100);
+  // In ERG the trainer holds the interval's target, and re-locks onto the next
+  // one when it starts — which also drops any nudge made during this interval.
+  const syncedIndex = useRef<number | null>(null);
+  useEffect(() => {
+    if (!ergEnabled || !landmark) {
+      syncedIndex.current = null;
+      return;
+    }
+    if (syncedIndex.current === landmark.index) return;
+    syncedIndex.current = landmark.index;
+    setTargetWatts(landmark.targetWatts);
+  }, [ergEnabled, landmark, setTargetWatts]);
+
+  const zone = useMemo(() => zoneLabel(watts, ftp), [watts, ftp]);
+
+  const deviceLabel = !supported
+    ? 'bluetooth unavailable'
+    : connectedDevice?.name ?? (connected ? 'trainer' : status);
+
+  const [exitPromptOpen, setExitPromptOpen] = useState(false);
+
+  // The trainer must not keep holding a target for a ride that is over, so ERG
+  // is released the moment the reducer ends — not just on unmount.
+  useEffect(() => {
+    if (ended) releaseErg();
+  }, [ended, releaseErg]);
+
+  if (ended) {
+    return (
+      <View style={[styles.page, { paddingTop: insets.top + 8 }]}>
+        <HudCard>
+          <RideSummary session={session} onDone={() => router.back()} />
+        </HudCard>
+      </View>
+    );
+  }
 
   return (
-    <ThemedView style={[styles.container, { paddingTop: insets.top }]}>
-      <View style={styles.header}>
-        <Pressable onPress={() => router.back()} style={styles.backButton}>
-          <Ionicons name="chevron-back" size={28} color="#fff" />
-        </Pressable>
-      </View>
+    <View style={[styles.page, { paddingTop: insets.top + 8 }]}>
+      <HudCard>
+        <ScrollView
+          contentContainerStyle={[
+            styles.scroll,
+            { paddingBottom: insets.bottom + 20 },
+          ]}
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={styles.header}>
+            <View style={styles.headerLeft}>
+              <View style={styles.brandRow}>
+                <Pressable
+                  onPress={() => router.back()}
+                  hitSlop={12}
+                  accessibilityRole="button"
+                  accessibilityLabel="Back"
+                >
+                  <Ionicons
+                    name="chevron-back"
+                    size={18}
+                    color={HUD.muted}
+                  />
+                </Pressable>
+                <View>
+                  <Text style={styles.brand}>wattsUp</Text>
+                  <View style={styles.statusRow}>
+                    <View
+                      style={[styles.dot, { backgroundColor: statusColor(status) }]}
+                    />
+                    <Text style={styles.brand} numberOfLines={1}>
+                      {deviceLabel}
+                    </Text>
+                  </View>
+                </View>
+              </View>
 
-      <RideTrainerChrome trainer={trainer} />
+              <Pressable
+                onPress={() => setErgEnabled(!ergEnabled)}
+                disabled={!connected}
+                accessibilityRole="switch"
+                accessibilityState={{ checked: ergEnabled, disabled: !connected }}
+                accessibilityLabel="ERG Mode"
+                style={[styles.ergPill, !connected && styles.ergPillDisabled]}
+              >
+                <Text style={styles.ergText}>ERG Mode</Text>
+                <View
+                  style={[styles.ergTrack, ergEnabled && styles.ergTrackOn]}
+                >
+                  <View
+                    style={[styles.ergKnob, ergEnabled && styles.ergKnobOn]}
+                  />
+                </View>
+              </Pressable>
 
-      <View style={styles.gaugesContainer}>
-        <View style={styles.gaugeWrapper}>
-          <GaugeComponent
-            value={watts}
-            total={gaugeTotal}
-            label="Watts"
-            subLabel={ergEnabled ? `/${targetWatts}` : undefined}
-            side="left"
-            color="#00FFA3"
-          />
-          <GaugeComponent
-            value={hr}
-            total={maxHr}
-            label="HR"
-            side="right"
-            color="#FF3B30"
-          />
-        </View>
-      </View>
+              <Text style={styles.title} numberOfLines={1}>
+                {landmark?.name ?? 'Ride complete'}
+              </Text>
+            </View>
 
-      <View style={styles.statsContainer}>
-        <View style={styles.statItem}>
-          <ThemedText style={styles.statLabel}>Time</ThemedText>
-          <ThemedText type="title" style={styles.statValue}>
-            {formatTime(time)}
-          </ThemedText>
-          <ThemedText style={styles.statSubLabel}>/45:00</ThemedText>
-        </View>
-        <View style={styles.statItem}>
-          <ThemedText style={styles.statLabel}>Interval</ThemedText>
-          <ThemedText type="title" style={styles.statValue}>
-            {formatTime(intervalTime)}
-          </ThemedText>
-          <ThemedText style={styles.statSubLabel}>/15:00</ThemedText>
-        </View>
-        {lastTick?.cadence != null ? (
-          <View style={styles.statItem}>
-            <ThemedText style={styles.statLabel}>RPM</ThemedText>
-            <ThemedText type="title" style={styles.statValue}>
-              {Math.round(lastTick.cadence)}
-            </ThemedText>
+            <View style={styles.intervalBadge}>
+              <Text style={styles.intervalBadgeLabel}>Interval</Text>
+              <Text style={styles.intervalBadgeValue}>
+                {Math.min(landmarkIndex + 1, landmarkCount)}
+                <Text style={styles.intervalBadgeTotal}>/{landmarkCount}</Text>
+              </Text>
+            </View>
           </View>
-        ) : null}
-      </View>
 
-      <View style={styles.chartContainer}>
-        <RideChart
-          data={chartData}
-          lineColor="#00FFA3"
-          areaColor="#00FFA3"
-          height={220}
+          <View style={styles.tileRow}>
+            <View style={styles.tile}>
+              <Text style={styles.tileLabel}>Total time</Text>
+              <Text style={styles.tileValue}>{formatTime(elapsedSec)}</Text>
+            </View>
+            <View style={styles.tile}>
+              <Text style={styles.tileLabel}>Interval time</Text>
+              <Text style={styles.tileValue}>
+                {formatTime(landmarkElapsedSec)}
+              </Text>
+              <Text style={styles.tileSub}>
+                {formatTime(landmarkRemainingSec)} left
+              </Text>
+            </View>
+          </View>
+
+          <PowerRing watts={watts} target={target} live={connected} />
+
+          <View style={styles.progressBlock}>
+            <View style={styles.progressHeader}>
+              <Text style={styles.progressLabel}>Interval progress</Text>
+              <Text style={styles.zone}>{zone}</Text>
+            </View>
+            <View style={styles.progressTrack}>
+              <View
+                style={[styles.progressFill, { width: `${landmarkProgressPct}%` }]}
+              />
+            </View>
+          </View>
+
+          <View style={styles.tileRow}>
+            <View style={styles.metricTile}>
+              <Text style={styles.tileLabel}>Cadence</Text>
+              <Text style={styles.metricValue}>
+                {cadence != null ? Math.round(cadence) : '--'}
+                <Text style={styles.metricUnit}> rpm</Text>
+              </Text>
+            </View>
+            <View style={styles.metricTile}>
+              <Text style={styles.tileLabel}>Speed</Text>
+              <Text style={styles.metricValue}>
+                {speedKph != null ? speedKph.toFixed(1) : '--'}
+                <Text style={styles.metricUnit}> kph</Text>
+              </Text>
+            </View>
+          </View>
+
+          {ergError || (errorMessage && !connected) ? (
+            <Text style={styles.error}>{ergError ?? errorMessage}</Text>
+          ) : null}
+
+          <View style={styles.controls}>
+            <Pressable
+              onPress={() => setTargetWatts(ergTarget - TARGET_STEP_WATTS)}
+              disabled={!ergEnabled}
+              accessibilityRole="button"
+              accessibilityLabel="Decrease target power by 5 watts"
+              style={[styles.stepButton, !ergEnabled && styles.disabled]}
+            >
+              <Text style={styles.stepText}>-{TARGET_STEP_WATTS}W</Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => (paused ? resume() : pause())}
+              accessibilityRole="button"
+              accessibilityLabel={paused ? 'Resume workout' : 'Pause workout'}
+              style={styles.primaryButton}
+            >
+              <Text style={styles.primaryText}>
+                {paused ? 'Resume' : 'Pause'}
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => setTargetWatts(ergTarget + TARGET_STEP_WATTS)}
+              disabled={!ergEnabled}
+              accessibilityRole="button"
+              accessibilityLabel="Increase target power by 5 watts"
+              style={[styles.stepButton, !ergEnabled && styles.disabled]}
+            >
+              <Text style={styles.stepText}>+{TARGET_STEP_WATTS}W</Text>
+            </Pressable>
+          </View>
+
+          <Pressable
+            onPress={() => setExitPromptOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel="End ride"
+            style={styles.endButton}
+            hitSlop={8}
+          >
+            <Text style={styles.endText}>End ride</Text>
+          </Pressable>
+        </ScrollView>
+      </HudCard>
+
+      {exitPromptOpen ? (
+        <ExitPrompt
+          onExit={(reason) => {
+            setExitPromptOpen(false);
+            end(reason);
+          }}
+          onCancel={() => setExitPromptOpen(false)}
         />
-      </View>
-    </ThemedView>
+      ) : null}
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
+  page: {
     flex: 1,
-    paddingHorizontal: 24,
+    backgroundColor: HUD.bg,
+    paddingHorizontal: 12,
+    paddingBottom: 12,
+  },
+  scroll: {
+    paddingHorizontal: 18,
+    paddingTop: 16,
+    gap: 14,
   },
   header: {
-    height: 60,
-    justifyContent: "center",
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 12,
   },
-  backButton: {
-    width: 40,
-    height: 40,
-    justifyContent: "center",
-  },
-  gaugesContainer: {
-    alignItems: "center",
-    marginVertical: 20,
-  },
-  gaugeWrapper: {
-    flexDirection: "row",
-    justifyContent: "center",
-    width: "100%",
-  },
-  statsContainer: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginVertical: 30,
-  },
-  statItem: {
-    alignItems: "center",
+  headerLeft: {
     flex: 1,
+    gap: 8,
+    alignItems: 'flex-start',
   },
-  statLabel: {
+  brandRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  brand: {
+    fontFamily: HUD_MONO,
+    fontSize: 10,
+    letterSpacing: 2.5,
+    lineHeight: 15,
+    color: HUD.muted,
+    textTransform: 'uppercase',
+  },
+  statusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  dot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  ergPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(245,197,24,0.25)',
+    backgroundColor: 'rgba(245,197,24,0.10)',
+    paddingVertical: 4,
+    paddingLeft: 10,
+    paddingRight: 6,
+  },
+  ergPillDisabled: {
+    opacity: 0.4,
+  },
+  ergText: {
+    fontFamily: HUD_MONO,
+    fontSize: 10,
+    letterSpacing: 1.6,
+    color: HUD.accent,
+    textTransform: 'uppercase',
+  },
+  ergTrack: {
+    width: 28,
+    height: 16,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.10)',
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    padding: 2,
+    justifyContent: 'center',
+  },
+  ergTrackOn: {
+    borderColor: 'rgba(245,197,24,0.4)',
+    backgroundColor: HUD.accent,
+  },
+  ergKnob: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: HUD.muted,
+  },
+  ergKnobOn: {
+    transform: [{ translateX: 12 }],
+    backgroundColor: HUD.ink,
+  },
+  title: {
+    fontSize: 24,
+    fontWeight: '700',
+    letterSpacing: -0.4,
+    color: HUD.text,
+  },
+  intervalBadge: {
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(245,197,24,0.35)',
+    backgroundColor: 'rgba(245,197,24,0.10)',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    alignItems: 'center',
+  },
+  intervalBadgeLabel: {
+    fontFamily: HUD_MONO,
+    fontSize: 10,
+    letterSpacing: 2,
+    color: HUD.accent,
+    textTransform: 'uppercase',
+  },
+  intervalBadgeValue: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: HUD.text,
+    fontVariant: ['tabular-nums'],
+  },
+  intervalBadgeTotal: {
     fontSize: 14,
-    color: "#888",
-    textTransform: "uppercase",
-    marginBottom: 4,
+    color: HUD.muted,
   },
-  statValue: {
-    fontSize: 36,
-    fontWeight: "bold",
+  tileRow: {
+    flexDirection: 'row',
+    gap: 12,
   },
-  statSubLabel: {
-    fontSize: 14,
-    color: "#666",
-  },
-  chartContainer: {
+  tile: {
     flex: 1,
-    marginTop: 20,
-    marginBottom: 40,
-    justifyContent: "flex-end",
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: HUD.hairline,
+    backgroundColor: HUD.surface,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+  },
+  metricTile: {
+    flex: 1,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: HUD.hairline,
+    backgroundColor: HUD.sunken,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    alignItems: 'center',
+  },
+  tileLabel: {
+    fontFamily: HUD_MONO,
+    fontSize: 10,
+    letterSpacing: 2,
+    color: HUD.muted,
+    textTransform: 'uppercase',
+  },
+  tileValue: {
+    marginTop: 4,
+    fontSize: 28,
+    fontWeight: '700',
+    color: HUD.text,
+    fontVariant: ['tabular-nums'],
+  },
+  tileSub: {
+    marginTop: 4,
+    fontFamily: HUD_MONO,
+    fontSize: 11,
+    color: HUD.muted,
+  },
+  metricValue: {
+    marginTop: 2,
+    fontSize: 30,
+    fontWeight: '700',
+    color: HUD.text,
+    fontVariant: ['tabular-nums'],
+  },
+  metricUnit: {
+    fontSize: 14,
+    fontWeight: '400',
+    color: HUD.muted,
+  },
+  progressBlock: {
+    gap: 6,
+  },
+  progressHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  progressLabel: {
+    fontFamily: HUD_MONO,
+    fontSize: 10,
+    letterSpacing: 2,
+    color: HUD.muted,
+    textTransform: 'uppercase',
+  },
+  zone: {
+    fontFamily: HUD_MONO,
+    fontSize: 10,
+    letterSpacing: 1.6,
+    color: HUD.accent,
+    textTransform: 'uppercase',
+  },
+  progressTrack: {
+    height: 6,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.10)',
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: '100%',
+    borderRadius: 999,
+    backgroundColor: HUD.accent,
+  },
+  error: {
+    fontFamily: HUD_MONO,
+    fontSize: 11,
+    color: HUD.over,
+  },
+  controls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  stepButton: {
+    height: 48,
+    minWidth: 56,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.10)',
+    backgroundColor: 'rgba(255,255,255,0.05)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+  },
+  disabled: {
+    opacity: 0.35,
+  },
+  stepText: {
+    fontFamily: HUD_MONO,
+    fontSize: 13,
+    color: HUD.text,
+  },
+  primaryButton: {
+    flex: 1,
+    height: 56,
+    borderRadius: 16,
+    backgroundColor: HUD.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  primaryText: {
+    fontSize: 18,
+    fontWeight: '700',
+    letterSpacing: 0.5,
+    color: HUD.ink,
+  },
+  endButton: {
+    alignSelf: 'center',
+    paddingVertical: 4,
+  },
+  endText: {
+    fontFamily: HUD_MONO,
+    fontSize: 11,
+    letterSpacing: 1.8,
+    color: HUD.muted,
+    textTransform: 'uppercase',
   },
 });
 

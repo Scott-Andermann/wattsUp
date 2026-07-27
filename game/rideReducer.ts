@@ -68,6 +68,7 @@ export interface RideState {
 
 export type RideAction =
   | { type: "tick"; watts: number; hr: number; dt: number }
+  | { type: "loadPRs"; prs: Record<string, number> }
   | { type: "pause" }
   | { type: "resume" }
   | { type: "end"; reason: "abandoned" | "cracked" }
@@ -298,6 +299,15 @@ export function rideReducer(state: RideState, action: RideAction): RideState {
   switch (action.type) {
     case "tick":
       return handleTick(state, action);
+
+    /**
+     * The rider's stored bests arrive from Firestore after the ride is already
+     * rolling, so the baseline is swapped in rather than fixed at init. Sets
+     * that finalized before they landed keep the verdict they were given —
+     * re-judging them here would flip a badge the rider has already seen.
+     */
+    case "loadPRs":
+      return { ...state, loadedPRs: action.prs };
 
     case "pause":
       if (state.status === "ended" || state.paused) return state;

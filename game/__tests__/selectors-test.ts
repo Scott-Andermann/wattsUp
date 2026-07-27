@@ -7,6 +7,7 @@ import {
   selectNeedsCrackConfirmation,
   selectNewPRs,
   selectPaused,
+  selectRideTotals,
   selectStoryProgressPct,
 } from "@/game/selectors";
 import { generateStage } from "@/game/storyGenerator";
@@ -100,5 +101,50 @@ describe("selectNewPRs", () => {
   it("returns a first-ever result", () => {
     const state = ride(start(), 300, 300);
     expect(selectNewPRs(state).map((r) => r.patternKey)).toEqual(["2x60"]);
+  });
+});
+
+describe("selectRideTotals", () => {
+  it("is all zeros before any tick lands", () => {
+    expect(selectRideTotals(start())).toEqual({
+      avgWatts: 0,
+      maxWatts: 0,
+      ridingSec: 0,
+      timeInZoneSec: 0,
+      timeInZonePct: 0,
+    });
+  });
+
+  it("averages across landmarks by credited time, not by landmark count", () => {
+    // 60s of warmup at 150W (its target), then 30s into the 350W effort.
+    const state = ride(ride(start(), 150, 60), 350, 30);
+    const totals = selectRideTotals(state);
+
+    expect(totals.ridingSec).toBe(90);
+    expect(totals.avgWatts).toBe(Math.round((150 * 60 + 350 * 30) / 90));
+  });
+
+  it("tracks the highest single reading of the ride", () => {
+    const state = ride(ride(start(), 150, 60), 420, 10);
+    expect(selectRideTotals(state).maxWatts).toBe(420);
+  });
+
+  it("counts only time held within tolerance of target as in-zone", () => {
+    // 60s on the warmup's 150W target, then 60s of the 350W effort ridden at 150W.
+    const state = ride(start(), 150, 120);
+    const totals = selectRideTotals(state);
+
+    expect(totals.timeInZoneSec).toBe(60);
+    expect(totals.timeInZonePct).toBe(50);
+  });
+
+  it("ignores paused time, which is credited to no landmark", () => {
+    let state = ride(start(), 150, 60);
+    state = rideReducer(state, { type: "pause" });
+    state = ride(state, 0, 30);
+    state = rideReducer(state, { type: "resume" });
+
+    expect(selectRideTotals(state).ridingSec).toBe(60);
+    expect(state.pausedSec).toBe(30);
   });
 });
