@@ -29,6 +29,21 @@ export const DEFAULT_WINDOW_DAYS = 90;
 const MS_PER_DAY = 86_400_000;
 
 /**
+ * Floor, in joules, below which a recorded crack burn is treated as
+ * meaningless for the capacity ceiling. `tempo` and `climb` archetypes target
+ * below FTP, so `updateBudget` accrues zero burn there — a rider can crack on
+ * a sweet-spot interval with `burnAtCrackJ` structurally stuck at 0. That is
+ * an aerobic/fatigue failure, not a match-capacity failure, and says nothing
+ * about how many matches the rider can spend. Letting it into the `Math.min`
+ * would pin `upperJ` at 0 for the whole window, which silently hides the
+ * capacity feature (an inverted bracket reads as indistinguishable from cold
+ * start). 1 kJ is well under one match but decisively above zero, so it
+ * filters out the structural-zero case without excluding any real crack.
+ * Exported so it stays tunable.
+ */
+export const MIN_MEANINGFUL_CRACK_BURN_J = 1000;
+
+/**
  * Bracket the rider's capacity between the most they have survived and the least
  * that has cracked them. A rolling window keeps one bad day from permanently
  * depressing the ceiling, and stops the bracket mixing rides measured against
@@ -47,7 +62,12 @@ export function estimateCapacity(
   const survived = inWindow.filter((o) => !o.cracked).map((o) => o.totalBurnJ);
 
   const crackBurns = inWindow
-    .filter((o) => o.cracked && o.burnAtCrackJ !== null)
+    .filter(
+      (o) =>
+        o.cracked &&
+        o.burnAtCrackJ !== null &&
+        o.burnAtCrackJ >= MIN_MEANINGFUL_CRACK_BURN_J
+    )
     .map((o) => o.burnAtCrackJ as number);
 
   const lowerJ = survived.length > 0 ? Math.max(...survived) : null;

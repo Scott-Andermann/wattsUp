@@ -1,5 +1,6 @@
 import {
   estimateCapacity,
+  MIN_MEANINGFUL_CRACK_BURN_J,
   selectCapacityBracket,
   type RideOutcome,
 } from "@/game/capacity";
@@ -105,6 +106,33 @@ describe("estimateCapacity", () => {
       NOW
     );
     expect(estimate.upperJ).toBeNull();
+  });
+
+  it("does not let a zero-burn crack pin the upper bound at zero", () => {
+    const estimate = estimateCapacity(
+      [outcome({ cracked: true, burnAtCrackJ: 0 })],
+      NOW
+    );
+    expect(estimate.upperJ).toBeNull();
+  });
+
+  it("ignores a zero-burn crack alongside a meaningful one", () => {
+    const estimate = estimateCapacity(
+      [
+        outcome({ cracked: true, burnAtCrackJ: 0 }),
+        outcome({ cracked: true, burnAtCrackJ: 40000 }),
+      ],
+      NOW
+    );
+    expect(estimate.upperJ).toBe(40000);
+  });
+
+  it("counts a crack burn exactly at the meaningful-burn floor", () => {
+    const estimate = estimateCapacity(
+      [outcome({ cracked: true, burnAtCrackJ: MIN_MEANINGFUL_CRACK_BURN_J })],
+      NOW
+    );
+    expect(estimate.upperJ).toBe(MIN_MEANINGFUL_CRACK_BURN_J);
   });
 });
 
