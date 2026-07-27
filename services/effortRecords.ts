@@ -136,3 +136,19 @@ export const loadRecentOutcomes = async (
 
   return snapshot.docs.map((doc) => doc.data() as StoredRideOutcome);
 };
+
+export const loadRideOutcomes = async (): Promise<StoredRideOutcome[]> => {
+  const snapshot = await userDoc()
+    .collection('rideOutcomes')
+    .orderBy('endedAtMs', 'desc')
+    .get();
+  return snapshot.docs.map((doc) => doc.data() as StoredRideOutcome);
+};
+
+export const loadRideOutcome = async (
+  rideId: string
+): Promise<StoredRideOutcome | null> => {
+  const snapshot = await userDoc().collection('rideOutcomes').doc(rideId).get();
+  if (!snapshot.exists()) return null;
+  return snapshot.data() as StoredRideOutcome;
+};
