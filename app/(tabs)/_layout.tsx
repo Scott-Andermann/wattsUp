@@ -48,15 +48,15 @@ export default function TabLayout() {
           ),
         }}
       />
-      {/* <Tabs.Screen
-        name="build"
+      <Tabs.Screen
+        name="workouts"
         options={{
-          title: "Build",
+          title: "Workouts",
           tabBarIcon: ({ color }) => (
             <IconSymbol size={28} name="building.fill" color={color} />
           ),
         }}
-      /> */}
+      />
       <Tabs.Screen
         name="history"
         options={{
