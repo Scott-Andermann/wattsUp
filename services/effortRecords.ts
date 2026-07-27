@@ -26,6 +26,9 @@ export type StoredRideOutcome = RideOutcome & {
   peakBurnJ: number;
   crackAtElapsedSec: number | null;
   pausedSec: number;
+  workoutName?: string;
+  /** Active ride time in seconds (excludes paused time). */
+  elapsedSec: number;
 };
 
 const MS_PER_DAY = 86_400_000;
@@ -105,6 +108,7 @@ export const commitRideOutcome = async (commit: RideCommit): Promise<void> => {
   const payload: StoredRideOutcome = {
     rideId: commit.rideId,
     workoutSignature: commit.workoutSignature,
+    workoutName: commit.workoutName,
     endedAtMs: commit.endedAtMs,
     ftpAtRide: commit.ftpAtRide,
     totalBurnJ: commit.totalBurnJ,
@@ -113,6 +117,7 @@ export const commitRideOutcome = async (commit: RideCommit): Promise<void> => {
     burnAtCrackJ: commit.burnAtCrackJ,
     crackAtElapsedSec: commit.crackAtElapsedSec,
     pausedSec: commit.pausedSec,
+    elapsedSec: commit.elapsedSec,
     endReason: commit.endReason,
   };
 
@@ -133,4 +138,20 @@ export const loadRecentOutcomes = async (
     .get();
 
   return snapshot.docs.map((doc) => doc.data() as StoredRideOutcome);
+};
+
+export const loadRideOutcomes = async (): Promise<StoredRideOutcome[]> => {
+  const snapshot = await userDoc()
+    .collection('rideOutcomes')
+    .orderBy('endedAtMs', 'desc')
+    .get();
+  return snapshot.docs.map((doc) => doc.data() as StoredRideOutcome);
+};
+
+export const loadRideOutcome = async (
+  rideId: string
+): Promise<StoredRideOutcome | null> => {
+  const snapshot = await userDoc().collection('rideOutcomes').doc(rideId).get();
+  if (!snapshot.exists()) return null;
+  return snapshot.data() as StoredRideOutcome;
 };

@@ -7,6 +7,8 @@ export interface UserProfile {
   weight?: number;
   height?: number;
   ftp?: number;
+  /** ISO timestamp of the last in-app FTP ramp completion. */
+  ftpTestCompletedAt?: string;
   updatedAt?: any;
   rides?: number;
 }

@@ -49,6 +49,12 @@ describe("buildRideCommit", () => {
     expect(commit.records).toEqual([{ patternKey: "2x60", bestAvgWatts: 300 }]);
   });
 
+  it("sets workoutName to the default ride label", () => {
+    expect(buildRideCommit(ride(start(), 300, 300), options).workoutName).toBe(
+      "default ride"
+    );
+  });
+
   it("counts a completed ride toward the rides counter", () => {
     expect(buildRideCommit(ride(start(), 300, 300), options).countsAsCompletedRide).toBe(true);
   });
@@ -73,6 +79,10 @@ describe("buildRideCommit", () => {
     let state = rideReducer(start(), { type: "pause" });
     state = ride(state, 0, 45);
     expect(buildRideCommit(state, options).pausedSec).toBe(45);
+  });
+
+  it("reports elapsed ride time", () => {
+    expect(buildRideCommit(ride(start(), 300, 180), options).elapsedSec).toBe(180);
   });
 
   it("dedupes records to one entry per patternKey, keeping the higher value", () => {

@@ -26,7 +26,9 @@ function session(overrides: Partial<RideSession> = {}): RideSession {
 
   return {
     state,
+    mode: 'standard',
     ftp: 250,
+    previousFtp: null,
     landmark: null,
     landmarkIndex: state.currentLandmarkIndex,
     landmarkCount: state.stage.landmarks.length,
@@ -40,6 +42,7 @@ function session(overrides: Partial<RideSession> = {}): RideSession {
     totals: selectRideTotals(state),
     setResults: state.setResults,
     newPRs: state.setResults.filter((r) => r.isNewPR),
+    ftpResult: null,
     paused: false,
     ended: true,
     cracked: false,
@@ -118,5 +121,29 @@ describe('RideSummary', () => {
     expect(view.getByText('offline')).toBeTruthy();
     fireEvent.press(view.getByText('Retry'));
     expect(retryCommit).toHaveBeenCalled();
+  });
+
+  it('headlines the new FTP after a ramp test', async () => {
+    const view = await render(
+      <RideSummary
+        session={session({
+          mode: 'ftpRamp',
+          previousFtp: 170,
+          ftpResult: {
+            ftp: 210,
+            peakOneMinAvg: 280,
+            completedRampSteps: 4,
+          },
+          commitStatus: 'saved',
+        })}
+        onDone={jest.fn()}
+      />,
+    );
+
+    expect(view.getByText('FTP Ramp Test')).toBeTruthy();
+    expect(view.getByText('New FTP')).toBeTruthy();
+    expect(view.getByText('210')).toBeTruthy();
+    expect(view.getByText('+40W from 170W')).toBeTruthy();
+    expect(view.getByText('FTP saved to your profile')).toBeTruthy();
   });
 });

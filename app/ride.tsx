@@ -1,46 +1,58 @@
-import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Ionicons } from "@expo/vector-icons";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
+  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
-} from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { ExitPrompt } from '@/components/ride/ExitPrompt';
-import { formatTime } from '@/components/ride/formatTime';
-import { HudCard } from '@/components/ride/HudCard';
-import { PowerRing } from '@/components/ride/PowerRing';
-import { RideSummary } from '@/components/ride/RideSummary';
-import { HUD, HUD_MONO } from '@/constants/hud';
-import { SAMPLE_STALE_MS } from '@/game/rideClock';
-import { useRideSession } from '@/hooks/useRideSession';
-import { useTrainer } from '@/hooks/useTrainer';
+import { ExitPrompt } from "@/components/ride/ExitPrompt";
+import { formatTime } from "@/components/ride/formatTime";
+import { HudCard } from "@/components/ride/HudCard";
+import { PowerRing } from "@/components/ride/PowerRing";
+import { RideSummary } from "@/components/ride/RideSummary";
+import { HUD, HUD_MONO } from "@/constants/hud";
+import { SAMPLE_STALE_MS } from "@/game/rideClock";
+import { useRideBackgroundGapNotice } from "@/hooks/useRideBackgroundGapNotice";
+import { useRideKeepAwake } from "@/hooks/useRideKeepAwake";
+import { useRideSession, type RideMode } from "@/hooks/useRideSession";
+import { useTrainer } from "@/hooks/useTrainer";
 
 const TARGET_STEP_WATTS = 5;
 
 /** Coarse zone name for the power currently being held, relative to FTP. */
 function zoneLabel(watts: number, ftp: number): string {
   const pct = watts / Math.max(ftp, 1);
-  if (pct < 0.55) return 'Endurance';
-  if (pct < 0.75) return 'Tempo';
-  if (pct < 0.9) return 'Threshold';
-  if (pct < 1.05) return 'VO2';
-  return 'Anaerobic';
+  if (pct < 0.55) return "Endurance";
+  if (pct < 0.75) return "Tempo";
+  if (pct < 0.9) return "Threshold";
+  if (pct < 1.05) return "VO2";
+  return "Anaerobic";
 }
 
 function statusColor(status: string): string {
-  if (status === 'connected') return '#4ADE80';
-  if (status === 'connecting' || status === 'scanning') return HUD.accent;
+  if (status === "connected") return "#4ADE80";
+  if (status === "connecting" || status === "scanning") return HUD.accent;
   return HUD.over;
+}
+
+function resolveMode(raw: string | string[] | undefined): RideMode {
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  return value === "ftpRamp" ? "ftpRamp" : "standard";
 }
 
 const RideScreen = () => {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const params = useLocalSearchParams<{ mode?: string }>();
+  const mode = resolveMode(params.mode);
+  const isFtpRamp = mode === "ftpRamp";
+
   const trainer = useTrainer();
   const {
     supported,
@@ -58,7 +70,7 @@ const RideScreen = () => {
     releaseErg,
   } = trainer;
 
-  const session = useRideSession(lastTick);
+  const session = useRideSession(lastTick, undefined, { mode });
   const {
     landmark,
     landmarkIndex,
@@ -75,8 +87,9 @@ const RideScreen = () => {
     end,
   } = session;
 
-  const connected = status === 'connected';
+  const connected = status === "connected";
   const reconnectAttempted = useRef(false);
+  const ergDefaulted = useRef(false);
 
   useEffect(() => {
     autoConnect();
@@ -85,12 +98,19 @@ const RideScreen = () => {
     };
   }, [autoConnect, releaseErg]);
 
+  // Ramp steps need ERG locked to each minute's target.
   useEffect(() => {
-    if (status === 'disconnected' && !reconnectAttempted.current) {
+    if (!isFtpRamp || ergDefaulted.current || !connected) return;
+    ergDefaulted.current = true;
+    setErgEnabled(true);
+  }, [isFtpRamp, connected, setErgEnabled]);
+
+  useEffect(() => {
+    if (status === "disconnected" && !reconnectAttempted.current) {
       reconnectAttempted.current = true;
       reconnect();
     }
-    if (status === 'connected') {
+    if (status === "connected") {
       reconnectAttempted.current = false;
     }
   }, [status, reconnect]);
@@ -127,10 +147,14 @@ const RideScreen = () => {
   const zone = useMemo(() => zoneLabel(watts, ftp), [watts, ftp]);
 
   const deviceLabel = !supported
-    ? 'bluetooth unavailable'
-    : connectedDevice?.name ?? (connected ? 'trainer' : status);
+    ? "bluetooth unavailable"
+    : (connectedDevice?.name ?? (connected ? "trainer" : status));
 
   const [exitPromptOpen, setExitPromptOpen] = useState(false);
+
+  useRideKeepAwake(!ended && !paused);
+  const { visible: gapNoticeVisible, dismiss: dismissGapNotice } =
+    useRideBackgroundGapNotice(!ended);
 
   // The trainer must not keep holding a target for a ride that is over, so ERG
   // is released the moment the reducer ends — not just on unmount.
@@ -162,22 +186,30 @@ const RideScreen = () => {
             <View style={styles.headerLeft}>
               <View style={styles.brandRow}>
                 <Pressable
-                  onPress={() => router.back()}
+                  onPress={() => {
+                    Alert.alert(
+                      "Back",
+                      "Are you sure you want to leave the ride? You will lose any progress you've made.",
+                      [
+                        { text: "Cancel", style: "cancel" },
+                        { text: "Leave", onPress: () => router.back() },
+                      ],
+                    );
+                  }}
                   hitSlop={12}
                   accessibilityRole="button"
                   accessibilityLabel="Back"
                 >
-                  <Ionicons
-                    name="chevron-back"
-                    size={18}
-                    color={HUD.muted}
-                  />
+                  <Ionicons name="chevron-back" size={18} color={HUD.muted} />
                 </Pressable>
                 <View>
                   <Text style={styles.brand}>wattsUp</Text>
                   <View style={styles.statusRow}>
                     <View
-                      style={[styles.dot, { backgroundColor: statusColor(status) }]}
+                      style={[
+                        styles.dot,
+                        { backgroundColor: statusColor(status) },
+                      ]}
                     />
                     <Text style={styles.brand} numberOfLines={1}>
                       {deviceLabel}
@@ -190,7 +222,10 @@ const RideScreen = () => {
                 onPress={() => setErgEnabled(!ergEnabled)}
                 disabled={!connected}
                 accessibilityRole="switch"
-                accessibilityState={{ checked: ergEnabled, disabled: !connected }}
+                accessibilityState={{
+                  checked: ergEnabled,
+                  disabled: !connected,
+                }}
                 accessibilityLabel="ERG Mode"
                 style={[styles.ergPill, !connected && styles.ergPillDisabled]}
               >
@@ -205,12 +240,16 @@ const RideScreen = () => {
               </Pressable>
 
               <Text style={styles.title} numberOfLines={1}>
-                {landmark?.name ?? 'Ride complete'}
+                {isFtpRamp
+                  ? (landmark?.name ?? "FTP Ramp")
+                  : (landmark?.name ?? "Ride complete")}
               </Text>
             </View>
 
             <View style={styles.intervalBadge}>
-              <Text style={styles.intervalBadgeLabel}>Interval</Text>
+              <Text style={styles.intervalBadgeLabel}>
+                {isFtpRamp ? "Step" : "Interval"}
+              </Text>
               <Text style={styles.intervalBadgeValue}>
                 {Math.min(landmarkIndex + 1, landmarkCount)}
                 <Text style={styles.intervalBadgeTotal}>/{landmarkCount}</Text>
@@ -243,7 +282,10 @@ const RideScreen = () => {
             </View>
             <View style={styles.progressTrack}>
               <View
-                style={[styles.progressFill, { width: `${landmarkProgressPct}%` }]}
+                style={[
+                  styles.progressFill,
+                  { width: `${landmarkProgressPct}%` },
+                ]}
               />
             </View>
           </View>
@@ -252,14 +294,14 @@ const RideScreen = () => {
             <View style={styles.metricTile}>
               <Text style={styles.tileLabel}>Cadence</Text>
               <Text style={styles.metricValue}>
-                {cadence != null ? Math.round(cadence) : '--'}
+                {cadence != null ? Math.round(cadence) : "--"}
                 <Text style={styles.metricUnit}> rpm</Text>
               </Text>
             </View>
             <View style={styles.metricTile}>
               <Text style={styles.tileLabel}>Speed</Text>
               <Text style={styles.metricValue}>
-                {speedKph != null ? speedKph.toFixed(1) : '--'}
+                {speedKph != null ? speedKph.toFixed(1) : "--"}
                 <Text style={styles.metricUnit}> kph</Text>
               </Text>
             </View>
@@ -283,11 +325,11 @@ const RideScreen = () => {
             <Pressable
               onPress={() => (paused ? resume() : pause())}
               accessibilityRole="button"
-              accessibilityLabel={paused ? 'Resume workout' : 'Pause workout'}
+              accessibilityLabel={paused ? "Resume workout" : "Pause workout"}
               style={styles.primaryButton}
             >
               <Text style={styles.primaryText}>
-                {paused ? 'Resume' : 'Pause'}
+                {paused ? "Resume" : "Pause"}
               </Text>
             </Pressable>
 
@@ -303,18 +345,22 @@ const RideScreen = () => {
           </View>
 
           <Pressable
-            onPress={() => setExitPromptOpen(true)}
+            onPress={() =>
+              isFtpRamp ? end("cooked") : setExitPromptOpen(true)
+            }
             accessibilityRole="button"
-            accessibilityLabel="End ride"
+            accessibilityLabel={isFtpRamp ? "End FTP test" : "End ride"}
             style={styles.endButton}
             hitSlop={8}
           >
-            <Text style={styles.endText}>End ride</Text>
+            <Text style={styles.endText}>
+              {isFtpRamp ? "I'm done" : "End ride"}
+            </Text>
           </Pressable>
         </ScrollView>
       </HudCard>
 
-      {exitPromptOpen ? (
+      {exitPromptOpen && !isFtpRamp ? (
         <ExitPrompt
           onExit={(reason) => {
             setExitPromptOpen(false);
@@ -340,19 +386,19 @@ const styles = StyleSheet.create({
     gap: 14,
   },
   header: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
+    flexDirection: "row",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
     gap: 12,
   },
   headerLeft: {
     flex: 1,
     gap: 8,
-    alignItems: 'flex-start',
+    alignItems: "flex-start",
   },
   brandRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: 8,
   },
   brand: {
@@ -361,11 +407,11 @@ const styles = StyleSheet.create({
     letterSpacing: 2.5,
     lineHeight: 15,
     color: HUD.muted,
-    textTransform: 'uppercase',
+    textTransform: "uppercase",
   },
   statusRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: 6,
   },
   dot: {
@@ -374,13 +420,13 @@ const styles = StyleSheet.create({
     borderRadius: 3,
   },
   ergPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: 8,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: 'rgba(245,197,24,0.25)',
-    backgroundColor: 'rgba(245,197,24,0.10)',
+    borderColor: "rgba(245,197,24,0.25)",
+    backgroundColor: "rgba(245,197,24,0.10)",
     paddingVertical: 4,
     paddingLeft: 10,
     paddingRight: 6,
@@ -393,20 +439,20 @@ const styles = StyleSheet.create({
     fontSize: 10,
     letterSpacing: 1.6,
     color: HUD.accent,
-    textTransform: 'uppercase',
+    textTransform: "uppercase",
   },
   ergTrack: {
     width: 28,
     height: 16,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.10)',
-    backgroundColor: 'rgba(0,0,0,0.4)',
+    borderColor: "rgba(255,255,255,0.10)",
+    backgroundColor: "rgba(0,0,0,0.4)",
     padding: 2,
-    justifyContent: 'center',
+    justifyContent: "center",
   },
   ergTrackOn: {
-    borderColor: 'rgba(245,197,24,0.4)',
+    borderColor: "rgba(245,197,24,0.4)",
     backgroundColor: HUD.accent,
   },
   ergKnob: {
@@ -421,38 +467,38 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 24,
-    fontWeight: '700',
+    fontWeight: "700",
     letterSpacing: -0.4,
     color: HUD.text,
   },
   intervalBadge: {
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: 'rgba(245,197,24,0.35)',
-    backgroundColor: 'rgba(245,197,24,0.10)',
+    borderColor: "rgba(245,197,24,0.35)",
+    backgroundColor: "rgba(245,197,24,0.10)",
     paddingHorizontal: 12,
     paddingVertical: 6,
-    alignItems: 'center',
+    alignItems: "center",
   },
   intervalBadgeLabel: {
     fontFamily: HUD_MONO,
     fontSize: 10,
     letterSpacing: 2,
     color: HUD.accent,
-    textTransform: 'uppercase',
+    textTransform: "uppercase",
   },
   intervalBadgeValue: {
     fontSize: 20,
-    fontWeight: '700',
+    fontWeight: "700",
     color: HUD.text,
-    fontVariant: ['tabular-nums'],
+    fontVariant: ["tabular-nums"],
   },
   intervalBadgeTotal: {
     fontSize: 14,
     color: HUD.muted,
   },
   tileRow: {
-    flexDirection: 'row',
+    flexDirection: "row",
     gap: 12,
   },
   tile: {
@@ -472,21 +518,21 @@ const styles = StyleSheet.create({
     backgroundColor: HUD.sunken,
     paddingHorizontal: 12,
     paddingVertical: 12,
-    alignItems: 'center',
+    alignItems: "center",
   },
   tileLabel: {
     fontFamily: HUD_MONO,
     fontSize: 10,
     letterSpacing: 2,
     color: HUD.muted,
-    textTransform: 'uppercase',
+    textTransform: "uppercase",
   },
   tileValue: {
     marginTop: 4,
     fontSize: 28,
-    fontWeight: '700',
+    fontWeight: "700",
     color: HUD.text,
-    fontVariant: ['tabular-nums'],
+    fontVariant: ["tabular-nums"],
   },
   tileSub: {
     marginTop: 4,
@@ -497,45 +543,45 @@ const styles = StyleSheet.create({
   metricValue: {
     marginTop: 2,
     fontSize: 30,
-    fontWeight: '700',
+    fontWeight: "700",
     color: HUD.text,
-    fontVariant: ['tabular-nums'],
+    fontVariant: ["tabular-nums"],
   },
   metricUnit: {
     fontSize: 14,
-    fontWeight: '400',
+    fontWeight: "400",
     color: HUD.muted,
   },
   progressBlock: {
     gap: 6,
   },
   progressHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
   },
   progressLabel: {
     fontFamily: HUD_MONO,
     fontSize: 10,
     letterSpacing: 2,
     color: HUD.muted,
-    textTransform: 'uppercase',
+    textTransform: "uppercase",
   },
   zone: {
     fontFamily: HUD_MONO,
     fontSize: 10,
     letterSpacing: 1.6,
     color: HUD.accent,
-    textTransform: 'uppercase',
+    textTransform: "uppercase",
   },
   progressTrack: {
     height: 6,
     borderRadius: 999,
-    backgroundColor: 'rgba(255,255,255,0.10)',
-    overflow: 'hidden',
+    backgroundColor: "rgba(255,255,255,0.10)",
+    overflow: "hidden",
   },
   progressFill: {
-    height: '100%',
+    height: "100%",
     borderRadius: 999,
     backgroundColor: HUD.accent,
   },
@@ -545,8 +591,8 @@ const styles = StyleSheet.create({
     color: HUD.over,
   },
   controls: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: 10,
   },
   stepButton: {
@@ -554,10 +600,10 @@ const styles = StyleSheet.create({
     minWidth: 56,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.10)',
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    alignItems: 'center',
-    justifyContent: 'center',
+    borderColor: "rgba(255,255,255,0.10)",
+    backgroundColor: "rgba(255,255,255,0.05)",
+    alignItems: "center",
+    justifyContent: "center",
     paddingHorizontal: 12,
   },
   disabled: {
@@ -573,17 +619,17 @@ const styles = StyleSheet.create({
     height: 56,
     borderRadius: 16,
     backgroundColor: HUD.accent,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
   },
   primaryText: {
     fontSize: 18,
-    fontWeight: '700',
+    fontWeight: "700",
     letterSpacing: 0.5,
     color: HUD.ink,
   },
   endButton: {
-    alignSelf: 'center',
+    alignSelf: "center",
     paddingVertical: 4,
   },
   endText: {
@@ -591,7 +637,7 @@ const styles = StyleSheet.create({
     fontSize: 11,
     letterSpacing: 1.8,
     color: HUD.muted,
-    textTransform: 'uppercase',
+    textTransform: "uppercase",
   },
 });
 

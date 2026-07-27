@@ -1,155 +1,366 @@
-import { Image } from 'expo-image';
-import { useFocusEffect, useRouter } from 'expo-router';
-import React, { useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet } from 'react-native';
+import { useQuery } from "@tanstack/react-query";
+import { useRouter } from "expo-router";
+import React from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { ThemedText } from '@/components/ThemedText';
-import { ThemedView } from '@/components/ThemedView';
-import { getUserProfile } from '@/services/firestore';
-import { getProfileImage } from '@/services/storage';
-import { useQuery } from '@tanstack/react-query';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ConnectTrainerModal } from "@/components/devices/ConnectTrainerModal";
+import { HudCard } from "@/components/ride/HudCard";
+import { HUD, HUD_MONO } from "@/constants/hud";
+import { useStartRideGate } from "@/hooks/useStartRideGate";
+import { getUserProfile } from "@/services/firestore";
+import { Image } from "expo-image";
 
 export default function HomeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const [localImage, setLocalImage] = useState<string | null>(null);
+  const { modalVisible, requestRide, cancel } = useStartRideGate();
 
   const { data: profile } = useQuery({
     queryKey: ["userProfile"],
     queryFn: getUserProfile,
   });
 
-  useFocusEffect(
-    useCallback(() => {
-      const loadImage = async () => {
-        const uri = await getProfileImage();
-        setLocalImage(uri);
-      };
-      loadImage();
-    }, [])
-  );
+  const ftp = profile?.ftp;
+  const hasFtp = ftp != null && ftp > 0;
 
   return (
-    <ThemedView style={[styles.container, { paddingTop: insets.top }]}>
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        {/* User Info Section */}
-        {profile ? 
-          <Pressable onPress={() => router.push('/profile')}  >
-            <ThemedView style={styles.userInfoSection}>
-              <Image 
-                source={localImage ? { uri: localImage } : { uri: 'https://placehold.co/100x100?text=Profile' }} 
-                style={styles.profileImage}
-                />
-              <ThemedView style={styles.userDetails}>
-                <ThemedText type="subtitle">{profile.name}</ThemedText>
-                <ThemedText>FTP: 278W</ThemedText>
-                <ThemedText>Rides: {profile.rides ?? 0}</ThemedText>
-              </ThemedView>
-            </ThemedView>
-          </Pressable>
-        : null }
+    <View
+      style={[
+        styles.page,
+        {
+          paddingTop: insets.top + 8,
+          paddingBottom: Math.max(insets.bottom, 12) + 56,
+        },
+      ]}
+    >
+      <HudCard>
+        <View style={styles.cardInner}>
+          <Image
+            source={require("@/assets/images/home/glow.png")}
+            contentFit="contain"
+            style={styles.glow}
+          />
 
-        {/* Featured Ride Section */}
-        <ThemedView style={styles.section}>
-          <ThemedText type="subtitle" style={styles.sectionHeader}>Featured Ride</ThemedText>
-          <Pressable 
-            style={styles.chartPlaceholder}
-            onPress={() => router.push({pathname: '../ride', params: {id: 2, type: "featured"}})}
-          >
-            <ThemedText>Chart</ThemedText>
-          </Pressable>
-        </ThemedView>
+          <View style={styles.header}>
+            <Text style={styles.brand}>wattsUp</Text>
+            <Pressable
+              onPress={() => router.push("/profile")}
+              accessibilityRole="button"
+              accessibilityLabel="Profile"
+              style={({ pressed }) => [
+                styles.profilePill,
+                pressed && styles.profilePillPressed,
+              ]}
+            >
+              <Text style={styles.profilePillText}>Profile</Text>
+            </Pressable>
+          </View>
 
-        {/* Last Ride Section */}
-        <ThemedView style={styles.section}>
-          <ThemedText type="subtitle" style={styles.sectionHeader}>Last Ride</ThemedText>
-          <Pressable 
-            style={styles.chartPlaceholder}
-            onPress={() => router.push({pathname: '../ride', params: {id: 1, type: "last"}})}
-          >
-            <ThemedText>Chart</ThemedText>
-          </Pressable>
-        </ThemedView>
+          <View style={styles.hero}>
+            <Text style={styles.eyebrow}>Indoor trainer</Text>
+            <Text style={styles.title}>wattsUp</Text>
+            <Text style={styles.tagline}>Get on the bike.</Text>
 
-        {/* Action Buttons Section */}
-        <ThemedView style={styles.buttonSection}>
-          <Pressable 
-            style={({ pressed }) => [styles.button, pressed && styles.buttonPressed]}
-            onPress={() => router.push('/build')}
-          >
-            <ThemedText type="defaultSemiBold">Build a Ride</ThemedText>
-          </Pressable>
+            {hasFtp ? (
+              <View style={styles.ftpChip}>
+                <Text style={styles.ftpChipText}>
+                  FTP <Text style={styles.ftpChipValue}>{ftp} W</Text>
+                </Text>
+              </View>
+            ) : null}
+          </View>
 
-          <Pressable 
-            style={({ pressed }) => [styles.button, pressed && styles.buttonPressed]}
-            onPress={() => router.push('../search')}
-          >
-            <ThemedText type="defaultSemiBold">Search</ThemedText>
-          </Pressable>
-        </ThemedView>
-      </ScrollView>
-    </ThemedView>
+          <View style={styles.actions}>
+            {!hasFtp ? (
+              <Pressable
+                onPress={() => requestRide({ mode: "ftpRamp" })}
+                accessibilityRole="button"
+                accessibilityLabel="Set your FTP. Start test"
+                style={({ pressed }) => [
+                  styles.ftpCta,
+                  pressed && styles.ftpCtaPressed,
+                ]}
+              >
+                <View style={styles.ftpCtaCopy}>
+                  <Text style={styles.ftpCtaEyebrow}>Before you ride</Text>
+                  <Text style={styles.ftpCtaTitle}>Set your FTP</Text>
+                </View>
+                <View style={styles.ftpCtaBadge}>
+                  <Text style={styles.ftpCtaBadgeText}>Start test</Text>
+                </View>
+              </Pressable>
+            ) : null}
+
+            <Pressable
+              onPress={() => requestRide({ id: "2", type: "featured" })}
+              accessibilityRole="button"
+              accessibilityLabel="Start ride"
+              style={({ pressed }) => [
+                styles.primaryButton,
+                pressed && styles.primaryButtonPressed,
+              ]}
+            >
+              <Text style={styles.primaryButtonText}>Start ride</Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => requestRide({ id: "2", type: "featured" })}
+              accessibilityRole="button"
+              accessibilityLabel="Free ride"
+              style={({ pressed }) => [
+                styles.primaryButton,
+                pressed && styles.primaryButtonPressed,
+              ]}
+            >
+              <Text style={styles.primaryButtonText}>Just Ride</Text>
+            </Pressable>
+
+            <View
+              style={styles.secondaryNav}
+              accessibilityRole="toolbar"
+              accessibilityLabel="Secondary"
+            >
+              {/*
+              Hold off on the build logic - I'll add it in the future 
+              <Pressable
+                onPress={() => router.push("/build")}
+                accessibilityRole="button"
+                accessibilityLabel="Build"
+                hitSlop={8}
+                style={({ pressed }) => pressed && styles.linkPressed}
+              >
+                <Text style={styles.link}>Build</Text>
+              </Pressable>
+              <View style={styles.dot} /> */}
+              <Pressable
+                onPress={() => router.push("/history")}
+                accessibilityRole="button"
+                accessibilityLabel="History"
+                hitSlop={8}
+                style={({ pressed }) => pressed && styles.linkPressed}
+              >
+                <Text style={styles.link}>Search</Text>
+              </Pressable>
+              <View style={styles.dot} />
+              <Pressable
+                onPress={() => router.push("/profile")}
+                accessibilityRole="button"
+                accessibilityLabel="Profile"
+                hitSlop={8}
+                style={({ pressed }) => pressed && styles.linkPressed}
+              >
+                <Text style={styles.link}>Profile</Text>
+              </Pressable>
+              <View style={styles.dot} />
+              <Pressable
+                onPress={() => router.push("/settings")}
+                accessibilityRole="button"
+                accessibilityLabel="Profile"
+                hitSlop={8}
+                style={({ pressed }) => pressed && styles.linkPressed}
+              >
+                <Text style={styles.link}>Settings</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </HudCard>
+      <ConnectTrainerModal visible={modalVisible} onCancel={cancel} />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  page: {
     flex: 1,
+    backgroundColor: HUD.bg,
+    paddingHorizontal: 12,
   },
-  scrollContent: {
-    padding: 24,
-    gap: 24,
-    paddingBottom: 72,
+  cardInner: {
+    flex: 1,
+    paddingHorizontal: 24,
+    paddingTop: 24,
+    paddingBottom: 32,
   },
-  userInfoSection: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 20,
-    marginBottom: 10,
+  glow: {
+    position: "absolute",
+    top: "22%",
+    alignSelf: "center",
+    width: 224,
+    height: 224,
+    opacity: 0.25,
   },
-  profileImage: {
-    width: 100,
-    height: 100,
-    borderRadius: 12,
-    backgroundColor: '#ccc',
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    zIndex: 1,
   },
-  userDetails: {
-    gap: 4,
+  brand: {
+    fontFamily: HUD_MONO,
+    fontSize: 10,
+    letterSpacing: 3.2,
+    color: HUD.muted,
+    textTransform: "uppercase",
   },
-  section: {
+  profilePill: {
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.10)",
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  profilePillPressed: {
+    borderColor: "rgba(245,197,24,0.35)",
+  },
+  profilePillText: {
+    fontFamily: HUD_MONO,
+    fontSize: 10,
+    letterSpacing: 1.8,
+    color: HUD.muted,
+    textTransform: "uppercase",
+  },
+  hero: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 40,
+    zIndex: 1,
+  },
+  eyebrow: {
+    fontFamily: HUD_MONO,
+    fontSize: 11,
+    letterSpacing: 4.6,
+    color: HUD.accent,
+    textTransform: "uppercase",
+  },
+  title: {
+    marginTop: 16,
+    fontSize: 56,
+    fontWeight: "700",
+    letterSpacing: -0.8,
+    lineHeight: 60,
+    color: HUD.text,
+  },
+  tagline: {
+    marginTop: 16,
+    maxWidth: 256,
+    fontSize: 16,
+    lineHeight: 24,
+    color: HUD.muted,
+    textAlign: "center",
+  },
+  ftpChip: {
+    marginTop: 24,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.10)",
+    backgroundColor: HUD.surface,
+    paddingHorizontal: 16,
+    paddingVertical: 6,
+  },
+  ftpChipText: {
+    fontFamily: HUD_MONO,
+    fontSize: 10,
+    letterSpacing: 2,
+    color: HUD.muted,
+    textTransform: "uppercase",
+  },
+  ftpChipValue: {
+    color: HUD.accent,
+  },
+  actions: {
     gap: 12,
+    zIndex: 1,
   },
-  sectionHeader: {
+  ftpCta: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "rgba(245,197,24,0.45)",
+    backgroundColor: "rgba(245,197,24,0.12)",
+    paddingHorizontal: 16,
+    paddingVertical: 16,
+  },
+  ftpCtaPressed: {
+    backgroundColor: "rgba(245,197,24,0.18)",
+  },
+  ftpCtaCopy: {
+    flex: 1,
+    gap: 2,
+  },
+  ftpCtaEyebrow: {
+    fontFamily: HUD_MONO,
+    fontSize: 10,
+    letterSpacing: 2.2,
+    color: HUD.accent,
+    textTransform: "uppercase",
+  },
+  ftpCtaTitle: {
     fontSize: 18,
-    fontWeight: '600',
+    fontWeight: "700",
+    letterSpacing: -0.3,
+    color: HUD.text,
   },
-  chartPlaceholder: {
-    height: 180,
-    borderRadius: 20,
-    borderWidth: 2,
-    borderColor: '#333',
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderStyle: 'solid',
+  ftpCtaBadge: {
+    borderRadius: 999,
+    backgroundColor: HUD.accent,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
   },
-  buttonSection: {
-    gap: 16,
-    marginTop: 10,
-    paddingBottom: 24,
+  ftpCtaBadgeText: {
+    fontFamily: HUD_MONO,
+    fontSize: 10,
+    fontWeight: "700",
+    letterSpacing: 1.6,
+    color: HUD.ink,
+    textTransform: "uppercase",
   },
-  button: {
+  primaryButton: {
     height: 56,
     borderRadius: 16,
-    borderWidth: 2,
-    borderColor: '#333',
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderStyle: 'solid',
-    backgroundColor: 'transparent',
+    backgroundColor: HUD.accent,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  buttonPressed: {
+  primaryButtonPressed: {
+    backgroundColor: HUD.accentBright,
+  },
+  primaryButtonText: {
+    fontSize: 18,
+    fontWeight: "700",
+    letterSpacing: -0.3,
+    color: HUD.ink,
+  },
+  secondaryNav: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 20,
+    paddingTop: 4,
+  },
+  link: {
+    fontFamily: HUD_MONO,
+    fontSize: 11,
+    letterSpacing: 2,
+    color: HUD.muted,
+    textTransform: "uppercase",
+  },
+  ftpButton: {
+    borderColor: "#F5C518",
+    backgroundColor: "rgba(245,197,24,0.08)",
+  },
+  linkPressed: {
     opacity: 0.7,
-    backgroundColor: 'rgba(0,0,0,0.05)',
+  },
+  dot: {
+    width: 4,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: "rgba(255,255,255,0.15)",
   },
 });

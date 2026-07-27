@@ -1,5 +1,7 @@
 import type { RideState } from "@/game/rideReducer";
 
+export const DEFAULT_WORKOUT_NAME = "default ride";
+
 export interface RideCommitRecord {
   patternKey: string;
   bestAvgWatts: number;
@@ -8,6 +10,7 @@ export interface RideCommitRecord {
 export interface RideCommit {
   rideId: string;
   workoutSignature: string;
+  workoutName: string;
   endedAtMs: number;
   ftpAtRide: number;
   totalBurnJ: number;
@@ -16,6 +19,8 @@ export interface RideCommit {
   burnAtCrackJ: number | null;
   crackAtElapsedSec: number | null;
   pausedSec: number;
+  /** Active ride time in seconds (excludes paused time). */
+  elapsedSec: number;
   endReason: "completed" | "abandoned";
   /** Only the results that beat their loaded record. */
   records: RideCommitRecord[];
@@ -55,6 +60,7 @@ export function buildRideCommit(
   return {
     rideId: options.rideId,
     workoutSignature: state.stage.workoutSignature,
+    workoutName: DEFAULT_WORKOUT_NAME,
     endedAtMs: options.endedAtMs,
     ftpAtRide: options.ftpAtRide,
     totalBurnJ: state.effort.burnedJ,
@@ -63,6 +69,7 @@ export function buildRideCommit(
     burnAtCrackJ: state.burnAtCrackJ,
     crackAtElapsedSec: state.crackAtElapsedSec,
     pausedSec: state.pausedSec,
+    elapsedSec: state.elapsedSec,
     endReason,
     records: Array.from(bestByPatternKey, ([patternKey, bestAvgWatts]) => ({
       patternKey,

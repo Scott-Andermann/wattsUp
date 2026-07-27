@@ -35,6 +35,7 @@ jest.mock('@react-native-firebase/firestore', () => {
     const collection: any = {
       doc: jest.fn((id: string) => makeDoc(`${path}/${id}`)),
       where: jest.fn(() => collection),
+      orderBy: jest.fn(() => collection),
       get: jest.fn(async () => ({
         docs: state.outcomeDocs.map((d: any) => ({ data: () => d })),
       })),
@@ -68,6 +69,8 @@ import {
   commitRideRecords,
   loadEffortPRs,
   loadRecentOutcomes,
+  loadRideOutcome,
+  loadRideOutcomes,
 } from '@/services/effortRecords';
 
 // Reach into the self-contained mock's tracking state. These are plain aliases
@@ -82,6 +85,7 @@ const mockServerTimestamp = state.serverTimestamp;
 const commit: RideCommit = {
   rideId: 'ride-1',
   workoutSignature: 'abcd1234',
+  workoutName: 'default ride',
   endedAtMs: 1_700_000_000_000,
   ftpAtRide: 250,
   totalBurnJ: 30000,
@@ -90,6 +94,7 @@ const commit: RideCommit = {
   burnAtCrackJ: null,
   crackAtElapsedSec: null,
   pausedSec: 0,
+  elapsedSec: 1800,
   endReason: 'completed',
   records: [{ patternKey: '4x120', bestAvgWatts: 320 }],
   countsAsCompletedRide: true,
@@ -160,11 +165,19 @@ describe('commitRideOutcome', () => {
     const written = setCalls.find((c) => c.path.includes('rideOutcomes/ride-1'));
     expect(written?.data).toMatchObject({
       rideId: 'ride-1',
+      workoutName: 'default ride',
       ftpAtRide: 250,
       totalBurnJ: 30000,
       cracked: false,
       endReason: 'completed',
+      elapsedSec: 1800,
     });
+  });
+
+  it('writes workoutName default ride', async () => {
+    await commitRideOutcome(commit);
+    const written = setCalls.find((c) => c.path.includes('rideOutcomes/ride-1'));
+    expect(written?.data.workoutName).toBe('default ride');
   });
 
   it('writes an outcome document for an abandoned ride too', async () => {
@@ -190,5 +203,55 @@ describe('loadRecentOutcomes', () => {
     const outcomes = await loadRecentOutcomes(90, 1_700_000_000_000);
     expect(outcomes).toHaveLength(1);
     expect(outcomes[0].rideId).toBe('ride-0');
+  });
+});
+
+describe('loadRideOutcomes', () => {
+  it('returns all outcomes from the collection', async () => {
+    state.outcomeDocs = [
+      {
+        rideId: 'ride-new',
+        workoutSignature: 'sig',
+        endedAtMs: 2_000,
+        ftpAtRide: 250,
+        totalBurnJ: 1,
+        peakBurnJ: 1,
+        cracked: false,
+        burnAtCrackJ: null,
+        crackAtElapsedSec: null,
+        pausedSec: 0,
+        endReason: 'completed',
+        workoutName: 'default ride',
+      },
+    ];
+    const rows = await loadRideOutcomes();
+    expect(rows).toHaveLength(1);
+    expect(rows[0].rideId).toBe('ride-new');
+  });
+});
+
+describe('loadRideOutcome', () => {
+  it('returns null when the doc is missing', async () => {
+    expect(await loadRideOutcome('missing')).toBeNull();
+  });
+
+  it('returns the stored outcome', async () => {
+    docSnapshots.set('users/user-1/rideOutcomes/ride-1', {
+      rideId: 'ride-1',
+      workoutSignature: 'sig',
+      endedAtMs: 1,
+      ftpAtRide: 250,
+      totalBurnJ: 1,
+      peakBurnJ: 1,
+      cracked: false,
+      burnAtCrackJ: null,
+      crackAtElapsedSec: null,
+      pausedSec: 0,
+      endReason: 'completed',
+      workoutName: 'default ride',
+    });
+    const row = await loadRideOutcome('ride-1');
+    expect(row?.rideId).toBe('ride-1');
+    expect(row?.workoutName).toBe('default ride');
   });
 });

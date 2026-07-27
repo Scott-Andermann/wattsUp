@@ -22,6 +22,7 @@ const MAPPING = {
   'car.fill': 'directions-car',
   'building.fill': 'business',
   'gear': 'settings',
+  'clock.fill': 'history',
 } as const satisfies Record<string, MaterialIconName>;
 
 type IconSymbolName = keyof typeof MAPPING;
