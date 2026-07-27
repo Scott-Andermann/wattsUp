@@ -48,10 +48,10 @@ These are intentional; do not "correct" them back:
 | `game/rideCommit.ts` | Pure `RideState` → persistence payload. |
 | `game/simulatedFeed.ts` | Dev/test power producer. |
 | `game/storyEmbellish.ts` | Optional LLM flavor pass (isolated boundary). |
-| `game/__tests__/helpers.ts` | Shared test fixtures and ride-driving helpers. Created in Task 2, extended in Task 7. |
+| `game/testing/helpers.ts` | Shared test fixtures and ride-driving helpers. Created in Task 2, extended in Task 7. Deliberately **outside** `__tests__/`, which Jest globs as test suites — a fixture module there fails the run with "Your test suite must contain at least one test." |
 | `services/effortRecords.ts` | Firestore reads/writes for PRs + ride outcomes. |
 
-**Test helpers are shared, not duplicated.** `game/__tests__/helpers.ts` holds the fixtures and
+**Test helpers are shared, not duplicated.** `game/testing/helpers.ts` holds the fixtures and
 drive functions that more than one suite needs. Do not redefine them per test file. The one
 exception is `effortSets-test.ts`, whose stateful `landmark()` builder is used by that suite
 alone and stays local.
@@ -290,7 +290,7 @@ git commit -m "feat: add jest harness, shared game types, and duration bucketing
 
 **Files:**
 - Create: `game/storySignature.ts`
-- Create: `game/__tests__/helpers.ts`
+- Create: `game/testing/helpers.ts`
 - Create: `game/__tests__/storySignature-test.ts`
 
 **Interfaces:**
@@ -299,7 +299,7 @@ git commit -m "feat: add jest harness, shared game types, and duration bucketing
 
 - [ ] **Step 1: Create the shared test helpers**
 
-Create `game/__tests__/helpers.ts`. Task 7 extends this same file with stage fixtures and ride-driving helpers; every suite that needs these imports them rather than redefining them.
+Create `game/testing/helpers.ts`. Task 7 extends this same file with stage fixtures and ride-driving helpers; every suite that needs these imports them rather than redefining them.
 
 ```ts
 import type { RideInterval } from "@/game/types";
@@ -324,7 +324,7 @@ export const interval = (
 Create `game/__tests__/storySignature-test.ts`:
 
 ```ts
-import { interval } from "@/game/__tests__/helpers";
+import { interval } from "@/game/testing/helpers";
 import {
   mulberry32,
   resolveTargetWatts,
@@ -469,7 +469,7 @@ Expected: PASS — 12 tests.
 - [ ] **Step 6: Commit**
 
 ```bash
-git add game/storySignature.ts game/__tests__/helpers.ts game/__tests__/storySignature-test.ts
+git add game/storySignature.ts game/testing/helpers.ts game/__tests__/storySignature-test.ts
 git commit -m "feat: add deterministic workout signature and seeded RNG"
 ```
 
@@ -482,7 +482,7 @@ git commit -m "feat: add deterministic workout signature and seeded RNG"
 - Create: `game/__tests__/storyGenerator-test.ts`
 
 **Interfaces:**
-- Consumes: `RideInterval`, `Landmark`, `Stage`, `LandmarkArchetype`, `isWorkArchetype` from `@/game/types`; `storySignature`, `resolveTargetWatts`, `mulberry32`, `seedFromSignature` from `@/game/storySignature`; `FTP`, `interval` from `@/game/__tests__/helpers`.
+- Consumes: `RideInterval`, `Landmark`, `Stage`, `LandmarkArchetype`, `isWorkArchetype` from `@/game/types`; `storySignature`, `resolveTargetWatts`, `mulberry32`, `seedFromSignature` from `@/game/storySignature`; `FTP`, `interval` from `@/game/testing/helpers`.
 - Produces: `classifyArchetypes(intervals, ftp): LandmarkArchetype[]`, `generateStage(intervals, ftp): Stage`, `SPRINT_MAX_SEC`, `THEMES`, `NAME_POOLS`.
 
 **Classification thresholds** (intensity = `targetWatts / ftp`), applied in order:
@@ -502,7 +502,7 @@ Then two positional overrides: the **leading** run of `recovery` becomes `warmup
 Create `game/__tests__/storyGenerator-test.ts`:
 
 ```ts
-import { FTP, interval } from "@/game/__tests__/helpers";
+import { FTP, interval } from "@/game/testing/helpers";
 import { classifyArchetypes, generateStage } from "@/game/storyGenerator";
 import type { RideInterval } from "@/game/types";
 
@@ -1262,7 +1262,7 @@ git commit -m "feat: add sustained-shortfall crack detection helpers"
 
 **Files:**
 - Create: `game/rideReducer.ts`
-- Modify: `game/__tests__/helpers.ts`
+- Modify: `game/testing/helpers.ts`
 - Create: `game/__tests__/rideReducer-test.ts`
 
 **Interfaces:**
@@ -1273,7 +1273,7 @@ This task implements `initRideState` and the `tick` action **without** crack lat
 
 - [ ] **Step 1: Extend the shared test helpers**
 
-Append to `game/__tests__/helpers.ts` (Task 2 created it with `FTP` and `interval`). Add these imports at the top of the file alongside the existing ones:
+Append to `game/testing/helpers.ts` (Task 2 created it with `FTP` and `interval`). Add these imports at the top of the file alongside the existing ones:
 
 ```ts
 import {
@@ -1327,7 +1327,7 @@ export const ride = (state: RideState, watts: number, seconds: number): RideStat
 Create `game/__tests__/rideReducer-test.ts`:
 
 ```ts
-import { ride, STAGE_2X60, startRide } from "@/game/__tests__/helpers";
+import { ride, STAGE_2X60, startRide } from "@/game/testing/helpers";
 import { rideReducer } from "@/game/rideReducer";
 
 const start = (loadedPRs: Record<string, number> = {}) =>
@@ -1688,7 +1688,7 @@ Expected: PASS — 16 tests.
 - [ ] **Step 6: Commit**
 
 ```bash
-git add game/rideReducer.ts game/__tests__/helpers.ts game/__tests__/rideReducer-test.ts
+git add game/rideReducer.ts game/testing/helpers.ts game/__tests__/rideReducer-test.ts
 git commit -m "feat: add ride reducer with landmark and effort-set accumulation"
 ```
 
@@ -1716,7 +1716,7 @@ This is the trust model from the spec. Restating the rules it must satisfy:
 Create `game/__tests__/rideReducerOutcome-test.ts`:
 
 ```ts
-import { ride, STAGE_1X300, startRide } from "@/game/__tests__/helpers";
+import { ride, STAGE_1X300, startRide } from "@/game/testing/helpers";
 import { rideReducer, type RideState } from "@/game/rideReducer";
 
 // STAGE_1X300 is warmup 60s@150, work 300s@350, cooldown 60s@150.
@@ -2033,7 +2033,7 @@ git commit -m "feat: add crack latching, pause, and rider-authoritative exit"
 Create `game/__tests__/selectors-test.ts`:
 
 ```ts
-import { FTP, ride, STAGE_2X60, startRide } from "@/game/__tests__/helpers";
+import { FTP, ride, STAGE_2X60, startRide } from "@/game/testing/helpers";
 import { rideReducer, type RideState } from "@/game/rideReducer";
 import {
   selectCracked,
@@ -2494,7 +2494,7 @@ This keeps `services/` from depending on reducer internals. `options` carries th
 Create `game/__tests__/rideCommit-test.ts`:
 
 ```ts
-import { FTP, ride, STAGE_2X60, startRide } from "@/game/__tests__/helpers";
+import { FTP, ride, STAGE_2X60, startRide } from "@/game/testing/helpers";
 import { buildRideCommit } from "@/game/rideCommit";
 import { rideReducer, type RideState } from "@/game/rideReducer";
 
@@ -3005,7 +3005,7 @@ git commit -m "feat: persist effort records and ride outcomes to firestore"
 Create `game/__tests__/simulatedFeed-test.ts`:
 
 ```ts
-import { STAGE_1X300 as stage } from "@/game/__tests__/helpers";
+import { STAGE_1X300 as stage } from "@/game/testing/helpers";
 import { landmarkAtElapsed, nextSample } from "@/game/simulatedFeed";
 import { mulberry32 } from "@/game/storySignature";
 
@@ -3188,7 +3188,7 @@ git commit -m "feat: add simulated power feed for driving the ride reducer"
 Create `game/__tests__/storyEmbellish-test.ts`:
 
 ```ts
-import { FTP, interval } from "@/game/__tests__/helpers";
+import { FTP, interval } from "@/game/testing/helpers";
 import { embellishStage } from "@/game/storyEmbellish";
 import { generateStage } from "@/game/storyGenerator";
 
