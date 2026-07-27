@@ -1,5 +1,8 @@
 # Just Ride — free ride mode
 
+Written against `main` at 8666179 (BLE connect gate merged, History tab, ride
+keep-awake, `workoutName` on outcomes).
+
 ## Goal
 
 Start an unstructured ride from the **Just Ride** tab. Same HUD language as the
@@ -13,7 +16,10 @@ blue when easy, yellow at FTP, red when deep.
 
 In scope:
 
-- A launcher screen on the Just Ride tab.
+- A launcher screen on the Just Ride tab, behind the existing BLE connect gate.
+- Routing the Home screen's **Just Ride** button to the free ride. It currently
+  calls `requestRide({ id: '2', type: 'featured' })`, which opens the workout
+  ride screen — the button has been mislabelled since it was added.
 - A free-ride HUD screen.
 - A free-ride reducer and session hook.
 - An intensity colour scale, and an intensity mode on `PowerRing`.
@@ -59,6 +65,16 @@ story. Every consumer would then need to know which fields are meaningless.
 several hard-won fixes — variable and multi-second `dt`, ticks spanning several
 landmarks, deduped PR flagging. Threading a second mode through its
 landmark-walk loop risks all of that for a mode that never advances a landmark.
+
+`useRideSession` already carries a `RideMode` (`'standard' | 'ftpRamp'`), so
+this is the option with local precedent. It does not extend to free ride,
+though, and the difference is the point: an FTP ramp is still a workout. It
+builds a real `Stage` through `buildFtpRampStage`, with landmarks, targets and
+durations, and `handleTick` walks it exactly as it walks any other. `mode`
+there selects *which* stage to build. A free ride has no stage at all — there
+is nothing for the landmark loop, the zone accounting, the shortfall detector
+or the effort-set finalizer to operate on. It is a different reducer, not a
+different stage.
 
 **A separate free-ride reducer** was chosen. A free ride's state is genuinely
 smaller: elapsed, paused, burn, average and max watts. The two modes share
@@ -192,13 +208,42 @@ rider.
 
 The launcher. Same dark HUD treatment as the ride screen so the transition is
 not jarring: the title "Just Ride", a line of copy, the trainer status row, and
-a full-width **Start riding** button that pushes `/freeRide`. Calls
-`autoConnect` on focus so the trainer is usually up by the time the ride
-starts.
+a full-width **Start riding** button.
 
-The button stays enabled with no trainer connected — the ride can connect
-underneath — but the status row makes that state obvious rather than silently
-recording a zero-watt ride.
+**Start riding** goes through `useStartRideGate` rather than pushing directly,
+so a free ride gets the same connect-before-you-ride treatment as every other
+ride start: connected riders go straight through, everyone else gets
+`ConnectTrainerModal` and is forwarded automatically once the trainer comes up.
+The screen renders `<ConnectTrainerModal visible={modalVisible} onCancel={cancel} />`
+exactly as Home does.
+
+This supersedes the earlier plan to enable the button with no trainer connected
+and let the ride connect underneath. The gate landed after this design was
+first written and is now the established path; a second, weaker rule for one
+entry point would be worse than the inconsistency it saves.
+
+### `hooks/useStartRideGate.ts` (changed)
+
+`pushRide` currently hardcodes `router.push({ pathname: '/ride', params })`.
+It gains a destination so the same gate can front both ride screens:
+
+```ts
+useStartRideGate(pathname: string = '/ride')
+```
+
+Defaulting to `/ride` leaves Home's three existing call sites untouched. The
+Just Ride launcher passes `'/freeRide'`.
+
+The rest of the hook — the connected fast path, the double-tap debounce, the
+`autoConnect` guard, the forward-on-connect effect — is unchanged and applies
+to free rides as-is.
+
+### `app/(tabs)/index.tsx` (changed)
+
+The **Just Ride** button calls `requestRide({ id: '2', type: 'featured' })`,
+which opens the workout ride screen with featured-ride params. It moves onto a
+second gate instance pointed at `/freeRide`. Its `accessibilityLabel` is
+already "Free ride", so only the destination is wrong.
 
 ### `app/freeRide.tsx` (new)
 
@@ -208,6 +253,7 @@ The HUD. A sibling of `app/ride.tsx`, registered in the root `Stack` in
 | Region | Content |
 | --- | --- |
 | Header | back chevron · `wattsUp` · status dot + device · title **Just Ride** |
+| Banner | `RecordingGapBanner`, when a background gap was detected |
 | Tile row | Total time (full width) |
 | Tile row | Avg power · Matches |
 | Ring | full circle, intensity-coloured, zone name beneath the number |
@@ -219,6 +265,13 @@ Absent versus the workout HUD: interval badge, interval-time tile, interval
 progress bar, ERG pill, ±5W buttons. The screen never calls `setErgEnabled` or
 `setTargetWatts`, and calls `releaseErg` on unmount so a target left holding
 from an earlier workout ride cannot persist into a free ride.
+
+Present, and carried over from the workout HUD verbatim — a free ride is just
+as long, just as backgrounded, and just as dependent on the JS clock:
+
+- `useRideKeepAwake(!ended && !paused)`
+- `useRideBackgroundGapNotice(!ended)`, rendering `RecordingGapBanner`
+- `autoConnect` on mount and the `reconnectAttempted` retry on disconnect
 
 A separate screen rather than a `mode` branch inside `ride.tsx`: roughly half
 that file's body is interval chrome, and the ERG effects exist only to re-lock
@@ -269,8 +322,15 @@ render identical tiles.
 | `cracked` | `false` |
 | `burnAtCrackJ` / `crackAtElapsedSec` | `null` |
 | `workoutSignature` | `'free'` — a fixed sentinel; there is no structure to hash |
+| `workoutName` | `'Just Ride'` |
+| `elapsedSec` | riding seconds from the reducer |
 | `endReason` | `'completed'` — a free ride the rider ends is finished, not abandoned |
 | `countsAsCompletedRide` | `elapsedSec >= 300` |
+
+`workoutName` and `elapsedSec` both arrived on `RideCommit` after this design
+was first written. `workoutName` is what the History list uses as a row's
+primary label, so `'Just Ride'` rather than `DEFAULT_WORKOUT_NAME` is what makes
+free rides legible there — see below.
 
 `countsAsCompletedRide` changes meaning. Today it is derived from
 `endReason === 'completed'` and reads as "reached the end of the plan". It
@@ -299,6 +359,19 @@ against, so a free ride cannot tell the difference.
 
 `StoredRideOutcome` carries the flag through to Firestore.
 
+### History and ride detail
+
+Free rides land in the History tab automatically, since it lists every
+`rideOutcomes` document. With `workoutName: 'Just Ride'` and
+`endReason: 'completed'`, a row reads **Just Ride** over "*date* · Completed" —
+correct with no change to `history.tsx`.
+
+`ride-detail.tsx` renders a fixed field list, three entries of which are dead
+on a free ride: Cracked (always "No"), Burn at crack and Crack at (always "—").
+Workout signature also shows the bare sentinel `free`. Those four fields are
+hidden when `freeRide` is set. It is a small change and the alternative is a
+detail screen that answers questions the ride could never have been asked.
+
 ## Testing
 
 Following the existing `game/__tests__` pattern:
@@ -310,11 +383,17 @@ Following the existing `game/__tests__` pattern:
 - **`intensityColor-test`** — the hue at FTP matches `HUD.accent`; clamps below
   0.5× and above 1.5×; hue decreases monotonically across the range;
   `zoneLabel` boundaries.
-- **`freeRideCommit-test`** — `freeRide` set, `records` empty, `cracked` false;
-  `countsAsCompletedRide` false at 299 s and true at 300 s; paused time excluded
-  from that threshold.
+- **`freeRideCommit-test`** — `freeRide` set, `records` empty, `cracked` false,
+  `workoutName` `'Just Ride'`; `countsAsCompletedRide` false at 299 s and true at
+  300 s; paused time excluded from that threshold.
 - **`capacity-test`** (additions) — a free-ride outcome raises neither `lowerJ`
   nor `sampleCount`; an outcome with no `freeRide` field still counts.
+- **`effortRecords-test`** (additions) — `commitRideOutcome` writes `freeRide`
+  through to the document; a free-ride commit bumps the ride counter only past
+  the threshold, and never writes an effort record.
+- **`useStartRideGate-test`** (additions) — the default destination is still
+  `/ride`, and an explicit pathname is pushed instead when given. The existing
+  suite covers the gate's behaviour and must stay green.
 - **`FreeRideSummary-test`** — alongside the existing `RideSummary-test`.
 
 Neither BLE nor SVG rendering runs under Jest, so the ring and the trainer path
