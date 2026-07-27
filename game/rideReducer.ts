@@ -131,6 +131,35 @@ function isInZone(watts: number, landmark: Landmark, tolerance: number): boolean
   return Math.abs(watts - landmark.targetWatts) <= landmark.targetWatts * tolerance;
 }
 
+/**
+ * Fold one patternKey's newly-finalized avgWatts into `setResults`, using the
+ * max of the loaded PR and the best already-finalized result this ride shares
+ * the same patternKey as the baseline (see Fix 2: a workout can finalize more
+ * than one set under the same key, e.g. [2x60, 1x120, 2x60]).
+ */
+function finalizeSetResult(
+  setResults: EffortSetResult[],
+  patternKey: string,
+  avgWatts: number,
+  loadedPRs: Record<string, number>
+): EffortSetResult[] {
+  const loadedPR = loadedPRs[patternKey];
+  const bestThisRide = setResults.reduce<number | null>(
+    (best, result) =>
+      result.patternKey === patternKey ? Math.max(best ?? -Infinity, result.avgWatts) : best,
+    null
+  );
+  const baseline =
+    loadedPR === undefined && bestThisRide === null
+      ? null
+      : Math.max(loadedPR ?? -Infinity, bestThisRide ?? -Infinity);
+
+  return [
+    ...setResults,
+    { patternKey, avgWatts, isNewPR: baseline === null || avgWatts > baseline },
+  ];
+}
+
 function handleTick(
   state: RideState,
   action: Extract<RideAction, { type: "tick" }>
@@ -141,117 +170,109 @@ function handleTick(
     return { ...state, pausedSec: state.pausedSec + action.dt };
   }
 
-  const landmark = state.stage.landmarks[state.currentLandmarkIndex];
-  if (!landmark) return state;
-
   const { watts, dt } = action;
 
-  const perLandmark = [...state.perLandmark];
-  const acc = perLandmark[state.currentLandmarkIndex];
-  perLandmark[state.currentLandmarkIndex] = {
-    wattSum: acc.wattSum + watts * dt,
-    weightedSec: acc.weightedSec + dt,
-    maxWatts: Math.max(acc.maxWatts, watts),
-    timeInZoneSec:
-      acc.timeInZoneSec + (isInZone(watts, landmark, state.config.zoneTolerance) ? dt : 0),
-    elapsedSec: acc.elapsedSec + dt,
-  };
-
-  const setIndex = state.landmarkToSet[state.currentLandmarkIndex];
-  const perSet = [...state.perSet];
-  if (setIndex >= 0) {
-    const setAcc = perSet[setIndex];
-    perSet[setIndex] = {
-      ...setAcc,
-      wattSum: setAcc.wattSum + watts * dt,
-      weightedSec: setAcc.weightedSec + dt,
-    };
-  }
-
+  // The budget and the ride clock always take the whole tick exactly once,
+  // no matter how many landmarks it spans below.
   const effort = updateBudget(state.effort, watts, dt, state.config.budget);
   const elapsedSec = state.elapsedSec + dt;
 
+  const perLandmark = [...state.perLandmark];
+  const perSet = [...state.perSet];
+  let setResults = state.setResults;
+  let currentLandmarkIndex = state.currentLandmarkIndex;
+  let landmarkProgressSec = state.landmarkProgressSec;
   let shortfallSec = state.shortfallSec;
   let cracked = state.cracked;
   let burnAtCrackJ = state.burnAtCrackJ;
   let crackAtElapsedSec = state.crackAtElapsedSec;
-
-  if (landmark.isWork) {
-    shortfallSec = advanceShortfall(
-      shortfallSec,
-      watts,
-      landmark.targetWatts,
-      dt,
-      state.config.crack
-    );
-    if (!cracked && hasLatched(shortfallSec, state.config.crack)) {
-      cracked = true;
-      burnAtCrackJ = effort.burnedJ;
-      crackAtElapsedSec = elapsedSec;
-    }
-  } else {
-    shortfallSec = 0;
-  }
-
-  let currentLandmarkIndex = state.currentLandmarkIndex;
-  let landmarkProgressSec = state.landmarkProgressSec + dt;
-  let setResults = state.setResults;
   let status: RideState["status"] = state.status;
   let endReason: RideState["endReason"] = state.endReason;
 
-  if (landmarkProgressSec >= landmark.durationSec) {
+  // A tick's dt is not necessarily bounded by one landmark: real Bluetooth
+  // delivers variable (and sometimes multi-second) dt, so a single tick can
+  // span several landmarks. Walk forward, giving each landmark only the
+  // portion of dt that actually falls inside it -- both for accumulation
+  // (proportional watt-seconds) and for crack detection (each landmark's own
+  // isWork/target) -- carrying any overshoot into the next landmark in the
+  // same tick.
+  let remainingDt = dt;
+
+  while (remainingDt > 0) {
+    const landmark = state.stage.landmarks[currentLandmarkIndex];
+    if (!landmark) break;
+
+    const portion = Math.min(remainingDt, landmark.durationSec - landmarkProgressSec);
+
+    const acc = perLandmark[currentLandmarkIndex];
+    perLandmark[currentLandmarkIndex] = {
+      wattSum: acc.wattSum + watts * portion,
+      weightedSec: acc.weightedSec + portion,
+      maxWatts: Math.max(acc.maxWatts, watts),
+      timeInZoneSec:
+        acc.timeInZoneSec +
+        (isInZone(watts, landmark, state.config.zoneTolerance) ? portion : 0),
+      elapsedSec: acc.elapsedSec + portion,
+    };
+
+    const setIndex = state.landmarkToSet[currentLandmarkIndex];
     if (setIndex >= 0) {
-      const set = state.effortSets[setIndex];
+      const setAcc = perSet[setIndex];
       perSet[setIndex] = {
-        ...perSet[setIndex],
-        completedReps: perSet[setIndex].completedReps + 1,
+        ...setAcc,
+        wattSum: setAcc.wattSum + watts * portion,
+        weightedSec: setAcc.weightedSec + portion,
       };
-
-      const isLastRep =
-        set.landmarkIndices[set.landmarkIndices.length - 1] === state.currentLandmarkIndex;
-
-      if (isLastRep) {
-        const finished = perSet[setIndex];
-        const avgWatts =
-          finished.weightedSec > 0 ? Math.round(finished.wattSum / finished.weightedSec) : 0;
-
-        // A workout can produce more than one set sharing a patternKey (e.g.
-        // [2x60, 1x120, 2x60] — detectEffortSets closes a set on any duration
-        // change). The baseline for "is this a PR" must fold in the best
-        // *already-finalized* result this ride shares the same key, not just
-        // the loaded PR, or a later weaker set of the same shape would
-        // wrongly flag as a new record against the untouched loaded value.
-        const loadedPR = state.loadedPRs[set.patternKey];
-        const bestThisRide = setResults.reduce<number | null>(
-          (best, result) =>
-            result.patternKey === set.patternKey
-              ? Math.max(best ?? -Infinity, result.avgWatts)
-              : best,
-          null
-        );
-        const baseline =
-          loadedPR === undefined && bestThisRide === null
-            ? null
-            : Math.max(loadedPR ?? -Infinity, bestThisRide ?? -Infinity);
-
-        setResults = [
-          ...setResults,
-          {
-            patternKey: set.patternKey,
-            avgWatts,
-            isNewPR: baseline === null || avgWatts > baseline,
-          },
-        ];
-      }
     }
 
-    currentLandmarkIndex += 1;
-    landmarkProgressSec = 0;
-    shortfallSec = 0;
+    if (landmark.isWork) {
+      shortfallSec = advanceShortfall(
+        shortfallSec,
+        watts,
+        landmark.targetWatts,
+        portion,
+        state.config.crack
+      );
+      if (!cracked && hasLatched(shortfallSec, state.config.crack)) {
+        cracked = true;
+        burnAtCrackJ = effort.burnedJ;
+        crackAtElapsedSec = elapsedSec;
+      }
+    } else {
+      shortfallSec = 0;
+    }
 
-    if (currentLandmarkIndex >= state.stage.landmarks.length) {
-      status = "ended";
-      endReason = "completed";
+    remainingDt -= portion;
+    landmarkProgressSec += portion;
+
+    if (landmarkProgressSec >= landmark.durationSec) {
+      if (setIndex >= 0) {
+        const set = state.effortSets[setIndex];
+        perSet[setIndex] = {
+          ...perSet[setIndex],
+          completedReps: perSet[setIndex].completedReps + 1,
+        };
+
+        const isLastRep =
+          set.landmarkIndices[set.landmarkIndices.length - 1] === currentLandmarkIndex;
+
+        if (isLastRep) {
+          const finished = perSet[setIndex];
+          const avgWatts =
+            finished.weightedSec > 0 ? Math.round(finished.wattSum / finished.weightedSec) : 0;
+          setResults = finalizeSetResult(setResults, set.patternKey, avgWatts, state.loadedPRs);
+        }
+      }
+
+      currentLandmarkIndex += 1;
+      landmarkProgressSec -= landmark.durationSec;
+      shortfallSec = 0;
+
+      if (currentLandmarkIndex >= state.stage.landmarks.length) {
+        status = "ended";
+        endReason = "completed";
+        break;
+      }
     }
   }
 

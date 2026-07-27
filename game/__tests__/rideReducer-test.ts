@@ -115,6 +115,103 @@ describe("rideReducer tick", () => {
     expect(state.elapsedSec).toBe(0);
   });
 
+  describe("variable and large dt", () => {
+    // STAGE_2X60: warmup 60s@150 (idx0), work 60s@350 (idx1), recovery 60s@150
+    // (idx2), work 60s@350 (idx3), cooldown 60s@150 (idx4). Total 300s. One
+    // effort set "2x60" spans idx1 and idx3.
+
+    it("advances past several landmarks in one oversized tick, landing correctly", () => {
+      // 250s = 60+60+60+60+10: four landmarks fully consumed, 10s into idx4.
+      const state = rideReducer(start(), { type: "tick", watts: 320, hr: 150, dt: 250 });
+      expect(state.currentLandmarkIndex).toBe(4);
+      expect(state.landmarkProgressSec).toBe(10);
+      expect(state.elapsedSec).toBe(250);
+      expect(state.status).toBe("active");
+    });
+
+    it("splits a boundary-straddling tick's watt-seconds proportionally", () => {
+      // 55s @300W lands 5s short of the idx0/idx1 boundary.
+      let state = ride(start(), 300, 55);
+      // One 10s tick @400W: 5s finishes idx0, 5s spills into idx1.
+      state = rideReducer(state, { type: "tick", watts: 400, hr: 150, dt: 10 });
+
+      expect(state.currentLandmarkIndex).toBe(1);
+      expect(state.landmarkProgressSec).toBe(5);
+
+      expect(state.perLandmark[0].wattSum).toBe(300 * 55 + 400 * 5);
+      expect(state.perLandmark[0].weightedSec).toBe(60);
+      expect(state.perLandmark[0].wattSum / state.perLandmark[0].weightedSec).toBeCloseTo(
+        (300 * 55 + 400 * 5) / 60
+      );
+
+      expect(state.perLandmark[1].wattSum).toBe(400 * 5);
+      expect(state.perLandmark[1].weightedSec).toBe(5);
+      expect(state.perLandmark[1].wattSum / state.perLandmark[1].weightedSec).toBe(400);
+    });
+
+    it("finalizes a set result when its last rep is crossed inside a multi-landmark tick", () => {
+      let state = ride(start(), 320, 60); // idx0 warmup, in full
+      // One 180s tick covers idx1 (work, rep 1), idx2 (recovery), idx3 (work,
+      // rep 2 -- the set's last rep) in a single call, landing exactly at idx4.
+      state = rideReducer(state, { type: "tick", watts: 320, hr: 150, dt: 180 });
+
+      expect(state.currentLandmarkIndex).toBe(4);
+      expect(state.landmarkProgressSec).toBe(0);
+      expect(state.setResults).toHaveLength(1);
+      expect(state.setResults[0]).toMatchObject({
+        patternKey: "2x60",
+        avgWatts: 320,
+        isNewPR: true,
+      });
+    });
+
+    it("still ends the ride as completed on a large final tick", () => {
+      let state = ride(start(), 320, 240); // through idx0-idx3, idx4 not yet started
+      state = rideReducer(state, { type: "tick", watts: 320, hr: 150, dt: 1000 });
+
+      expect(state.status).toBe("ended");
+      expect(state.endReason).toBe("completed");
+      expect(state.currentLandmarkIndex).toBe(5);
+    });
+
+    it("produces byte-identical state to today when ridden at constant power, dt of 1", () => {
+      // 320W stays >= the 315W shortfall floor on every work landmark (no
+      // crack) and >= FTP (250W) the whole ride (monotonic burn, no regen),
+      // so the entire end state is hand-computable and this locks in the
+      // pre-Fix-5 dt=1 behavior as a regression guard.
+      const state = ride(start(), 320, 300);
+
+      expect(state.elapsedSec).toBe(300);
+      expect(state.currentLandmarkIndex).toBe(5);
+      expect(state.landmarkProgressSec).toBe(0);
+      expect(state.status).toBe("ended");
+      expect(state.endReason).toBe("completed");
+      expect(state.cracked).toBe(false);
+      expect(state.burnAtCrackJ).toBeNull();
+      expect(state.crackAtElapsedSec).toBeNull();
+      expect(state.shortfallSec).toBe(0);
+      expect(state.paused).toBe(false);
+      expect(state.pausedSec).toBe(0);
+
+      expect(state.effort).toEqual({ burnedJ: 21000, peakBurnedJ: 21000 });
+
+      for (const acc of state.perLandmark) {
+        expect(acc).toEqual({
+          wattSum: 19200,
+          weightedSec: 60,
+          maxWatts: 320,
+          timeInZoneSec: 0,
+          elapsedSec: 60,
+        });
+      }
+
+      expect(state.perSet).toEqual([{ wattSum: 38400, weightedSec: 120, completedReps: 2 }]);
+      expect(state.setResults).toEqual([
+        { patternKey: "2x60", avgWatts: 320, isNewPR: true },
+      ]);
+    });
+  });
+
   describe("duplicate patternKey across a ride", () => {
     // Guard: confirm the fixture really produces the duplicate-key shape this
     // test relies on (2x60, then an unrelated 1x120, then a weaker 2x60)
