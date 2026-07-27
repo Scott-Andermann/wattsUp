@@ -39,6 +39,19 @@ export function buildRideCommit(
 ): RideCommit {
   const endReason = state.endReason ?? "abandoned";
 
+  // A workout can finalize more than one set under the same patternKey (e.g.
+  // [2x60, 1x120, 2x60]); the reducer can legitimately flag more than one of
+  // them as a PR if each beats the one before it. Only one persisted record
+  // per patternKey makes sense, so keep the highest.
+  const bestByPatternKey = new Map<string, number>();
+  for (const result of state.setResults) {
+    if (!result.isNewPR) continue;
+    const existing = bestByPatternKey.get(result.patternKey);
+    if (existing === undefined || result.avgWatts > existing) {
+      bestByPatternKey.set(result.patternKey, result.avgWatts);
+    }
+  }
+
   return {
     rideId: options.rideId,
     workoutSignature: state.stage.workoutSignature,
@@ -51,9 +64,10 @@ export function buildRideCommit(
     crackAtElapsedSec: state.crackAtElapsedSec,
     pausedSec: state.pausedSec,
     endReason,
-    records: state.setResults
-      .filter((result) => result.isNewPR)
-      .map((result) => ({ patternKey: result.patternKey, bestAvgWatts: result.avgWatts })),
+    records: Array.from(bestByPatternKey, ([patternKey, bestAvgWatts]) => ({
+      patternKey,
+      bestAvgWatts,
+    })),
     countsAsCompletedRide: endReason === "completed",
   };
 }

@@ -1,4 +1,10 @@
-import { ride, STAGE_2X60, startRide } from "@/game/testing/helpers";
+import {
+  ride,
+  STAGE_2X60,
+  STAGE_DUPLICATE_2X60,
+  startRide,
+} from "@/game/testing/helpers";
+import { detectEffortSets } from "@/game/effortSets";
 import { rideReducer } from "@/game/rideReducer";
 
 const start = (loadedPRs: Record<string, number> = {}) =>
@@ -107,5 +113,40 @@ describe("rideReducer tick", () => {
     const state = start();
     rideReducer(state, { type: "tick", watts: 300, hr: 150, dt: 1 });
     expect(state.elapsedSec).toBe(0);
+  });
+
+  describe("duplicate patternKey across a ride", () => {
+    // Guard: confirm the fixture really produces the duplicate-key shape this
+    // test relies on (2x60, then an unrelated 1x120, then a weaker 2x60)
+    // before trusting the reducer assertions below.
+    it("STAGE_DUPLICATE_2X60 produces the intended duplicate-key shape", () => {
+      const sets = detectEffortSets(STAGE_DUPLICATE_2X60.landmarks);
+      expect(sets.map((s) => s.patternKey)).toEqual(["2x60", "1x120", "2x60"]);
+    });
+
+    it("only flags the first of two same-patternKey sets when the second is weaker", () => {
+      let state = startRide(STAGE_DUPLICATE_2X60);
+      state = ride(state, 150, 60); // warmup
+      state = ride(state, 400, 60); // 2x60 rep 1 (first set)
+      state = ride(state, 150, 60); // recovery
+      state = ride(state, 400, 60); // 2x60 rep 2 (first set) -> finalizes avg 400
+      state = ride(state, 300, 120); // 1x120 -> finalizes avg 300
+      state = ride(state, 300, 60); // 2x60 rep 1 (second set)
+      state = ride(state, 150, 60); // recovery
+      state = ride(state, 300, 60); // 2x60 rep 2 (second set) -> finalizes avg 300
+
+      expect(state.setResults).toHaveLength(3);
+      expect(state.setResults[0]).toMatchObject({
+        patternKey: "2x60",
+        avgWatts: 400,
+        isNewPR: true,
+      });
+      expect(state.setResults[1]).toMatchObject({ patternKey: "1x120" });
+      expect(state.setResults[2]).toMatchObject({
+        patternKey: "2x60",
+        avgWatts: 300,
+        isNewPR: false,
+      });
+    });
   });
 });

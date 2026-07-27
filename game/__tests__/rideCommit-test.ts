@@ -1,4 +1,10 @@
-import { FTP, ride, STAGE_2X60, startRide } from "@/game/testing/helpers";
+import {
+  FTP,
+  ride,
+  STAGE_2X60,
+  STAGE_DUPLICATE_2X60,
+  startRide,
+} from "@/game/testing/helpers";
 import { buildRideCommit } from "@/game/rideCommit";
 import { rideReducer, type RideState } from "@/game/rideReducer";
 
@@ -67,5 +73,23 @@ describe("buildRideCommit", () => {
     let state = rideReducer(start(), { type: "pause" });
     state = ride(state, 0, 45);
     expect(buildRideCommit(state, options).pausedSec).toBe(45);
+  });
+
+  it("dedupes records to one entry per patternKey, keeping the higher value", () => {
+    let state = startRide(STAGE_DUPLICATE_2X60);
+    state = ride(state, 150, 60); // warmup
+    state = ride(state, 400, 60); // 2x60 rep 1 (first set)
+    state = ride(state, 150, 60); // recovery
+    state = ride(state, 400, 60); // 2x60 rep 2 (first set) -> avg 400, isNewPR
+    state = ride(state, 300, 120); // 1x120 -> avg 300, isNewPR
+    state = ride(state, 500, 60); // 2x60 rep 1 (second set)
+    state = ride(state, 150, 60); // recovery
+    state = ride(state, 500, 60); // 2x60 rep 2 (second set) -> avg 500, isNewPR
+
+    const commit = buildRideCommit(state, options);
+    const twoBySixty = commit.records.filter((r) => r.patternKey === "2x60");
+    expect(twoBySixty).toHaveLength(1);
+    expect(twoBySixty[0].bestAvgWatts).toBe(500);
+    expect(commit.records).toHaveLength(2);
   });
 });

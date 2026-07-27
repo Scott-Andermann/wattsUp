@@ -39,6 +39,26 @@ export const INTERVALS_1X300: RideInterval[] = [
 ];
 export const STAGE_1X300 = generateStage(INTERVALS_1X300, FTP);
 
+/**
+ * warmup, 2x60@400 (fast), a 1x120@300 in between, then a second 2x60@300
+ * (slower) before cooldown. `detectEffortSets` closes a set on any duration
+ * change, so this produces the duplicate-patternKey shape
+ * ["2x60", "1x120", "2x60"] with the second "2x60" weaker than the first —
+ * exactly the case that previously double-flagged a PR (see Fix 2).
+ */
+export const INTERVALS_DUPLICATE_2X60: RideInterval[] = [
+  interval(60, 150),
+  interval(60, 400),
+  interval(60, 150),
+  interval(60, 400),
+  interval(120, 300),
+  interval(60, 300),
+  interval(60, 150),
+  interval(60, 300),
+  interval(60, 150),
+];
+export const STAGE_DUPLICATE_2X60 = generateStage(INTERVALS_DUPLICATE_2X60, FTP);
+
 export const startRide = (
   stage: Stage,
   loadedPRs: Record<string, number> = {}

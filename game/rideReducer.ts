@@ -214,13 +214,32 @@ function handleTick(
         const finished = perSet[setIndex];
         const avgWatts =
           finished.weightedSec > 0 ? Math.round(finished.wattSum / finished.weightedSec) : 0;
-        const previous = state.loadedPRs[set.patternKey];
+
+        // A workout can produce more than one set sharing a patternKey (e.g.
+        // [2x60, 1x120, 2x60] — detectEffortSets closes a set on any duration
+        // change). The baseline for "is this a PR" must fold in the best
+        // *already-finalized* result this ride shares the same key, not just
+        // the loaded PR, or a later weaker set of the same shape would
+        // wrongly flag as a new record against the untouched loaded value.
+        const loadedPR = state.loadedPRs[set.patternKey];
+        const bestThisRide = setResults.reduce<number | null>(
+          (best, result) =>
+            result.patternKey === set.patternKey
+              ? Math.max(best ?? -Infinity, result.avgWatts)
+              : best,
+          null
+        );
+        const baseline =
+          loadedPR === undefined && bestThisRide === null
+            ? null
+            : Math.max(loadedPR ?? -Infinity, bestThisRide ?? -Infinity);
+
         setResults = [
           ...setResults,
           {
             patternKey: set.patternKey,
             avgWatts,
-            isNewPR: previous === undefined || avgWatts > previous,
+            isNewPR: baseline === null || avgWatts > baseline,
           },
         ];
       }
