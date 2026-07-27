@@ -76,7 +76,7 @@ const GaugeComponent: React.FC<GaugeProps> = ({ value, total, label, subLabel, s
       <View style={[styles.textOverlay, side === 'left' ? styles.leftAlign : styles.rightAlign]}>
          <ThemedText style={styles.label}>{label}</ThemedText>
          <ThemedText type="title" style={styles.value}>{value}</ThemedText>
-         {/* {subLabel && <ThemedText style={styles.subLabel}>{subLabel}</ThemedText>} */}
+         {subLabel ? <ThemedText style={styles.subLabel}>{subLabel}</ThemedText> : null}
       </View>
     </View>
   );
