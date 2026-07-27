@@ -10,12 +10,14 @@
 
 ## Branch
 
-Branch off **`feat/ride-gamification`**, not `master`. That branch carries the Jest harness (the `"jest"` key in `package.json`, commit `508bad2`) and `game/types.ts`, both of which this plan depends on from Task 1 onward.
+Branch off **`master`**. The ride-gamification work has merged, so master carries the Jest harness, the full `game/` layer, and the `typecheck` script this plan depends on from Task 1 onward.
 
 ```bash
-git checkout feat/ride-gamification
+git checkout master
 git checkout -b feat/workout-library
 ```
+
+**Line numbers in this plan are indicative, not exact** — the files moved after the plan was written. Locate every edit site by its quoted content, not by line number.
 
 ## Global Constraints
 
@@ -4131,14 +4133,14 @@ git commit -m "feat: author repeat blocks and ramps in the workout builder"
 
 **Files:**
 - Create: `workouts/handoff.ts`
-- Modify: `app/ride.tsx:12-24` (read the param, load the workout)
+- Modify: `app/ride.tsx` (read the `workoutId` param, pass the intervals to `useRideSession`)
 - Test: `workouts/__tests__/handoff-test.ts`
 
 **Interfaces:**
 - Consumes: `expandWorkout`, `resolveWatts` (Task 2); `resolveWorkout` (Task 12).
 - Produces: `loadRideIntervals(workoutId: string): Promise<RideInterval[] | null>`, `flattenRampsToMean(intervals: RideInterval[]): RideInterval[]`.
 
-This is the entire contract with the gamification layer: a flat `RideInterval[]` and an FTP. `ride.tsx` gains only the load — the reducer wiring belongs to the gamification plan's step 9.
+This is the entire contract with the gamification layer: a flat `RideInterval[]`. The gamification layer has already landed — `hooks/useRideSession.ts` exposes `useRideSession(lastTick, intervals = DEFAULT_WORKOUT)` and resolves FTP internally, so this task only has to pass the loaded intervals into that existing parameter. `game/defaultWorkout.ts` describes itself as the plan a ride falls back to "until the Build screen hands one over"; this task is that handover.
 
 **Ramps resolve to their mean here.** The gamification `Landmark` carries a single scalar `targetWatts`, and a ramp has no single value. Mean is right for warmups and cooldowns, which the crack detector never evaluates. It understates a ramp test — a known gap, recorded in the spec's Open Decisions.
 
@@ -4252,51 +4254,39 @@ export async function loadRideIntervals(
 Run: `npx jest workouts/__tests__/handoff-test.ts`
 Expected: PASS — 6 tests.
 
-- [ ] **Step 5: Read the workout on the ride screen**
+- [ ] **Step 5: Feed the workout into the ride session**
 
-In `app/ride.tsx`, replace the component's opening (lines 12–24, through the mock-data block) with:
+`app/ride.tsx` uses single quotes — match it.
+
+Add these imports alongside the existing ones:
 
 ```tsx
-const RideScreen = () => {
-  const router = useRouter();
-  const insets = useSafeAreaInsets();
+import { useQuery } from '@tanstack/react-query';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { loadRideIntervals } from '@/workouts/handoff';
+```
+
+(`useRouter` is already imported from `expo-router`; add `useLocalSearchParams` to that same import rather than duplicating the line.)
+
+Inside `RideScreen`, above the existing `const session = useRideSession(lastTick);`, add:
+
+```tsx
   const { workoutId } = useLocalSearchParams<{ workoutId?: string }>();
 
-  const [time, setTime] = useState(0);
-  const [intervalTime, setIntervalTime] = useState(0);
-
-  const { data: profile } = useQuery({ queryKey: ["userProfile"], queryFn: getUserProfile });
-  const ftp = profile?.ftp || 200;
-
-  const { data: intervals } = useQuery({
-    queryKey: ["rideIntervals", workoutId],
+  const { data: loadedIntervals } = useQuery({
+    queryKey: ['rideIntervals', workoutId],
     queryFn: () => loadRideIntervals(workoutId as string),
     enabled: Boolean(workoutId),
   });
-
-  // The gamification layer consumes `intervals` and `ftp` — see the ride
-  // gamification plan, step 9. Until that lands the screen keeps its mock data.
-  const watts = 245;
-  const targetWatts = intervals?.[0]
-    ? Math.round(
-        intervals[0].powerType === "percent"
-          ? (intervals[0].powerValue / 100) * ftp
-          : intervals[0].powerValue
-      )
-    : 250;
-  const hr = 142;
-  const maxHr = 180;
 ```
 
-Add these imports at the top of `app/ride.tsx`:
+and change that call to:
 
 ```tsx
-import { useQuery } from "@tanstack/react-query";
-import { getUserProfile } from "@/services/firestore";
-import { loadRideIntervals } from "@/workouts/handoff";
+  const session = useRideSession(lastTick, loadedIntervals ?? undefined);
 ```
 
-`useLocalSearchParams` is already imported on line 2; `params` is no longer used, so remove `const params = useLocalSearchParams();` if it remains.
+Passing `undefined` — not `null` or `[]` — is what preserves `DEFAULT_WORKOUT` as the fallback for a ride started without a `workoutId` (the Just Ride path) and while the query is still loading. Do not change `useRideSession`; its `intervals` parameter already exists for exactly this.
 
 - [ ] **Step 6: Verify the whole feature**
 
@@ -4327,6 +4317,7 @@ Automated tests cover the logic; these are the things only a running app shows.
 - [ ] Clear the workout name. **Save** greys out; the name error shows.
 - [ ] Press back with unsaved changes. The discard prompt appears.
 - [ ] Turn off networking, force-quit, reopen. My Workouts still lists the saved workout from cache.
-- [ ] Tap **Start Ride**. The ride screen opens and its target reflects the workout's first interval, not the old hard-coded 250.
+- [ ] Tap **Start Ride**. The ride screen opens and its stage follows the chosen workout, not `DEFAULT_WORKOUT`.
+- [ ] Start a ride without a workout (the Just Ride path). It still falls back to `DEFAULT_WORKOUT`.
 
 ---
