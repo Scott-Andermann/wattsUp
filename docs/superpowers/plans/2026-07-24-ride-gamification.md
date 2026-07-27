@@ -2675,53 +2675,67 @@ Create `services/__tests__/effortRecords-test.ts`:
 ```ts
 import type { RideCommit } from '@/game/rideCommit';
 
-const mockServerTimestamp = { __type: 'serverTimestamp' };
-
-const docSnapshots = new Map<string, any>();
-const setCalls: { path: string; data: any; options: any }[] = [];
-const updateCalls: { path: string; data: any }[] = [];
-let outcomeDocs: any[] = [];
-
-const makeDoc = (path: string) => ({
-  get: jest.fn(async () => ({
-    exists: () => docSnapshots.has(path),
-    data: () => docSnapshots.get(path),
-  })),
-  set: jest.fn(async (data: any, options: any) => {
-    setCalls.push({ path, data, options });
-    docSnapshots.set(path, { ...(docSnapshots.get(path) ?? {}), ...data });
-  }),
-  update: jest.fn(async (data: any) => {
-    updateCalls.push({ path, data });
-  }),
-  collection: jest.fn((name: string) => makeCollection(`${path}/${name}`)),
-});
-
-const makeCollection = (path: string) => {
-  const collection: any = {
-    doc: jest.fn((id: string) => makeDoc(`${path}/${id}`)),
-    where: jest.fn(() => collection),
-    get: jest.fn(async () => ({ docs: outcomeDocs.map((d) => ({ data: () => d })) })),
+// The firestore mock is built entirely inside the jest.mock factory so it has no
+// out-of-scope references. babel-plugin-jest-hoist hoists jest.mock() calls above
+// all imports (including the value import of '@/services/effortRecords' below),
+// so a factory that closes over module-scope consts would read them before they
+// are initialized (a TDZ ReferenceError) the moment the mocked module is actually
+// required. Keeping all mutable state inside the factory and exposing it via a
+// `__state` property on the mocked default export avoids that hazard entirely.
+// Note: the `mock` name prefix alone does NOT fix this — it only silences the
+// static out-of-scope check, not the initialization-order problem.
+jest.mock('@react-native-firebase/firestore', () => {
+  const state = {
+    serverTimestamp: { __type: 'serverTimestamp' } as any,
+    docSnapshots: new Map<string, any>(),
+    setCalls: [] as { path: string; data: any; options: any }[],
+    updateCalls: [] as { path: string; data: any }[],
+    outcomeDocs: [] as any[],
   };
-  return collection;
-};
 
-const firestoreFn: any = jest.fn(() => ({
-  collection: jest.fn((name: string) => makeCollection(name)),
-}));
-firestoreFn.FieldValue = {
-  serverTimestamp: jest.fn(() => mockServerTimestamp),
-  increment: jest.fn((n: number) => ({ __type: 'increment', n })),
-};
+  const makeDoc = (path: string): any => ({
+    get: jest.fn(async () => ({
+      exists: () => state.docSnapshots.has(path),
+      data: () => state.docSnapshots.get(path),
+    })),
+    set: jest.fn(async (data: any, options: any) => {
+      state.setCalls.push({ path, data, options });
+      state.docSnapshots.set(path, { ...(state.docSnapshots.get(path) ?? {}), ...data });
+    }),
+    update: jest.fn(async (data: any) => {
+      state.updateCalls.push({ path, data });
+    }),
+    collection: jest.fn((name: string) => makeCollection(`${path}/${name}`)),
+  });
 
-jest.mock('@react-native-firebase/firestore', () => ({
-  __esModule: true,
-  default: firestoreFn,
-}));
+  const makeCollection = (path: string): any => {
+    const collection: any = {
+      doc: jest.fn((id: string) => makeDoc(`${path}/${id}`)),
+      where: jest.fn(() => collection),
+      get: jest.fn(async () => ({
+        docs: state.outcomeDocs.map((d: any) => ({ data: () => d })),
+      })),
+    };
+    return collection;
+  };
+
+  const mockFirestoreFn: any = jest.fn(() => ({
+    collection: jest.fn((name: string) => makeCollection(name)),
+  }));
+  mockFirestoreFn.FieldValue = {
+    serverTimestamp: jest.fn(() => state.serverTimestamp),
+    increment: jest.fn((n: number) => ({ __type: 'increment', n })),
+  };
+  mockFirestoreFn.__state = state;
+
+  return { __esModule: true, default: mockFirestoreFn };
+});
 
 jest.mock('@react-native-firebase/auth', () => ({
   getAuth: jest.fn(() => ({ currentUser: { uid: 'user-1' } })),
 }));
+
+import mockFirestoreDefault from '@react-native-firebase/firestore';
 
 import {
   commitRideOutcome,
@@ -2729,6 +2743,15 @@ import {
   loadEffortPRs,
   loadRecentOutcomes,
 } from '@/services/effortRecords';
+
+// Reach into the self-contained mock's tracking state. These are plain aliases
+// (not copies) of the objects the factory above created, so mutating them here
+// (docSnapshots.clear(), etc.) is visible to the mock on the next call.
+const state: any = (mockFirestoreDefault as any).__state;
+const docSnapshots: Map<string, any> = state.docSnapshots;
+const setCalls: { path: string; data: any; options: any }[] = state.setCalls;
+const updateCalls: { path: string; data: any }[] = state.updateCalls;
+const mockServerTimestamp = state.serverTimestamp;
 
 const commit: RideCommit = {
   rideId: 'ride-1',
@@ -2750,7 +2773,7 @@ beforeEach(() => {
   docSnapshots.clear();
   setCalls.length = 0;
   updateCalls.length = 0;
-  outcomeDocs = [];
+  state.outcomeDocs = [];
   jest.clearAllMocks();
 });
 
@@ -2827,7 +2850,7 @@ describe('commitRideOutcome', () => {
 
 describe('loadRecentOutcomes', () => {
   it('returns stored outcomes', async () => {
-    outcomeDocs = [
+    state.outcomeDocs = [
       {
         rideId: 'ride-0',
         endedAtMs: 1_699_000_000_000,
