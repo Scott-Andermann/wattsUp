@@ -88,7 +88,7 @@ export function validateWorkout(workout: Workout): ValidationResult {
     }
 
     for (const child of segment.children) {
-      checkInterval(child, segment.id, workout.source, errors);
+      checkInterval(child, child.id, workout.source, errors);
     }
   }
 

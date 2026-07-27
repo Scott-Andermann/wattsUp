@@ -70,6 +70,18 @@ describe("validateWorkout", () => {
     );
   });
 
+  it("attributes repeat-block child errors to each child, not the block", () => {
+    const tooShort = ride(2, 100);
+    const powerTooHigh = ride(120, 250);
+    const result = validateWorkout(workout([repeat("s0", 2, [tooShort, powerTooHigh])]));
+    const paths = result.errors.map((e) => e.path);
+    expect(result.errors.length).toBe(2);
+    expect(paths[0]).toBe(tooShort.id);
+    expect(paths[1]).toBe(powerTooHigh.id);
+    expect(paths[0]).not.toBe("s0");
+    expect(paths[1]).not.toBe("s0");
+  });
+
   it("rejects a workout longer than six hours", () => {
     expect(codes(workout([repeat("s0", 6, [ride(3700, 60)])]))).toContain(
       "Workout must be 6h or shorter"
