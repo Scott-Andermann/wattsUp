@@ -228,11 +228,14 @@ entry point would be worse than the inconsistency it saves.
 It gains a destination so the same gate can front both ride screens:
 
 ```ts
-useStartRideGate(pathname: string = '/ride')
+requestRide(params: RideNavParams, pathname: string = '/ride')
 ```
 
-Defaulting to `/ride` leaves Home's three existing call sites untouched. The
-Just Ride launcher passes `'/freeRide'`.
+Per call rather than per hook, so Home's one gate instance can serve both its
+workout buttons and its Just Ride button. The pending-navigation state widens
+from `RideNavParams | null` to `{ pathname, params } | null` so a request that
+waits on the connect modal remembers where it was going. Defaulting to `/ride`
+leaves Home's existing call sites untouched apart from the one being fixed.
 
 The rest of the hook — the connected fast path, the double-tap debounce, the
 `autoConnect` guard, the forward-on-connect effect — is unchanged and applies
