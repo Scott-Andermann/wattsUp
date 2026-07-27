@@ -1,7 +1,8 @@
 {
   "expo.jsEngine": "hermes",
   "EX_DEV_CLIENT_NETWORK_INSPECTOR": "true",
-  "newArchEnabled": "true",
+  "expo-image.disable-libdav1d": "false",
   "ios.useFrameworks": "static",
+  "ios.forceStaticLinking": "[\"RNFBApp\",\"RNFBAuth\",\"RNFBFirestore\"]",
   "apple.privacyManifestAggregationEnabled": "true"
 }

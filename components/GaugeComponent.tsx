@@ -52,7 +52,7 @@ const GaugeComponent: React.FC<GaugeProps> = ({ value, total, label, subLabel, s
   return (
     <View style={styles.container}>
       <View style={[styles.svgWrapper, side === 'left' ? styles.leftWrapper : styles.rightWrapper]}>
-        <Svg width={size} height={size} style={styles.svg}>
+        <Svg width={size} height={size}>
           <G>
             {/* Background Arc */}
             <Path
@@ -76,7 +76,7 @@ const GaugeComponent: React.FC<GaugeProps> = ({ value, total, label, subLabel, s
       <View style={[styles.textOverlay, side === 'left' ? styles.leftAlign : styles.rightAlign]}>
          <ThemedText style={styles.label}>{label}</ThemedText>
          <ThemedText type="title" style={styles.value}>{value}</ThemedText>
-         {subLabel && <ThemedText style={styles.subLabel}>{subLabel}</ThemedText>}
+         {/* {subLabel && <ThemedText style={styles.subLabel}>{subLabel}</ThemedText>} */}
       </View>
     </View>
   );
@@ -99,27 +99,28 @@ const styles = StyleSheet.create({
   rightWrapper: {
     right: 0,
   },
-  svg: {
-    // No special styling needed
-  },
   textOverlay: {
     position: 'absolute',
-    top: '35%',
+    height: '100%',
     width: '100%',
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 10,
   },
   leftAlign: {
-    paddingRight: 15,
+    paddingLeft: 15,
   },
   rightAlign: {
-    paddingLeft: 15,
+    paddingRight: 15,
   },
   label: {
     fontSize: 12,
     color: '#888',
     textTransform: 'uppercase',
+    position: 'absolute',
+    top: '30%',
+    width: '100%',
+    textAlign: 'center',
     letterSpacing: 1,
   },
   value: {
