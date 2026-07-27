@@ -58,8 +58,11 @@ export default function HomeScreen() {
           </View>
 
           <View style={styles.hero}>
-            <Text style={styles.eyebrow}>Indoor trainer</Text>
-            <Text style={styles.title}>wattsUp</Text>
+            <Image
+              source={require("@/assets/images/mainLogo.png")}
+              contentFit="contain"
+              style={styles.logo}
+            />
             <Text style={styles.tagline}>Get on the bike.</Text>
 
             {hasFtp ? (
@@ -244,7 +247,7 @@ const styles = StyleSheet.create({
     color: HUD.text,
   },
   tagline: {
-    marginTop: 16,
+    marginTop: 0,
     maxWidth: 256,
     fontSize: 16,
     lineHeight: 24,
@@ -363,4 +366,9 @@ const styles = StyleSheet.create({
     borderRadius: 2,
     backgroundColor: "rgba(255,255,255,0.15)",
   },
+  logo: {
+    width: 250,
+    height: 140,
+
+  }
 });

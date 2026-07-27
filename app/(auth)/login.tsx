@@ -49,7 +49,7 @@ export default function LoginScreen() {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.header}>
-            <Image source={useColorScheme() === 'dark' ? require("../../assets/images/DarkMainLogo.png") : require("../../assets/images/LightMainLogo.png")} style={{ width: 300, height: 150 }}/>
+            <Image source={useColorScheme() === 'dark' ? require("../../assets/images/DarkMainLogo.png") : require("../../assets/images/mainLogo.png")} style={{ width: 300, height: 150 }}/>
           </View>
 
           <View style={styles.form}>
