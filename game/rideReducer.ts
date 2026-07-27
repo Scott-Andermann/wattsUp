@@ -1,4 +1,9 @@
-import { DEFAULT_CRACK_CONFIG, type CrackConfig } from "@/game/crackDetector";
+import {
+  advanceShortfall,
+  DEFAULT_CRACK_CONFIG,
+  hasLatched,
+  type CrackConfig,
+} from "@/game/crackDetector";
 import {
   defaultBudgetConfig,
   initBudget,
@@ -132,6 +137,10 @@ function handleTick(
 ): RideState {
   if (state.status === "ended") return state;
 
+  if (state.paused) {
+    return { ...state, pausedSec: state.pausedSec + action.dt };
+  }
+
   const landmark = state.stage.landmarks[state.currentLandmarkIndex];
   if (!landmark) return state;
 
@@ -161,6 +170,28 @@ function handleTick(
 
   const effort = updateBudget(state.effort, watts, dt, state.config.budget);
   const elapsedSec = state.elapsedSec + dt;
+
+  let shortfallSec = state.shortfallSec;
+  let cracked = state.cracked;
+  let burnAtCrackJ = state.burnAtCrackJ;
+  let crackAtElapsedSec = state.crackAtElapsedSec;
+
+  if (landmark.isWork) {
+    shortfallSec = advanceShortfall(
+      shortfallSec,
+      watts,
+      landmark.targetWatts,
+      dt,
+      state.config.crack
+    );
+    if (!cracked && hasLatched(shortfallSec, state.config.crack)) {
+      cracked = true;
+      burnAtCrackJ = effort.burnedJ;
+      crackAtElapsedSec = elapsedSec;
+    }
+  } else {
+    shortfallSec = 0;
+  }
 
   let currentLandmarkIndex = state.currentLandmarkIndex;
   let landmarkProgressSec = state.landmarkProgressSec + dt;
@@ -197,6 +228,7 @@ function handleTick(
 
     currentLandmarkIndex += 1;
     landmarkProgressSec = 0;
+    shortfallSec = 0;
 
     if (currentLandmarkIndex >= state.stage.landmarks.length) {
       status = "ended";
@@ -213,6 +245,10 @@ function handleTick(
     perSet,
     setResults,
     effort,
+    shortfallSec,
+    cracked,
+    burnAtCrackJ,
+    crackAtElapsedSec,
     status,
     endReason,
   };
@@ -222,6 +258,45 @@ export function rideReducer(state: RideState, action: RideAction): RideState {
   switch (action.type) {
     case "tick":
       return handleTick(state, action);
+
+    case "pause":
+      if (state.status === "ended" || state.paused) return state;
+      return { ...state, paused: true };
+
+    case "resume":
+      if (state.status === "ended" || !state.paused) return state;
+      // Reset the shortfall timer so a dip from before the break cannot carry across it.
+      return { ...state, paused: false, shortfallSec: 0 };
+
+    case "end": {
+      if (state.status === "ended") return state;
+      const cracked = action.reason === "cracked";
+      return {
+        ...state,
+        status: "ended",
+        endReason: "abandoned",
+        paused: false,
+        // The rider's stated reason is the final word on an early exit: "I have to
+        // go" clears any latch the detector set, and "I'm cooked" keeps the original
+        // latch moment if there was one.
+        cracked,
+        burnAtCrackJ: cracked ? state.burnAtCrackJ ?? state.effort.burnedJ : null,
+        crackAtElapsedSec: cracked ? state.crackAtElapsedSec ?? state.elapsedSec : null,
+      };
+    }
+
+    case "reclassify": {
+      if (state.status !== "ended") return state;
+      return action.cracked
+        ? {
+            ...state,
+            cracked: true,
+            burnAtCrackJ: state.burnAtCrackJ ?? state.effort.burnedJ,
+            crackAtElapsedSec: state.crackAtElapsedSec ?? state.elapsedSec,
+          }
+        : { ...state, cracked: false, burnAtCrackJ: null, crackAtElapsedSec: null };
+    }
+
     default:
       return state;
   }
