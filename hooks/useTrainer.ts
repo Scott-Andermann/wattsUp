@@ -1,0 +1,155 @@
+import { useCallback, useEffect, useState } from 'react';
+
+import { bleFeed } from '@/services/ble/bleFeed';
+import { isBleSupported } from '@/services/ble/BleManagerProvider';
+import { clampWatts } from '@/services/ble/TrainerDevice';
+import { SensorRegistry } from '@/services/sensors/SensorRegistry';
+import {
+  loadLastErgTarget,
+  saveLastErgTarget,
+} from '@/services/sensors/persistence';
+import type {
+  ConnectionStatus,
+  PersistedDevice,
+  ScannedDevice,
+  SensorTick,
+} from '@/services/sensors/types';
+
+export function useTrainer() {
+  const [status, setStatus] = useState<ConnectionStatus>(
+    SensorRegistry.getStatus(),
+  );
+  const [errorMessage, setErrorMessage] = useState<string | undefined>(
+    SensorRegistry.getErrorMessage(),
+  );
+  const [devices, setDevices] = useState<ScannedDevice[]>(
+    SensorRegistry.getScannedDevices(),
+  );
+  const [connectedDevice, setConnectedDevice] = useState<PersistedDevice | null>(
+    SensorRegistry.getConnectedDevice(),
+  );
+  const [lastTick, setLastTick] = useState<SensorTick | null>(null);
+  const [ergEnabled, setErgEnabledState] = useState(false);
+  const [targetWatts, setTargetWattsState] = useState(150);
+  const [ergError, setErgError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const unsubStatus = SensorRegistry.subscribeStatus((next, err) => {
+      setStatus(next);
+      setErrorMessage(err);
+      setConnectedDevice(SensorRegistry.getConnectedDevice());
+      if (next !== 'connected') {
+        setErgEnabledState(false);
+      }
+    });
+    const unsubDevices = SensorRegistry.subscribeDevices(setDevices);
+    const stopFeed = bleFeed(setLastTick);
+
+    loadLastErgTarget().then((saved) => {
+      if (saved != null) {
+        setTargetWattsState(clampWatts(saved));
+        SensorRegistry.getTrainer().setTargetWatts(saved).catch(() => {});
+      }
+    });
+
+    return () => {
+      unsubStatus();
+      unsubDevices();
+      stopFeed();
+    };
+  }, []);
+
+  const scan = useCallback(async () => {
+    await SensorRegistry.startScan();
+  }, []);
+
+  const stopScan = useCallback(() => {
+    SensorRegistry.stopScan();
+  }, []);
+
+  const connect = useCallback(async (deviceId: string, name?: string) => {
+    await SensorRegistry.connect(deviceId, name);
+  }, []);
+
+  const disconnect = useCallback(async () => {
+    setErgEnabledState(false);
+    await SensorRegistry.disconnect();
+  }, []);
+
+  const forget = useCallback(async () => {
+    setErgEnabledState(false);
+    await SensorRegistry.forget();
+  }, []);
+
+  const autoConnect = useCallback(async () => {
+    return SensorRegistry.autoConnectTrainer();
+  }, []);
+
+  const reconnect = useCallback(async () => {
+    return SensorRegistry.reconnectBurst();
+  }, []);
+
+  const setTargetWatts = useCallback(async (watts: number) => {
+    const next = clampWatts(watts);
+    setTargetWattsState(next);
+    await saveLastErgTarget(next);
+    try {
+      await SensorRegistry.getTrainer().setTargetWatts(next);
+      setErgError(null);
+    } catch (e) {
+      setErgError(e instanceof Error ? e.message : 'Failed to set target');
+    }
+  }, []);
+
+  const setErgEnabled = useCallback(
+    async (enabled: boolean) => {
+      try {
+        await SensorRegistry.getTrainer().setErgEnabled(enabled);
+        setErgEnabledState(enabled);
+        setErgError(null);
+      } catch (e) {
+        setErgEnabledState(false);
+        setErgError(
+          e instanceof Error ? e.message : 'ERG control rejected by trainer',
+        );
+      }
+    },
+    [],
+  );
+
+  /** Release ERG when leaving the ride screen; keep GATT connection. */
+  const releaseErg = useCallback(async () => {
+    if (!SensorRegistry.getTrainer().isErgEnabled) {
+      setErgEnabledState(false);
+      return;
+    }
+    try {
+      await SensorRegistry.getTrainer().setErgEnabled(false);
+    } catch {
+      // best-effort
+    }
+    setErgEnabledState(false);
+  }, []);
+
+  return {
+    supported: isBleSupported(),
+    status,
+    errorMessage,
+    devices,
+    connectedDevice,
+    lastTick,
+    ergEnabled,
+    targetWatts,
+    ergError,
+    scan,
+    stopScan,
+    connect,
+    disconnect,
+    forget,
+    autoConnect,
+    reconnect,
+    setErgEnabled,
+    setTargetWatts,
+    releaseErg,
+  };
+}

@@ -2,6 +2,18 @@
 
 This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
 
+## Kickr / Bluetooth
+
+Trainer connection uses `react-native-ble-plx` (FTMS). After pulling BLE changes, rebuild the native app — Expo Go is not enough:
+
+```bash
+npx expo run:ios
+# or
+npx expo run:android
+```
+
+Pair under **Settings → Devices**. On Ride, toggle ERG and set a manual target. See `docs/superpowers/specs/2026-07-26-kickr-ble-design.md` for the manual test checklist.
+
 ## Get started
 
 1. Install dependencies
@@ -13,7 +25,7 @@ This is an [Expo](https://expo.dev) project created with [`create-expo-app`](htt
 2. Start the app
 
    ```bash
-   npx expo start
+   npx expo start --dev-client
    ```
 
 In the output, you'll find options to open the app in a

@@ -1,0 +1,192 @@
+import type { Device, Subscription } from 'react-native-ble-plx';
+
+import {
+  controlPayloadBase64,
+  requestControl,
+  setTargetPower,
+  stopControl,
+} from './ftmsControl';
+import { parseIndoorBikeData, type IndoorBikeSample } from './ftmsParse';
+import { getBleManager } from './BleManagerProvider';
+import {
+  FITNESS_MACHINE_CONTROL_POINT_UUID,
+  FTMS_SERVICE_UUID,
+  INDOOR_BIKE_DATA_UUID,
+} from './uuids';
+
+export type SampleListener = (sample: IndoorBikeSample) => void;
+export type DisconnectListener = (error?: Error) => void;
+
+const DEFAULT_CONNECT_TIMEOUT_MS = 15000;
+
+export class TrainerDevice {
+  private device: Device | null = null;
+  private monitorSub: Subscription | null = null;
+  private disconnectSub: Subscription | null = null;
+  private sampleListeners = new Set<SampleListener>();
+  private disconnectListeners = new Set<DisconnectListener>();
+  private ergEnabled = false;
+  private targetWatts = 150;
+  private hasControl = false;
+
+  get id(): string | null {
+    return this.device?.id ?? null;
+  }
+
+  get name(): string | null {
+    return this.device?.name ?? this.device?.localName ?? null;
+  }
+
+  get isConnected(): boolean {
+    return this.device != null;
+  }
+
+  get isErgEnabled(): boolean {
+    return this.ergEnabled;
+  }
+
+  get currentTargetWatts(): number {
+    return this.targetWatts;
+  }
+
+  onSample(listener: SampleListener): () => void {
+    this.sampleListeners.add(listener);
+    return () => {
+      this.sampleListeners.delete(listener);
+    };
+  }
+
+  onDisconnected(listener: DisconnectListener): () => void {
+    this.disconnectListeners.add(listener);
+    return () => {
+      this.disconnectListeners.delete(listener);
+    };
+  }
+
+  async connect(
+    deviceId: string,
+    timeoutMs = DEFAULT_CONNECT_TIMEOUT_MS,
+  ): Promise<void> {
+    const manager = getBleManager();
+    await this.disconnect();
+
+    const connected = await manager.connectToDevice(deviceId, {
+      timeout: timeoutMs,
+      autoConnect: false,
+    });
+    const discovered = await connected.discoverAllServicesAndCharacteristics();
+    this.device = discovered;
+
+    this.disconnectSub = manager.onDeviceDisconnected(deviceId, (_err) => {
+      this.cleanupConnection(true);
+    });
+
+    this.monitorSub = discovered.monitorCharacteristicForService(
+      FTMS_SERVICE_UUID,
+      INDOOR_BIKE_DATA_UUID,
+      (error, characteristic) => {
+        if (error) {
+          return;
+        }
+        const value = characteristic?.value;
+        if (!value) return;
+        const sample = parseIndoorBikeData(value);
+        if (!sample) return;
+        for (const listener of this.sampleListeners) {
+          listener(sample);
+        }
+      },
+    );
+  }
+
+  async disconnect(): Promise<void> {
+    if (this.ergEnabled) {
+      try {
+        await this.setErgEnabled(false);
+      } catch {
+        // best-effort
+      }
+    }
+    const id = this.device?.id;
+    this.cleanupConnection(false);
+    if (id) {
+      try {
+        await getBleManager().cancelDeviceConnection(id);
+      } catch {
+        // already disconnected
+      }
+    }
+  }
+
+  async setTargetWatts(watts: number): Promise<void> {
+    this.targetWatts = clampWatts(watts);
+    if (this.ergEnabled) {
+      await this.writeTargetPower(this.targetWatts);
+    }
+  }
+
+  async setErgEnabled(enabled: boolean): Promise<void> {
+    if (!this.device) {
+      throw new Error('Trainer not connected');
+    }
+
+    if (enabled) {
+      await this.ensureControl();
+      await this.writeTargetPower(this.targetWatts);
+      this.ergEnabled = true;
+      return;
+    }
+
+    this.ergEnabled = false;
+    try {
+      await this.writeControl(stopControl());
+    } catch {
+      // best-effort release
+    }
+    this.hasControl = false;
+  }
+
+  private async ensureControl(): Promise<void> {
+    if (this.hasControl) return;
+    await this.writeControl(requestControl());
+    this.hasControl = true;
+  }
+
+  private async writeTargetPower(watts: number): Promise<void> {
+    await this.ensureControl();
+    await this.writeControl(setTargetPower(watts));
+  }
+
+  private async writeControl(bytes: number[]): Promise<void> {
+    if (!this.device) {
+      throw new Error('Trainer not connected');
+    }
+    await this.device.writeCharacteristicWithResponseForService(
+      FTMS_SERVICE_UUID,
+      FITNESS_MACHINE_CONTROL_POINT_UUID,
+      controlPayloadBase64(bytes),
+    );
+  }
+
+  private cleanupConnection(notify: boolean): void {
+    this.monitorSub?.remove();
+    this.monitorSub = null;
+    this.disconnectSub?.remove();
+    this.disconnectSub = null;
+    this.device = null;
+    this.ergEnabled = false;
+    this.hasControl = false;
+    if (notify) {
+      for (const listener of this.disconnectListeners) {
+        listener();
+      }
+    }
+  }
+}
+
+function clampWatts(watts: number): number {
+  if (!Number.isFinite(watts)) return 0;
+  return Math.max(0, Math.min(1000, Math.round(watts)));
+}
+
+export { clampWatts };
