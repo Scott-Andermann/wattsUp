@@ -33,7 +33,11 @@ function checkInterval(
   source: Workout["source"],
   errors: ValidationError[]
 ): void {
-  if (interval.duration < MIN_INTERVAL_SEC || interval.duration > MAX_INTERVAL_SEC) {
+  if (
+    !Number.isFinite(interval.duration) ||
+    interval.duration < MIN_INTERVAL_SEC ||
+    interval.duration > MAX_INTERVAL_SEC
+  ) {
     errors.push({ path, message: DURATION_MESSAGE });
   }
 
@@ -50,7 +54,7 @@ function checkInterval(
   if (interval.powerEndValue !== undefined) targets.push(interval.powerEndValue);
 
   for (const target of targets) {
-    if (target < min || target > max) {
+    if (!Number.isFinite(target) || target < min || target > max) {
       errors.push({ path, message });
       break;
     }

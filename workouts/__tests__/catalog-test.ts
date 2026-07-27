@@ -4,6 +4,7 @@ import {
   loadCatalog,
   normalizeAuthored,
 } from "@/workouts/catalog";
+import type { AuthoredSegment } from "@/workouts/catalog";
 import { validateWorkout } from "@/workouts/validate";
 
 describe("normalizeAuthored", () => {
@@ -128,6 +129,29 @@ describe("loadCatalog resilience", () => {
     loadAuthored([broken]);
 
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("broken"));
+    warn.mockRestore();
+  });
+
+  it("skips a segment with neither `sec` nor `children` instead of admitting it as NaN", async () => {
+    // A typo'd key (or a `reps` block missing its `children` array) is neither an
+    // AuthoredInterval nor an AuthoredRepeat. `isRepeat` sends it down the interval
+    // branch, where `toInterval` copies in `undefined` duration/power. Validation's
+    // finite-number check is what has to catch this and let the loader skip it.
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    const noSecNoChildren = {
+      slug: "malformed",
+      name: "Malformed",
+      description: "Neither sec nor children.",
+      // Neither AuthoredInterval (`sec`) nor AuthoredRepeat (`children`) — the
+      // shape `isRepeat` can't classify. Cast is the point: this is malformed
+      // runtime input, not something the type system should accept.
+      segments: [{ reps: 3 } as unknown as AuthoredSegment],
+    };
+
+    const result = loadAuthored([noSecNoChildren]);
+
+    expect(result).toEqual([]);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("malformed"));
     warn.mockRestore();
   });
 });

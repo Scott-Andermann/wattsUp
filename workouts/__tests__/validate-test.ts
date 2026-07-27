@@ -1,4 +1,5 @@
 import { repeat, ride, seg, workout } from "@/workouts/testing/helpers";
+import type { RideInterval } from "@/workouts/types";
 import { MAX_NAME_LEN, validateWorkout } from "@/workouts/validate";
 
 const valid = () => workout([seg("s0", ride(600, 60)), repeat("s1", 3, [ride(120, 100)])]);
@@ -102,5 +103,22 @@ describe("validateWorkout", () => {
   it("reports the path of the offending interval", () => {
     const result = validateWorkout(workout([seg("s0", ride(600, 60)), seg("s1", ride(2, 60))]));
     expect(result.errors[0].path).toBe("s1");
+  });
+
+  it("rejects a non-finite duration instead of letting < and > pass it through", () => {
+    // `ride()` always supplies numbers, so a malformed runtime value (e.g. from a
+    // typo'd authored segment) has to be built directly. The cast is the point:
+    // duration is `undefined` at runtime despite the type saying `number`.
+    const malformed = { ...ride(600, 60), duration: undefined } as unknown as RideInterval;
+    expect(codes(workout([seg("s0", malformed)]))).toContain(
+      "Interval must be between 5s and 4h"
+    );
+  });
+
+  it("rejects a NaN powerValue instead of letting < and > pass it through", () => {
+    const malformed = { ...ride(600, 60), powerValue: NaN };
+    expect(codes(workout([seg("s0", malformed)]))).toContain(
+      "Power must be between 1% and 200% FTP"
+    );
   });
 });
