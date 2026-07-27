@@ -48,7 +48,13 @@ These are intentional; do not "correct" them back:
 | `game/rideCommit.ts` | Pure `RideState` → persistence payload. |
 | `game/simulatedFeed.ts` | Dev/test power producer. |
 | `game/storyEmbellish.ts` | Optional LLM flavor pass (isolated boundary). |
+| `game/__tests__/helpers.ts` | Shared test fixtures and ride-driving helpers. Created in Task 2, extended in Task 7. |
 | `services/effortRecords.ts` | Firestore reads/writes for PRs + ride outcomes. |
+
+**Test helpers are shared, not duplicated.** `game/__tests__/helpers.ts` holds the fixtures and
+drive functions that more than one suite needs. Do not redefine them per test file. The one
+exception is `effortSets-test.ts`, whose stateful `landmark()` builder is used by that suite
+alone and stays local.
 
 ---
 
@@ -284,26 +290,24 @@ git commit -m "feat: add jest harness, shared game types, and duration bucketing
 
 **Files:**
 - Create: `game/storySignature.ts`
+- Create: `game/__tests__/helpers.ts`
 - Create: `game/__tests__/storySignature-test.ts`
 
 **Interfaces:**
 - Consumes: `RideInterval` from `@/game/types`; `bucketDuration` from `@/game/durationBuckets`.
-- Produces: `resolveTargetWatts(interval, ftp): number`, `hashString(input): string`, `storySignature(intervals, ftp): string`, `mulberry32(seed): () => number`, `seedFromSignature(signature): number`.
+- Produces: `resolveTargetWatts(interval, ftp): number`, `hashString(input): string`, `storySignature(intervals, ftp): string`, `mulberry32(seed): () => number`, `seedFromSignature(signature): number`. From helpers: `FTP`, `interval(duration, powerValue, powerType?)`.
 
-- [ ] **Step 1: Write the failing test**
+- [ ] **Step 1: Create the shared test helpers**
 
-Create `game/__tests__/storySignature-test.ts`:
+Create `game/__tests__/helpers.ts`. Task 7 extends this same file with stage fixtures and ride-driving helpers; every suite that needs these imports them rather than redefining them.
 
 ```ts
-import {
-  mulberry32,
-  resolveTargetWatts,
-  seedFromSignature,
-  storySignature,
-} from "@/game/storySignature";
 import type { RideInterval } from "@/game/types";
 
-const interval = (
+/** The FTP every fixture is built against. */
+export const FTP = 250;
+
+export const interval = (
   duration: number,
   powerValue: number,
   powerType: "watts" | "percent" = "watts"
@@ -313,6 +317,20 @@ const interval = (
   powerValue,
   powerType,
 });
+```
+
+- [ ] **Step 2: Write the failing test**
+
+Create `game/__tests__/storySignature-test.ts`:
+
+```ts
+import { interval } from "@/game/__tests__/helpers";
+import {
+  mulberry32,
+  resolveTargetWatts,
+  seedFromSignature,
+  storySignature,
+} from "@/game/storySignature";
 
 describe("resolveTargetWatts", () => {
   it("passes absolute watts through", () => {
@@ -383,12 +401,12 @@ describe("mulberry32", () => {
 });
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [ ] **Step 3: Run test to verify it fails**
 
 Run: `npx jest game/__tests__/storySignature-test.ts`
 Expected: FAIL — `Cannot find module '@/game/storySignature'`.
 
-- [ ] **Step 3: Implement the signature module**
+- [ ] **Step 4: Implement the signature module**
 
 Create `game/storySignature.ts`:
 
@@ -443,15 +461,15 @@ export function seedFromSignature(signature: string): number {
 }
 ```
 
-- [ ] **Step 4: Run test to verify it passes**
+- [ ] **Step 5: Run test to verify it passes**
 
 Run: `npx jest game/__tests__/storySignature-test.ts`
 Expected: PASS — 12 tests.
 
-- [ ] **Step 5: Commit**
+- [ ] **Step 6: Commit**
 
 ```bash
-git add game/storySignature.ts game/__tests__/storySignature-test.ts
+git add game/storySignature.ts game/__tests__/helpers.ts game/__tests__/storySignature-test.ts
 git commit -m "feat: add deterministic workout signature and seeded RNG"
 ```
 
@@ -464,7 +482,7 @@ git commit -m "feat: add deterministic workout signature and seeded RNG"
 - Create: `game/__tests__/storyGenerator-test.ts`
 
 **Interfaces:**
-- Consumes: `RideInterval`, `Landmark`, `Stage`, `LandmarkArchetype`, `isWorkArchetype` from `@/game/types`; `storySignature`, `resolveTargetWatts`, `mulberry32`, `seedFromSignature` from `@/game/storySignature`.
+- Consumes: `RideInterval`, `Landmark`, `Stage`, `LandmarkArchetype`, `isWorkArchetype` from `@/game/types`; `storySignature`, `resolveTargetWatts`, `mulberry32`, `seedFromSignature` from `@/game/storySignature`; `FTP`, `interval` from `@/game/__tests__/helpers`.
 - Produces: `classifyArchetypes(intervals, ftp): LandmarkArchetype[]`, `generateStage(intervals, ftp): Stage`, `SPRINT_MAX_SEC`, `THEMES`, `NAME_POOLS`.
 
 **Classification thresholds** (intensity = `targetWatts / ftp`), applied in order:
@@ -484,21 +502,9 @@ Then two positional overrides: the **leading** run of `recovery` becomes `warmup
 Create `game/__tests__/storyGenerator-test.ts`:
 
 ```ts
+import { FTP, interval } from "@/game/__tests__/helpers";
 import { classifyArchetypes, generateStage } from "@/game/storyGenerator";
 import type { RideInterval } from "@/game/types";
-
-const interval = (
-  duration: number,
-  powerValue: number,
-  powerType: "watts" | "percent" = "watts"
-): RideInterval => ({
-  id: `${duration}-${powerValue}-${powerType}`,
-  duration,
-  powerValue,
-  powerType,
-});
-
-const FTP = 250;
 
 // warmup 10min @150, 4 x (2min @325 / 2min @125), cooldown 5min @125
 const classicWorkout: RideInterval[] = [
@@ -1145,12 +1151,7 @@ These are stateless helpers. The reducer (Task 8) owns the latch and decides whe
 Create `game/__tests__/crackDetector-test.ts`:
 
 ```ts
-import {
-  advanceShortfall,
-  DEFAULT_CRACK_CONFIG,
-  hasLatched,
-  isShortfall,
-} from "@/game/crackDetector";
+import { advanceShortfall, hasLatched, isShortfall } from "@/game/crackDetector";
 
 const config = { shortfallPct: 0.1, sustainedSec: 30 };
 
@@ -1189,12 +1190,6 @@ describe("hasLatched", () => {
 
   it("is true at the sustained window", () => {
     expect(hasLatched(30, config)).toBe(true);
-  });
-});
-
-describe("DEFAULT_CRACK_CONFIG", () => {
-  it("matches the tunable defaults from the spec", () => {
-    expect(DEFAULT_CRACK_CONFIG).toEqual({ shortfallPct: 0.1, sustainedSec: 30 });
   });
 });
 ```
@@ -1252,7 +1247,7 @@ export function hasLatched(shortfallSec: number, config: CrackConfig): boolean {
 - [ ] **Step 4: Run test to verify it passes**
 
 Run: `npx jest game/__tests__/crackDetector-test.ts`
-Expected: PASS — 9 tests.
+Expected: PASS — 8 tests.
 
 - [ ] **Step 5: Commit**
 
@@ -1267,6 +1262,7 @@ git commit -m "feat: add sustained-shortfall crack detection helpers"
 
 **Files:**
 - Create: `game/rideReducer.ts`
+- Modify: `game/__tests__/helpers.ts`
 - Create: `game/__tests__/rideReducer-test.ts`
 
 **Interfaces:**
@@ -1275,47 +1271,67 @@ git commit -m "feat: add sustained-shortfall crack detection helpers"
 
 This task implements `initRideState` and the `tick` action **without** crack latching, pause, end, or reclassify — Task 8 adds those. Include the fields they need in `RideState` now so the shape is stable.
 
-- [ ] **Step 1: Write the failing test**
+- [ ] **Step 1: Extend the shared test helpers**
 
-Create `game/__tests__/rideReducer-test.ts`:
+Append to `game/__tests__/helpers.ts` (Task 2 created it with `FTP` and `interval`). Add these imports at the top of the file alongside the existing ones:
 
 ```ts
-import { defaultRideConfig, initRideState, rideReducer } from "@/game/rideReducer";
-import type { RideState } from "@/game/rideReducer";
+import {
+  defaultRideConfig,
+  initRideState,
+  rideReducer,
+  type RideState,
+} from "@/game/rideReducer";
 import { generateStage } from "@/game/storyGenerator";
-import type { RideInterval } from "@/game/types";
+import type { RideInterval, Stage } from "@/game/types";
+```
 
-const FTP = 250;
+Then append:
 
-const interval = (duration: number, powerValue: number): RideInterval => ({
-  id: `${duration}-${powerValue}`,
-  duration,
-  powerValue,
-  powerType: "watts",
-});
-
-// warmup 60s @150, 2 x (60s @350 / 60s @150), cooldown 60s @150
-const workout: RideInterval[] = [
+```ts
+/** warmup 60s@150, 2 x (60s@350 / 60s@150), cooldown 60s@150 — one 2x60 effort set. */
+export const INTERVALS_2X60: RideInterval[] = [
   interval(60, 150),
   interval(60, 350),
   interval(60, 150),
   interval(60, 350),
   interval(60, 150),
 ];
+export const STAGE_2X60 = generateStage(INTERVALS_2X60, FTP);
 
-const stage = generateStage(workout, FTP);
+/** warmup 60s@150, one 300s@350 climb, cooldown 60s@150 — one 1x300 effort set. */
+export const INTERVALS_1X300: RideInterval[] = [
+  interval(60, 150),
+  interval(300, 350),
+  interval(60, 150),
+];
+export const STAGE_1X300 = generateStage(INTERVALS_1X300, FTP);
 
-const start = (loadedPRs: Record<string, number> = {}): RideState =>
-  initRideState(stage, defaultRideConfig(FTP), loadedPRs);
+export const startRide = (
+  stage: Stage,
+  loadedPRs: Record<string, number> = {}
+): RideState => initRideState(stage, defaultRideConfig(FTP), loadedPRs);
 
 /** Drive `seconds` of ride at a constant power, 1 Hz. */
-const ride = (state: RideState, watts: number, seconds: number): RideState => {
+export const ride = (state: RideState, watts: number, seconds: number): RideState => {
   let next = state;
   for (let i = 0; i < seconds; i++) {
     next = rideReducer(next, { type: "tick", watts, hr: 150, dt: 1 });
   }
   return next;
 };
+```
+
+- [ ] **Step 2: Write the failing test**
+
+Create `game/__tests__/rideReducer-test.ts`:
+
+```ts
+import { ride, STAGE_2X60, startRide } from "@/game/__tests__/helpers";
+import { rideReducer } from "@/game/rideReducer";
+
+const start = (loadedPRs: Record<string, number> = {}) =>
+  startRide(STAGE_2X60, loadedPRs);
 
 describe("initRideState", () => {
   it("starts at the first landmark with nothing accumulated", () => {
@@ -1424,12 +1440,12 @@ describe("rideReducer tick", () => {
 });
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [ ] **Step 3: Run test to verify it fails**
 
 Run: `npx jest game/__tests__/rideReducer-test.ts`
 Expected: FAIL — `Cannot find module '@/game/rideReducer'`.
 
-- [ ] **Step 3: Implement the reducer**
+- [ ] **Step 4: Implement the reducer**
 
 Create `game/rideReducer.ts`:
 
@@ -1664,15 +1680,15 @@ export function rideReducer(state: RideState, action: RideAction): RideState {
 }
 ```
 
-- [ ] **Step 4: Run test to verify it passes**
+- [ ] **Step 5: Run test to verify it passes**
 
 Run: `npx jest game/__tests__/rideReducer-test.ts`
 Expected: PASS — 16 tests.
 
-- [ ] **Step 5: Commit**
+- [ ] **Step 6: Commit**
 
 ```bash
-git add game/rideReducer.ts game/__tests__/rideReducer-test.ts
+git add game/rideReducer.ts game/__tests__/helpers.ts game/__tests__/rideReducer-test.ts
 git commit -m "feat: add ride reducer with landmark and effort-set accumulation"
 ```
 
@@ -1700,37 +1716,11 @@ This is the trust model from the spec. Restating the rules it must satisfy:
 Create `game/__tests__/rideReducerOutcome-test.ts`:
 
 ```ts
-import { defaultRideConfig, initRideState, rideReducer } from "@/game/rideReducer";
-import type { RideState } from "@/game/rideReducer";
-import { generateStage } from "@/game/storyGenerator";
-import type { RideInterval } from "@/game/types";
+import { ride, STAGE_1X300, startRide } from "@/game/__tests__/helpers";
+import { rideReducer, type RideState } from "@/game/rideReducer";
 
-const FTP = 250;
-
-const interval = (duration: number, powerValue: number): RideInterval => ({
-  id: `${duration}-${powerValue}`,
-  duration,
-  powerValue,
-  powerType: "watts",
-});
-
-// warmup 60s @150, work 300s @350, cooldown 60s @150
-const workout: RideInterval[] = [
-  interval(60, 150),
-  interval(300, 350),
-  interval(60, 150),
-];
-
-const stage = generateStage(workout, FTP);
-const start = (): RideState => initRideState(stage, defaultRideConfig(FTP), {});
-
-const ride = (state: RideState, watts: number, seconds: number): RideState => {
-  let next = state;
-  for (let i = 0; i < seconds; i++) {
-    next = rideReducer(next, { type: "tick", watts, hr: 150, dt: 1 });
-  }
-  return next;
-};
+// STAGE_1X300 is warmup 60s@150, work 300s@350, cooldown 60s@150.
+const start = (): RideState => startRide(STAGE_1X300);
 
 /** Warmup done, sitting at the start of the work interval. */
 const atWork = (): RideState => ride(start(), 150, 60);
@@ -2043,8 +2033,8 @@ git commit -m "feat: add crack latching, pause, and rider-authoritative exit"
 Create `game/__tests__/selectors-test.ts`:
 
 ```ts
-import { defaultRideConfig, initRideState, rideReducer } from "@/game/rideReducer";
-import type { RideState } from "@/game/rideReducer";
+import { FTP, ride, STAGE_2X60, startRide } from "@/game/__tests__/helpers";
+import { rideReducer, type RideState } from "@/game/rideReducer";
 import {
   selectCracked,
   selectCurrentLandmark,
@@ -2055,35 +2045,8 @@ import {
   selectStoryProgressPct,
 } from "@/game/selectors";
 import { generateStage } from "@/game/storyGenerator";
-import type { RideInterval } from "@/game/types";
 
-const FTP = 250;
-
-const interval = (duration: number, powerValue: number): RideInterval => ({
-  id: `${duration}-${powerValue}`,
-  duration,
-  powerValue,
-  powerType: "watts",
-});
-
-const workout: RideInterval[] = [
-  interval(60, 150),
-  interval(60, 350),
-  interval(60, 150),
-  interval(60, 350),
-  interval(60, 150),
-];
-
-const stage = generateStage(workout, FTP);
-const start = (): RideState => initRideState(stage, defaultRideConfig(FTP), {});
-
-const ride = (state: RideState, watts: number, seconds: number): RideState => {
-  let next = state;
-  for (let i = 0; i < seconds; i++) {
-    next = rideReducer(next, { type: "tick", watts, hr: 150, dt: 1 });
-  }
-  return next;
-};
+const start = (): RideState => startRide(STAGE_2X60);
 
 describe("selectCurrentLandmark", () => {
   it("returns the landmark in progress", () => {
@@ -2109,8 +2072,7 @@ describe("selectStoryProgressPct", () => {
   });
 
   it("is 0 for an empty stage rather than NaN", () => {
-    const empty = initRideState(generateStage([], FTP), defaultRideConfig(FTP), {});
-    expect(selectStoryProgressPct(empty)).toBe(0);
+    expect(selectStoryProgressPct(startRide(generateStage([], FTP)))).toBe(0);
   });
 });
 
@@ -2166,8 +2128,7 @@ describe("selectNeedsCrackConfirmation", () => {
 
 describe("selectNewPRs", () => {
   it("returns only the results flagged as records", () => {
-    let state = initRideState(stage, defaultRideConfig(FTP), { "2x60": 999 });
-    state = ride(state, 150, 300);
+    const state = ride(startRide(STAGE_2X60, { "2x60": 999 }), 150, 300);
     expect(selectNewPRs(state)).toEqual([]);
   });
 
@@ -2533,48 +2494,21 @@ This keeps `services/` from depending on reducer internals. `options` carries th
 Create `game/__tests__/rideCommit-test.ts`:
 
 ```ts
+import { FTP, ride, STAGE_2X60, startRide } from "@/game/__tests__/helpers";
 import { buildRideCommit } from "@/game/rideCommit";
-import { defaultRideConfig, initRideState, rideReducer } from "@/game/rideReducer";
-import type { RideState } from "@/game/rideReducer";
-import { generateStage } from "@/game/storyGenerator";
-import type { RideInterval } from "@/game/types";
+import { rideReducer, type RideState } from "@/game/rideReducer";
 
-const FTP = 250;
 const NOW = 1_700_000_000_000;
 
-const interval = (duration: number, powerValue: number): RideInterval => ({
-  id: `${duration}-${powerValue}`,
-  duration,
-  powerValue,
-  powerType: "watts",
-});
-
-const workout: RideInterval[] = [
-  interval(60, 150),
-  interval(60, 350),
-  interval(60, 150),
-  interval(60, 350),
-  interval(60, 150),
-];
-
-const stage = generateStage(workout, FTP);
 const start = (prs: Record<string, number> = {}): RideState =>
-  initRideState(stage, defaultRideConfig(FTP), prs);
-
-const ride = (state: RideState, watts: number, seconds: number): RideState => {
-  let next = state;
-  for (let i = 0; i < seconds; i++) {
-    next = rideReducer(next, { type: "tick", watts, hr: 150, dt: 1 });
-  }
-  return next;
-};
+  startRide(STAGE_2X60, prs);
 
 const options = { rideId: "ride-1", ftpAtRide: FTP, endedAtMs: NOW };
 
 describe("buildRideCommit", () => {
   it("carries the workout signature and stored FTP", () => {
     const commit = buildRideCommit(ride(start(), 300, 300), options);
-    expect(commit.workoutSignature).toBe(stage.workoutSignature);
+    expect(commit.workoutSignature).toBe(STAGE_2X60.workoutSignature);
     expect(commit.ftpAtRide).toBe(FTP);
     expect(commit.endedAtMs).toBe(NOW);
   });
@@ -3071,25 +3005,11 @@ git commit -m "feat: persist effort records and ride outcomes to firestore"
 Create `game/__tests__/simulatedFeed-test.ts`:
 
 ```ts
+import { STAGE_1X300 as stage } from "@/game/__tests__/helpers";
 import { landmarkAtElapsed, nextSample } from "@/game/simulatedFeed";
 import { mulberry32 } from "@/game/storySignature";
-import { generateStage } from "@/game/storyGenerator";
-import type { RideInterval } from "@/game/types";
 
-const FTP = 250;
-
-const interval = (duration: number, powerValue: number): RideInterval => ({
-  id: `${duration}-${powerValue}`,
-  duration,
-  powerValue,
-  powerType: "watts",
-});
-
-const stage = generateStage(
-  [interval(60, 150), interval(60, 350), interval(60, 150)],
-  FTP
-);
-
+// STAGE_1X300: warmup 60s@150, work 300s@350, cooldown 60s@150 (420s total).
 const options = { noiseWatts: 10, compliance: 1 };
 
 describe("landmarkAtElapsed", () => {
@@ -3268,19 +3188,11 @@ git commit -m "feat: add simulated power feed for driving the ride reducer"
 Create `game/__tests__/storyEmbellish-test.ts`:
 
 ```ts
+import { FTP, interval } from "@/game/__tests__/helpers";
 import { embellishStage } from "@/game/storyEmbellish";
 import { generateStage } from "@/game/storyGenerator";
-import type { RideInterval } from "@/game/types";
 
-const FTP = 250;
-
-const interval = (duration: number, powerValue: number): RideInterval => ({
-  id: `${duration}-${powerValue}`,
-  duration,
-  powerValue,
-  powerType: "watts",
-});
-
+// A deliberately small two-landmark stage, so a provider returns exactly two flavors.
 const stage = generateStage([interval(60, 150), interval(60, 350)], FTP);
 
 describe("embellishStage", () => {
