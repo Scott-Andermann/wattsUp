@@ -99,11 +99,30 @@ export default function HomeScreen() {
               <Text style={styles.primaryButtonText}>Start ride</Text>
             </Pressable>
 
+            <Pressable
+              onPress={() =>
+                router.push({
+                  pathname: "/ride",
+                  params: { id: "2", type: "featured" },
+                })
+              }
+              accessibilityRole="button"
+              accessibilityLabel="Free ride"
+              style={({ pressed }) => [
+                styles.primaryButton,
+                pressed && styles.primaryButtonPressed,
+              ]}
+            >
+              <Text style={styles.primaryButtonText}>Just Ride</Text>
+            </Pressable>
+
             <View
               style={styles.secondaryNav}
               accessibilityRole="toolbar"
               accessibilityLabel="Secondary"
             >
+              {/*
+              Hold off on the build logic - I'll add it in the future 
               <Pressable
                 onPress={() => router.push("/build")}
                 accessibilityRole="button"
@@ -113,11 +132,11 @@ export default function HomeScreen() {
               >
                 <Text style={styles.link}>Build</Text>
               </Pressable>
-              <View style={styles.dot} />
+              <View style={styles.dot} /> */}
               <Pressable
-                onPress={() => router.push("/search")}
+                onPress={() => router.push("/history")}
                 accessibilityRole="button"
-                accessibilityLabel="Search"
+                accessibilityLabel="History"
                 hitSlop={8}
                 style={({ pressed }) => pressed && styles.linkPressed}
               >
@@ -132,6 +151,16 @@ export default function HomeScreen() {
                 style={({ pressed }) => pressed && styles.linkPressed}
               >
                 <Text style={styles.link}>Profile</Text>
+              </Pressable>
+              <View style={styles.dot} />
+              <Pressable
+                onPress={() => router.push("/settings")}
+                accessibilityRole="button"
+                accessibilityLabel="Profile"
+                hitSlop={8}
+                style={({ pressed }) => pressed && styles.linkPressed}
+              >
+                <Text style={styles.link}>Settings</Text>
               </Pressable>
             </View>
           </View>
