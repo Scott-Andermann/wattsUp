@@ -19,6 +19,8 @@ export interface RideCommit {
   burnAtCrackJ: number | null;
   crackAtElapsedSec: number | null;
   pausedSec: number;
+  /** Active ride time in seconds (excludes paused time). */
+  elapsedSec: number;
   endReason: "completed" | "abandoned";
   /** Only the results that beat their loaded record. */
   records: RideCommitRecord[];
@@ -67,6 +69,7 @@ export function buildRideCommit(
     burnAtCrackJ: state.burnAtCrackJ,
     crackAtElapsedSec: state.crackAtElapsedSec,
     pausedSec: state.pausedSec,
+    elapsedSec: state.elapsedSec,
     endReason,
     records: Array.from(bestByPatternKey, ([patternKey, bestAvgWatts]) => ({
       patternKey,

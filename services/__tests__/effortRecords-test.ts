@@ -94,6 +94,7 @@ const commit: RideCommit = {
   burnAtCrackJ: null,
   crackAtElapsedSec: null,
   pausedSec: 0,
+  elapsedSec: 1800,
   endReason: 'completed',
   records: [{ patternKey: '4x120', bestAvgWatts: 320 }],
   countsAsCompletedRide: true,
@@ -169,6 +170,7 @@ describe('commitRideOutcome', () => {
       totalBurnJ: 30000,
       cracked: false,
       endReason: 'completed',
+      elapsedSec: 1800,
     });
   });
 

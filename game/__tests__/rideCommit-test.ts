@@ -81,6 +81,10 @@ describe("buildRideCommit", () => {
     expect(buildRideCommit(state, options).pausedSec).toBe(45);
   });
 
+  it("reports elapsed ride time", () => {
+    expect(buildRideCommit(ride(start(), 300, 180), options).elapsedSec).toBe(180);
+  });
+
   it("dedupes records to one entry per patternKey, keeping the higher value", () => {
     let state = startRide(STAGE_DUPLICATE_2X60);
     state = ride(state, 150, 60); // warmup

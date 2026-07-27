@@ -27,6 +27,8 @@ export type StoredRideOutcome = RideOutcome & {
   crackAtElapsedSec: number | null;
   pausedSec: number;
   workoutName?: string;
+  /** Active ride time in seconds (excludes paused time). */
+  elapsedSec: number;
 };
 
 const MS_PER_DAY = 86_400_000;
@@ -115,6 +117,7 @@ export const commitRideOutcome = async (commit: RideCommit): Promise<void> => {
     burnAtCrackJ: commit.burnAtCrackJ,
     crackAtElapsedSec: commit.crackAtElapsedSec,
     pausedSec: commit.pausedSec,
+    elapsedSec: commit.elapsedSec,
     endReason: commit.endReason,
   };
 
