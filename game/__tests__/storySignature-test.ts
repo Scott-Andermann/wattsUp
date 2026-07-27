@@ -1,4 +1,4 @@
-import { interval } from "@/game/__tests__/helpers";
+import { interval } from "@/game/testing/helpers";
 import {
   mulberry32,
   resolveTargetWatts,

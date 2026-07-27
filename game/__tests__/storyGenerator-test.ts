@@ -1,4 +1,4 @@
-import { FTP, interval } from "@/game/__tests__/helpers";
+import { FTP, interval } from "@/game/testing/helpers";
 import { classifyArchetypes, generateStage } from "@/game/storyGenerator";
 import type { RideInterval } from "@/game/types";
 
