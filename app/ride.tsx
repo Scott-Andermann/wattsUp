@@ -14,9 +14,12 @@ import { ExitPrompt } from '@/components/ride/ExitPrompt';
 import { formatTime } from '@/components/ride/formatTime';
 import { HudCard } from '@/components/ride/HudCard';
 import { PowerRing } from '@/components/ride/PowerRing';
+import { RecordingGapBanner } from '@/components/ride/RecordingGapBanner';
 import { RideSummary } from '@/components/ride/RideSummary';
 import { HUD, HUD_MONO } from '@/constants/hud';
 import { SAMPLE_STALE_MS } from '@/game/rideClock';
+import { useRideBackgroundGapNotice } from '@/hooks/useRideBackgroundGapNotice';
+import { useRideKeepAwake } from '@/hooks/useRideKeepAwake';
 import { useRideSession, type RideMode } from '@/hooks/useRideSession';
 import { useTrainer } from '@/hooks/useTrainer';
 
@@ -148,6 +151,10 @@ const RideScreen = () => {
     : connectedDevice?.name ?? (connected ? 'trainer' : status);
 
   const [exitPromptOpen, setExitPromptOpen] = useState(false);
+
+  useRideKeepAwake(!ended && !paused);
+  const { visible: gapNoticeVisible, dismiss: dismissGapNotice } =
+    useRideBackgroundGapNotice(!ended);
 
   // The trainer must not keep holding a target for a ride that is over, so ERG
   // is released the moment the reducer ends — not just on unmount.
@@ -288,6 +295,10 @@ const RideScreen = () => {
 
           {ergError || (errorMessage && !connected) ? (
             <Text style={styles.error}>{ergError ?? errorMessage}</Text>
+          ) : null}
+
+          {gapNoticeVisible ? (
+            <RecordingGapBanner onDismiss={dismissGapNotice} />
           ) : null}
 
           <View style={styles.controls}>
