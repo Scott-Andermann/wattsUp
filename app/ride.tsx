@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Pressable,
@@ -17,7 +17,7 @@ import { PowerRing } from '@/components/ride/PowerRing';
 import { RideSummary } from '@/components/ride/RideSummary';
 import { HUD, HUD_MONO } from '@/constants/hud';
 import { SAMPLE_STALE_MS } from '@/game/rideClock';
-import { useRideSession } from '@/hooks/useRideSession';
+import { useRideSession, type RideMode } from '@/hooks/useRideSession';
 import { useTrainer } from '@/hooks/useTrainer';
 
 const TARGET_STEP_WATTS = 5;
@@ -38,9 +38,18 @@ function statusColor(status: string): string {
   return HUD.over;
 }
 
+function resolveMode(raw: string | string[] | undefined): RideMode {
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  return value === 'ftpRamp' ? 'ftpRamp' : 'standard';
+}
+
 const RideScreen = () => {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const params = useLocalSearchParams<{ mode?: string }>();
+  const mode = resolveMode(params.mode);
+  const isFtpRamp = mode === 'ftpRamp';
+
   const trainer = useTrainer();
   const {
     supported,
@@ -58,7 +67,7 @@ const RideScreen = () => {
     releaseErg,
   } = trainer;
 
-  const session = useRideSession(lastTick);
+  const session = useRideSession(lastTick, undefined, { mode });
   const {
     landmark,
     landmarkIndex,
@@ -77,6 +86,7 @@ const RideScreen = () => {
 
   const connected = status === 'connected';
   const reconnectAttempted = useRef(false);
+  const ergDefaulted = useRef(false);
 
   useEffect(() => {
     autoConnect();
@@ -84,6 +94,13 @@ const RideScreen = () => {
       releaseErg();
     };
   }, [autoConnect, releaseErg]);
+
+  // Ramp steps need ERG locked to each minute's target.
+  useEffect(() => {
+    if (!isFtpRamp || ergDefaulted.current || !connected) return;
+    ergDefaulted.current = true;
+    setErgEnabled(true);
+  }, [isFtpRamp, connected, setErgEnabled]);
 
   useEffect(() => {
     if (status === 'disconnected' && !reconnectAttempted.current) {
@@ -205,12 +222,16 @@ const RideScreen = () => {
               </Pressable>
 
               <Text style={styles.title} numberOfLines={1}>
-                {landmark?.name ?? 'Ride complete'}
+                {isFtpRamp
+                  ? landmark?.name ?? 'FTP Ramp'
+                  : landmark?.name ?? 'Ride complete'}
               </Text>
             </View>
 
             <View style={styles.intervalBadge}>
-              <Text style={styles.intervalBadgeLabel}>Interval</Text>
+              <Text style={styles.intervalBadgeLabel}>
+                {isFtpRamp ? 'Step' : 'Interval'}
+              </Text>
               <Text style={styles.intervalBadgeValue}>
                 {Math.min(landmarkIndex + 1, landmarkCount)}
                 <Text style={styles.intervalBadgeTotal}>/{landmarkCount}</Text>
@@ -303,18 +324,22 @@ const RideScreen = () => {
           </View>
 
           <Pressable
-            onPress={() => setExitPromptOpen(true)}
+            onPress={() =>
+              isFtpRamp ? end('cooked') : setExitPromptOpen(true)
+            }
             accessibilityRole="button"
-            accessibilityLabel="End ride"
+            accessibilityLabel={isFtpRamp ? 'End FTP test' : 'End ride'}
             style={styles.endButton}
             hitSlop={8}
           >
-            <Text style={styles.endText}>End ride</Text>
+            <Text style={styles.endText}>
+              {isFtpRamp ? "I'm done" : 'End ride'}
+            </Text>
           </Pressable>
         </ScrollView>
       </HudCard>
 
-      {exitPromptOpen ? (
+      {exitPromptOpen && !isFtpRamp ? (
         <ExitPrompt
           onExit={(reason) => {
             setExitPromptOpen(false);

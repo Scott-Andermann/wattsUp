@@ -43,7 +43,9 @@ export default function HomeScreen() {
                 />
               <ThemedView style={styles.userDetails}>
                 <ThemedText type="subtitle">{profile.name}</ThemedText>
-                <ThemedText>FTP: 278W</ThemedText>
+                <ThemedText>
+                  FTP: {profile.ftp && profile.ftp > 0 ? `${profile.ftp}W` : '—'}
+                </ThemedText>
                 <ThemedText>Rides: {profile.rides ?? 0}</ThemedText>
               </ThemedView>
             </ThemedView>
@@ -74,6 +76,19 @@ export default function HomeScreen() {
 
         {/* Action Buttons Section */}
         <ThemedView style={styles.buttonSection}>
+          {!profile?.ftpTestCompletedAt ? (
+            <Pressable
+              style={({ pressed }) => [styles.button, styles.ftpButton, pressed && styles.buttonPressed]}
+              onPress={() =>
+                router.push({ pathname: '/ride', params: { mode: 'ftpRamp' } })
+              }
+              accessibilityRole="button"
+              accessibilityLabel="Take FTP test"
+            >
+              <ThemedText type="defaultSemiBold">Take FTP Test</ThemedText>
+            </Pressable>
+          ) : null}
+
           <Pressable 
             style={({ pressed }) => [styles.button, pressed && styles.buttonPressed]}
             onPress={() => router.push('/build')}
@@ -147,6 +162,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderStyle: 'solid',
     backgroundColor: 'transparent',
+  },
+  ftpButton: {
+    borderColor: '#F5C518',
+    backgroundColor: 'rgba(245,197,24,0.08)',
   },
   buttonPressed: {
     opacity: 0.7,

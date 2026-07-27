@@ -1,8 +1,13 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { DEFAULT_FTP, DEFAULT_WORKOUT } from '@/game/defaultWorkout';
 import { detectEffortSets } from '@/game/effortSets';
+import {
+  buildFtpRampStage,
+  computeFtpFromRide,
+  type FtpRampResult,
+} from '@/game/ftpRamp';
 import { buildRideCommit } from '@/game/rideCommit';
 import {
   resolveTickDt,
@@ -32,6 +37,7 @@ import {
   loadEffortPRs,
 } from '@/services/effortRecords';
 import { getUserProfile } from '@/services/firestore';
+import { saveFtpResult } from '@/services/ftp';
 import type { SensorTick } from '@/services/sensors/types';
 
 const TICK_INTERVAL_MS = 1000;
@@ -45,9 +51,18 @@ export type ExitReason = 'cooked' | 'gotta-go';
 
 export type CommitStatus = 'pending' | 'saving' | 'saved' | 'error';
 
+export type RideMode = 'standard' | 'ftpRamp';
+
+export type RideSessionOptions = {
+  mode?: RideMode;
+};
+
 export interface RideSession {
   state: RideState;
+  mode: RideMode;
   ftp: number;
+  /** Prior profile FTP when the ramp started (for summary delta). */
+  previousFtp: number | null;
   landmark: Landmark | null;
   landmarkIndex: number;
   landmarkCount: number;
@@ -62,6 +77,8 @@ export interface RideSession {
   totals: RideTotals;
   setResults: EffortSetResult[];
   newPRs: EffortSetResult[];
+  /** Set after an ftpRamp ride ends — null until then or when no valid result. */
+  ftpResult: FtpRampResult | null;
   paused: boolean;
   ended: boolean;
   cracked: boolean;
@@ -88,27 +105,51 @@ export interface RideSession {
 export function useRideSession(
   lastTick: SensorTick | null,
   intervals: RideInterval[] = DEFAULT_WORKOUT,
+  options: RideSessionOptions = {},
 ): RideSession {
+  const mode: RideMode = options.mode ?? 'standard';
+  const isFtpRamp = mode === 'ftpRamp';
+  const queryClient = useQueryClient();
+
   const { data: profile } = useQuery({
     queryKey: ['userProfile'],
     queryFn: getUserProfile,
   });
-  const ftp = profile?.ftp && profile.ftp > 0 ? profile.ftp : DEFAULT_FTP;
+  const profileFtp =
+    profile?.ftp && profile.ftp > 0 ? profile.ftp : null;
+  const ftp = profileFtp ?? DEFAULT_FTP;
 
-  const stage = useMemo(() => generateStage(intervals, ftp), [intervals, ftp]);
+  // Freeze the seed used for ramp construction so a late profile fetch cannot
+  // rebuild the stage under a ride that is already rolling.
+  const seedFtpRef = useRef<number | null>(null);
+  if (isFtpRamp && seedFtpRef.current === null) {
+    seedFtpRef.current = ftp;
+  }
+  const seedFtp = isFtpRamp ? (seedFtpRef.current ?? ftp) : ftp;
+  const previousFtpRef = useRef<number | null>(null);
+  if (isFtpRamp && previousFtpRef.current === null) {
+    previousFtpRef.current = profileFtp;
+  }
+
+  const stage = useMemo(
+    () =>
+      isFtpRamp ? buildFtpRampStage(seedFtp) : generateStage(intervals, ftp),
+    [isFtpRamp, intervals, ftp, seedFtp],
+  );
 
   const [state, dispatch] = useReducer(
     rideReducer,
     null,
     // PRs land asynchronously below; starting from {} only means the first
     // effort set cannot be flagged as a PR before Firestore answers.
-    () => initRideState(stage, defaultRideConfig(ftp), {}),
+    () => initRideState(stage, defaultRideConfig(seedFtp), {}),
   );
 
   const { data: loadedPRs } = useQuery({
     queryKey: ['effortPRs', stage.workoutSignature],
     queryFn: () =>
       loadEffortPRs(detectEffortSets(stage.landmarks).map((set) => set.patternKey)),
+    enabled: !isFtpRamp,
   });
 
   // Records arrive after the ride is already rolling; swapping the baseline in
@@ -148,6 +189,12 @@ export function useRideSession(
     return () => clearInterval(timer);
   }, [ended]);
 
+  // Ramp failure: the crack latch means the test is over — end immediately.
+  useEffect(() => {
+    if (!isFtpRamp || ended || !state.cracked) return;
+    dispatch({ type: 'end', reason: 'cracked' });
+  }, [isFtpRamp, ended, state.cracked]);
+
   const pause = useCallback(() => dispatch({ type: 'pause' }), []);
   const resume = useCallback(() => dispatch({ type: 'resume' }), []);
   const end = useCallback(
@@ -167,10 +214,13 @@ export function useRideSession(
     setCrackAnswered(true);
   }, []);
   const needsCrackConfirmation =
-    selectNeedsCrackConfirmation(state) && !crackAnswered;
+    !isFtpRamp &&
+    selectNeedsCrackConfirmation(state) &&
+    !crackAnswered;
 
   const [commitStatus, setCommitStatus] = useState<CommitStatus>('pending');
   const [commitError, setCommitError] = useState<string | null>(null);
+  const [ftpResult, setFtpResult] = useState<FtpRampResult | null>(null);
   const rideId = useRef(
     `ride-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
   ).current;
@@ -185,13 +235,25 @@ export function useRideSession(
   const commit = useCallback(async () => {
     setCommitStatus('saving');
     setCommitError(null);
-    const payload = buildRideCommit(stateRef.current, {
-      rideId,
-      ftpAtRide: ftp,
-      endedAtMs: Date.now(),
-    });
+    const current = stateRef.current;
 
     try {
+      if (isFtpRamp) {
+        const result = computeFtpFromRide(current);
+        setFtpResult(result);
+        if (result.ftp != null) {
+          await saveFtpResult(result.ftp);
+          await queryClient.invalidateQueries({ queryKey: ['userProfile'] });
+        }
+        setCommitStatus('saved');
+        return;
+      }
+
+      const payload = buildRideCommit(current, {
+        rideId,
+        ftpAtRide: ftp,
+        endedAtMs: Date.now(),
+      });
       await commitRideRecords(payload);
       await commitRideOutcome(payload);
       setCommitStatus('saved');
@@ -199,7 +261,7 @@ export function useRideSession(
       setCommitStatus('error');
       setCommitError(e instanceof Error ? e.message : 'Could not save this ride');
     }
-  }, [ftp, rideId]);
+  }, [ftp, rideId, isFtpRamp, queryClient]);
 
   useEffect(() => {
     if (!ended || needsCrackConfirmation || committed.current) return;
@@ -219,7 +281,9 @@ export function useRideSession(
 
   return {
     state,
-    ftp,
+    mode,
+    ftp: isFtpRamp ? seedFtp : ftp,
+    previousFtp: previousFtpRef.current,
     landmark,
     landmarkIndex: state.currentLandmarkIndex,
     landmarkCount: stage.landmarks.length,
@@ -235,6 +299,7 @@ export function useRideSession(
     totals: selectRideTotals(state),
     setResults: state.setResults,
     newPRs: state.setResults.filter((result) => result.isNewPR),
+    ftpResult,
     paused: state.paused,
     ended,
     cracked: state.cracked,

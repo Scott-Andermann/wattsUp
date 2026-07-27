@@ -20,6 +20,7 @@ export function RideSummary({ session, onDone }: Props) {
   const insets = useSafeAreaInsets();
   const {
     state,
+    mode,
     elapsedSec,
     pausedSec,
     totals,
@@ -40,6 +41,16 @@ export function RideSummary({ session, onDone }: Props) {
       <CrackConfirmation
         atElapsedSec={state.crackAtElapsedSec}
         onAnswer={confirmCrack}
+      />
+    );
+  }
+
+  if (mode === 'ftpRamp') {
+    return (
+      <FtpRampSummary
+        session={session}
+        onDone={onDone}
+        insetsBottom={insets.bottom}
       />
     );
   }
@@ -129,6 +140,100 @@ export function RideSummary({ session, onDone }: Props) {
           status={commitStatus}
           error={commitError}
           onRetry={retryCommit}
+          savedLabel="Saved to your records"
+        />
+        <Pressable
+          onPress={onDone}
+          accessibilityRole="button"
+          accessibilityLabel="Done"
+          style={styles.primaryButton}
+        >
+          <Text style={styles.primaryText}>Done</Text>
+        </Pressable>
+      </View>
+    </ScrollView>
+  );
+}
+
+function FtpRampSummary({
+  session,
+  onDone,
+  insetsBottom,
+}: {
+  session: RideSession;
+  onDone: () => void;
+  insetsBottom: number;
+}) {
+  const {
+    elapsedSec,
+    totals,
+    ftpResult,
+    previousFtp,
+    commitStatus,
+    commitError,
+    retryCommit,
+  } = session;
+
+  const ftp = ftpResult?.ftp ?? null;
+  const peak = ftpResult?.peakOneMinAvg ?? null;
+  const delta =
+    ftp != null && previousFtp != null ? ftp - previousFtp : null;
+
+  return (
+    <ScrollView
+      contentContainerStyle={[
+        styles.scroll,
+        { paddingBottom: insetsBottom + 24 },
+      ]}
+      showsVerticalScrollIndicator={false}
+    >
+      <View>
+        <Text style={styles.kicker}>FTP Ramp Test</Text>
+        <Text style={styles.theme}>
+          {ftp != null ? 'New FTP' : 'No FTP saved'}
+        </Text>
+      </View>
+
+      {ftp != null ? (
+        <View style={styles.ftpHero}>
+          <Text style={styles.ftpValue}>{ftp}</Text>
+          <Text style={styles.ftpUnit}>W</Text>
+        </View>
+      ) : (
+        <Text style={styles.promptBody}>
+          Finish at least one full 1-minute ramp step to calculate FTP.
+        </Text>
+      )}
+
+      {delta != null ? (
+        <Text style={styles.prNote}>
+          {delta === 0
+            ? `Unchanged from ${previousFtp}W`
+            : delta > 0
+              ? `+${delta}W from ${previousFtp}W`
+              : `${delta}W from ${previousFtp}W`}
+        </Text>
+      ) : null}
+
+      <View style={styles.grid}>
+        <Stat label="Total time" value={formatTime(elapsedSec)} />
+        <Stat
+          label="Peak 1-min"
+          value={peak != null ? `${peak}` : '--'}
+          unit={peak != null ? 'W' : undefined}
+        />
+        <Stat label="Avg power" value={`${totals.avgWatts}`} unit="W" />
+        <Stat label="Max power" value={`${totals.maxWatts}`} unit="W" />
+      </View>
+
+      <View style={styles.footer}>
+        <SaveStatus
+          status={commitStatus}
+          error={commitError}
+          onRetry={retryCommit}
+          savedLabel={
+            ftp != null ? 'FTP saved to your profile' : 'Test recorded'
+          }
         />
         <Pressable
           onPress={onDone}
@@ -167,13 +272,15 @@ function SaveStatus({
   status,
   error,
   onRetry,
+  savedLabel = 'Saved to your records',
 }: {
   status: RideSession['commitStatus'];
   error: string | null;
   onRetry: () => void;
+  savedLabel?: string;
 }) {
   if (status === 'saved') {
-    return <Text style={styles.note}>Saved to your records</Text>;
+    return <Text style={styles.note}>{savedLabel}</Text>;
   }
   if (status === 'error') {
     return (
@@ -481,5 +588,23 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontWeight: '600',
     color: HUD.text,
+  },
+  ftpHero: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 6,
+  },
+  ftpValue: {
+    fontSize: 64,
+    fontWeight: '700',
+    letterSpacing: -1.5,
+    color: HUD.accent,
+    fontVariant: ['tabular-nums'],
+  },
+  ftpUnit: {
+    marginBottom: 12,
+    fontSize: 22,
+    fontWeight: '600',
+    color: HUD.muted,
   },
 });
