@@ -100,12 +100,7 @@ export default function HomeScreen() {
             </Pressable>
 
             <Pressable
-              onPress={() =>
-                router.push({
-                  pathname: "/ride",
-                  params: { id: "2", type: "featured" },
-                })
-              }
+              onPress={() => requestRide({ id: "2", type: "featured" })}
               accessibilityRole="button"
               accessibilityLabel="Free ride"
               style={({ pressed }) => [

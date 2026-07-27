@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react-native';
 
 const mockPush = jest.fn();
+const mockAutoConnect = jest.fn().mockResolvedValue(undefined);
 let mockStatus = 'idle';
 
 jest.mock('expo-router', () => ({
@@ -8,14 +9,20 @@ jest.mock('expo-router', () => ({
 }));
 
 jest.mock('@/hooks/useTrainer', () => ({
-  useTrainer: () => ({ status: mockStatus }),
+  useTrainer: () => ({ status: mockStatus, autoConnect: mockAutoConnect }),
 }));
 
 import { useStartRideGate } from '@/hooks/useStartRideGate';
 
 beforeEach(() => {
+  jest.useFakeTimers();
   mockPush.mockClear();
+  mockAutoConnect.mockClear();
   mockStatus = 'idle';
+});
+
+afterEach(() => {
+  jest.useRealTimers();
 });
 
 describe('useStartRideGate', () => {
@@ -80,5 +87,69 @@ describe('useStartRideGate', () => {
 
     expect(result.current.modalVisible).toBe(false);
     expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it('calls autoConnect once when opening the modal on the disconnected path', async () => {
+    const { result } = await renderHook(() => useStartRideGate());
+
+    await act(() => {
+      result.current.requestRide({ mode: 'ftpRamp' });
+    });
+    expect(mockAutoConnect).toHaveBeenCalledTimes(1);
+
+    // A second request while the modal is already open should not spam
+    // another autoConnect attempt.
+    await act(() => {
+      result.current.requestRide({ mode: 'ftpRamp' });
+    });
+    expect(mockAutoConnect).toHaveBeenCalledTimes(1);
+  });
+
+  it('allows autoConnect again after cancel and a fresh open', async () => {
+    const { result } = await renderHook(() => useStartRideGate());
+
+    await act(() => {
+      result.current.requestRide({ mode: 'ftpRamp' });
+    });
+    expect(mockAutoConnect).toHaveBeenCalledTimes(1);
+
+    await act(() => {
+      result.current.cancel();
+    });
+    await act(() => {
+      result.current.requestRide({ mode: 'ftpRamp' });
+    });
+    expect(mockAutoConnect).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not stack navigations on a rapid double-tap of the connected path', async () => {
+    mockStatus = 'connected';
+    const { result } = await renderHook(() => useStartRideGate());
+
+    await act(() => {
+      result.current.requestRide({ id: '2', type: 'featured' });
+      result.current.requestRide({ id: '2', type: 'featured' });
+    });
+
+    expect(mockPush).toHaveBeenCalledTimes(1);
+  });
+
+  it('allows navigating again once the debounce window elapses', async () => {
+    mockStatus = 'connected';
+    const { result } = await renderHook(() => useStartRideGate());
+
+    await act(() => {
+      result.current.requestRide({ id: '2', type: 'featured' });
+    });
+    expect(mockPush).toHaveBeenCalledTimes(1);
+
+    await act(() => {
+      jest.advanceTimersByTime(1000);
+    });
+
+    await act(() => {
+      result.current.requestRide({ id: '2', type: 'featured' });
+    });
+    expect(mockPush).toHaveBeenCalledTimes(2);
   });
 });
