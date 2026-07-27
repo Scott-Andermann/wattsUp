@@ -56,10 +56,11 @@ export function nextSample(
 export function simulateRide(
   stage: Stage,
   onTick: (action: Extract<RideAction, { type: "tick" }>) => void,
-  options: Partial<SimulationOptions> & { seed?: number } = {}
+  options: Partial<SimulationOptions> & { seed?: number; isPaused?: () => boolean } = {}
 ): () => void {
   const resolved: SimulationOptions = { ...DEFAULT_SIMULATION_OPTIONS, ...options };
   const rng = mulberry32(options.seed ?? 1);
+  const { isPaused } = options;
 
   let elapsedSec = 0;
   const timer = setInterval(() => {
@@ -69,7 +70,12 @@ export function simulateRide(
       return;
     }
     onTick({ type: "tick", watts: sample.watts, hr: sample.hr, dt: 1 });
-    elapsedSec += 1;
+    // The reducer still needs this tick to accumulate pausedSec, but while
+    // paused the feed must not run ahead: freeze elapsedSec so the stage
+    // position stays in lockstep with the (also paused) reducer.
+    if (!isPaused?.()) {
+      elapsedSec += 1;
+    }
   }, 1000);
 
   return () => clearInterval(timer);

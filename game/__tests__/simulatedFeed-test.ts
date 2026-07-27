@@ -1,5 +1,5 @@
 import { STAGE_1X300 as stage } from "@/game/testing/helpers";
-import { landmarkAtElapsed, nextSample } from "@/game/simulatedFeed";
+import { landmarkAtElapsed, nextSample, simulateRide } from "@/game/simulatedFeed";
 import { mulberry32 } from "@/game/storySignature";
 
 // STAGE_1X300: warmup 60s@150, work 300s@350, cooldown 60s@150 (420s total).
@@ -53,5 +53,70 @@ describe("nextSample", () => {
     const sample = nextSample(stage, 75, mulberry32(3), options) as { hr: number };
     expect(sample.hr).toBeGreaterThan(60);
     expect(sample.hr).toBeLessThan(220);
+  });
+});
+
+describe("simulateRide pause handling", () => {
+  // STAGE_1X300: warmup 60s@150, work 300s@350, cooldown 60s@150.
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it("keeps the stage position frozen while paused, resuming where it left off", () => {
+    jest.useFakeTimers();
+
+    const ticks: { watts: number }[] = [];
+    let paused = false;
+    const stop = simulateRide(stage, (action) => ticks.push({ watts: action.watts }), {
+      noiseWatts: 0,
+      compliance: 1,
+      seed: 1,
+      isPaused: () => paused,
+    });
+
+    // 55 ticks (elapsedSec 0..54): still inside the 60s warmup, at 150W.
+    jest.advanceTimersByTime(55_000);
+    expect(ticks).toHaveLength(55);
+    expect(ticks[54].watts).toBe(150);
+
+    // Pause for 5 ticks with elapsedSec frozen at 55. Without the fix, the
+    // feed would silently run ahead into the work landmark while paused.
+    paused = true;
+    jest.advanceTimersByTime(5_000);
+    expect(ticks).toHaveLength(60);
+    for (let i = 55; i < 60; i++) {
+      expect(ticks[i].watts).toBe(150); // frozen at elapsedSec 55, still warmup
+    }
+
+    // Resume: elapsedSec picks back up from 55 (not from 60, where it would
+    // be had the feed kept running during the pause), so the next 5 ticks
+    // (55..59) are still warmup, and only the 6th crosses into work at 60.
+    paused = false;
+    jest.advanceTimersByTime(6_000);
+    expect(ticks).toHaveLength(66);
+    for (let i = 60; i < 65; i++) {
+      expect(ticks[i].watts).toBe(150);
+    }
+    expect(ticks[65].watts).toBe(350);
+
+    stop();
+  });
+
+  it("behaves exactly as before when no isPaused option is supplied", () => {
+    jest.useFakeTimers();
+
+    const ticks: { watts: number }[] = [];
+    const stop = simulateRide(stage, (action) => ticks.push({ watts: action.watts }), {
+      noiseWatts: 0,
+      compliance: 1,
+      seed: 1,
+    });
+
+    jest.advanceTimersByTime(61_000);
+    expect(ticks).toHaveLength(61);
+    expect(ticks[59].watts).toBe(150);
+    expect(ticks[60].watts).toBe(350);
+
+    stop();
   });
 });
