@@ -4469,6 +4469,13 @@ In `app/workout/[id].tsx`, do the same for the body (description, no chart, no s
 
 Catalog workouts are read-only, so the ramp shows **Start Ride** only — no Duplicate & Edit, since there is nothing to edit.
 
+**`mode` deliberately does not persist, and must not be made to.** Two existing functions drop it, and both are correct:
+
+- `saveUserWorkout` (`services/workouts.ts`) writes an explicit field whitelist. Do **not** add `mode` to it.
+- `duplicateWorkout` (`workouts/duplicate.ts`) returns an explicit field-by-field literal. Do **not** add `mode` to it.
+
+A generated workout only ever exists as a bundled catalog entry: it is never duplicated (no Duplicate & Edit), never edited, and never saved. If you find yourself needing `mode` to survive a save, something upstream has gone wrong — stop and report it rather than widening the whitelist.
+
 - [ ] **Step 8: Verify**
 
 Run: `npm test && npm run typecheck`
@@ -4476,8 +4483,12 @@ Expected: all suites pass, no type errors.
 
 - [ ] **Step 9: Commit**
 
+Stage only the files this task touched — other sessions share this checkout and may have
+unrelated uncommitted work in `app/`:
+
 ```bash
-git add workouts components app
+git add workouts/types.ts workouts/validate.ts workouts/catalog.ts workouts/resolve.ts \
+        workouts/__tests__ components/WorkoutCard.tsx app/workout/
 git commit -m "feat: surface the FTP ramp test as a generated workout"
 ```
 
