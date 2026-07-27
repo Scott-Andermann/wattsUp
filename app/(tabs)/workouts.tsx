@@ -65,6 +65,8 @@ export default function WorkoutsScreen() {
             key={value}
             testID={`tab-${value}`}
             onPress={() => setTab(value)}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: tab === value }}
             style={[styles.segment, tab === value && styles.segmentActive]}
           >
             <Text style={[styles.segmentText, tab === value && styles.segmentTextActive]}>
@@ -85,6 +87,8 @@ export default function WorkoutsScreen() {
               <Pressable
                 key={filter.label}
                 onPress={() => setDurationIndex(index)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: durationIndex === index }}
                 style={[styles.chip, durationIndex === index && styles.chipActive]}
               >
                 <Text style={[styles.chipText, durationIndex === index && styles.chipTextActive]}>
@@ -104,6 +108,8 @@ export default function WorkoutsScreen() {
                 key={value}
                 testID={`zone-chip-${value}`}
                 onPress={() => setZone(zone === value ? null : value)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: zone === value }}
                 style={[styles.chip, zone === value && styles.chipActive]}
               >
                 <Text style={[styles.chipText, zone === value && styles.chipTextActive]}>
