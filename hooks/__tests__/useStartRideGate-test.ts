@@ -55,7 +55,7 @@ describe('useStartRideGate', () => {
     expect(result.current.modalVisible).toBe(true);
 
     mockStatus = 'connected';
-    await rerender();
+    await rerender(undefined);
 
     expect(mockPush).toHaveBeenCalledTimes(1);
     expect(mockPush).toHaveBeenCalledWith({
@@ -64,7 +64,7 @@ describe('useStartRideGate', () => {
     });
     expect(result.current.modalVisible).toBe(false);
 
-    await rerender();
+    await rerender(undefined);
     expect(mockPush).toHaveBeenCalledTimes(1);
   });
 
