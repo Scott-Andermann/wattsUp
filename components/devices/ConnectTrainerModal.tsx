@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { DevicesPanel } from '@/components/devices/DevicesPanel';
 import { HUD, HUD_MONO } from '@/constants/hud';
@@ -14,9 +14,18 @@ export function ConnectTrainerModal({ visible, onCancel }: Props) {
   return (
     <View style={styles.backdrop} accessibilityViewIsModal>
       <View style={styles.sheet}>
-        <Text style={styles.kicker}>Before you ride</Text>
-        <Text style={styles.title}>Connect your trainer</Text>
-        <DevicesPanel />
+        <View style={styles.header}>
+          <Text style={styles.kicker}>Before you ride</Text>
+          <Text style={styles.title}>Connect your trainer</Text>
+        </View>
+        <ScrollView
+          style={styles.scroll}
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
+          <DevicesPanel />
+        </ScrollView>
         <Pressable
           onPress={onCancel}
           accessibilityRole="button"
@@ -47,6 +56,17 @@ const styles = StyleSheet.create({
     padding: 20,
     gap: 12,
     maxHeight: '85%',
+    overflow: 'hidden',
+  },
+  header: {
+    gap: 4,
+  },
+  scroll: {
+    flexGrow: 0,
+    flexShrink: 1,
+  },
+  scrollContent: {
+    flexGrow: 1,
   },
   kicker: {
     fontFamily: HUD_MONO,
