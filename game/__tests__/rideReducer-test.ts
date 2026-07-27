@@ -1,0 +1,111 @@
+import { ride, STAGE_2X60, startRide } from "@/game/testing/helpers";
+import { rideReducer } from "@/game/rideReducer";
+
+const start = (loadedPRs: Record<string, number> = {}) =>
+  startRide(STAGE_2X60, loadedPRs);
+
+describe("initRideState", () => {
+  it("starts at the first landmark with nothing accumulated", () => {
+    const state = start();
+    expect(state.currentLandmarkIndex).toBe(0);
+    expect(state.elapsedSec).toBe(0);
+    expect(state.status).toBe("active");
+    expect(state.endReason).toBeNull();
+    expect(state.cracked).toBe(false);
+    expect(state.paused).toBe(false);
+  });
+
+  it("detects the workout's effort sets", () => {
+    expect(start().effortSets.map((s) => s.patternKey)).toEqual(["2x60"]);
+  });
+
+  it("allocates one accumulator per landmark", () => {
+    expect(start().perLandmark).toHaveLength(5);
+  });
+});
+
+describe("rideReducer tick", () => {
+  it("advances elapsed time", () => {
+    expect(ride(start(), 200, 10).elapsedSec).toBe(10);
+  });
+
+  it("accumulates power into the current landmark", () => {
+    const state = ride(start(), 200, 10);
+    expect(state.perLandmark[0].wattSum).toBe(2000);
+    expect(state.perLandmark[0].weightedSec).toBe(10);
+    expect(state.perLandmark[0].maxWatts).toBe(200);
+  });
+
+  it("counts time spent inside the target zone", () => {
+    let state = ride(start(), 150, 10); // on target for landmark 0
+    state = ride(state, 40, 10); // far below
+    expect(state.perLandmark[0].timeInZoneSec).toBe(10);
+  });
+
+  it("burns matches above threshold", () => {
+    expect(ride(start(), 350, 10).effort.burnedJ).toBe(1000);
+  });
+
+  it("advances to the next landmark when the current one elapses", () => {
+    const state = ride(start(), 150, 60);
+    expect(state.currentLandmarkIndex).toBe(1);
+    expect(state.landmarkProgressSec).toBe(0);
+  });
+
+  it("does not finalize a set until its last rep completes", () => {
+    let state = ride(start(), 150, 60); // warmup
+    state = ride(state, 350, 60); // rep 1 of 2
+    expect(state.setResults).toEqual([]);
+  });
+
+  it("finalizes a set result when the last rep completes", () => {
+    let state = ride(start(), 150, 60); // warmup
+    state = ride(state, 300, 60); // rep 1
+    state = ride(state, 150, 60); // recovery
+    state = ride(state, 400, 60); // rep 2
+    expect(state.setResults).toHaveLength(1);
+    expect(state.setResults[0].patternKey).toBe("2x60");
+    expect(state.setResults[0].avgWatts).toBe(350);
+  });
+
+  it("flags a first-ever set result as a PR", () => {
+    let state = ride(start(), 150, 60);
+    state = ride(state, 300, 60);
+    state = ride(state, 150, 60);
+    state = ride(state, 300, 60);
+    expect(state.setResults[0].isNewPR).toBe(true);
+  });
+
+  it("flags a set result that beats the loaded PR", () => {
+    let state = ride(start({ "2x60": 280 }), 150, 60);
+    state = ride(state, 300, 60);
+    state = ride(state, 150, 60);
+    state = ride(state, 300, 60);
+    expect(state.setResults[0].isNewPR).toBe(true);
+  });
+
+  it("does not flag a set result that misses the loaded PR", () => {
+    let state = ride(start({ "2x60": 400 }), 150, 60);
+    state = ride(state, 300, 60);
+    state = ride(state, 150, 60);
+    state = ride(state, 300, 60);
+    expect(state.setResults[0].isNewPR).toBe(false);
+  });
+
+  it("ends the ride as completed after the last landmark", () => {
+    const state = ride(start(), 200, 300);
+    expect(state.status).toBe("ended");
+    expect(state.endReason).toBe("completed");
+  });
+
+  it("ignores ticks once the ride has ended", () => {
+    const ended = ride(start(), 200, 300);
+    expect(ride(ended, 200, 10).elapsedSec).toBe(ended.elapsedSec);
+  });
+
+  it("does not mutate the input state", () => {
+    const state = start();
+    rideReducer(state, { type: "tick", watts: 300, hr: 150, dt: 1 });
+    expect(state.elapsedSec).toBe(0);
+  });
+});

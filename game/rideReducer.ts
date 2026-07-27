@@ -1,0 +1,228 @@
+import { DEFAULT_CRACK_CONFIG, type CrackConfig } from "@/game/crackDetector";
+import {
+  defaultBudgetConfig,
+  initBudget,
+  updateBudget,
+  type EffortBudgetConfig,
+  type EffortBudgetState,
+} from "@/game/effortBudget";
+import { detectEffortSets } from "@/game/effortSets";
+import type { EffortSet, Landmark, Stage } from "@/game/types";
+
+export interface LandmarkAccumulator {
+  /** Watt-seconds. Divide by weightedSec for a time-weighted average. */
+  wattSum: number;
+  weightedSec: number;
+  maxWatts: number;
+  timeInZoneSec: number;
+  elapsedSec: number;
+}
+
+export interface SetAccumulator {
+  wattSum: number;
+  weightedSec: number;
+  completedReps: number;
+}
+
+export interface EffortSetResult {
+  patternKey: string;
+  avgWatts: number;
+  isNewPR: boolean;
+}
+
+export interface RideConfig {
+  budget: EffortBudgetConfig;
+  crack: CrackConfig;
+  /** Fraction of target counted as "in zone" for time-in-zone accounting. */
+  zoneTolerance: number;
+}
+
+export interface RideState {
+  stage: Stage;
+  effortSets: EffortSet[];
+  /** landmark index -> effort set index, or -1 when the landmark is not part of a set. */
+  landmarkToSet: number[];
+  loadedPRs: Record<string, number>;
+  config: RideConfig;
+  elapsedSec: number;
+  currentLandmarkIndex: number;
+  landmarkProgressSec: number;
+  perLandmark: LandmarkAccumulator[];
+  perSet: SetAccumulator[];
+  setResults: EffortSetResult[];
+  effort: EffortBudgetState;
+  shortfallSec: number;
+  paused: boolean;
+  pausedSec: number;
+  cracked: boolean;
+  burnAtCrackJ: number | null;
+  crackAtElapsedSec: number | null;
+  status: "active" | "ended";
+  endReason: "completed" | "abandoned" | null;
+}
+
+export type RideAction =
+  | { type: "tick"; watts: number; hr: number; dt: number }
+  | { type: "pause" }
+  | { type: "resume" }
+  | { type: "end"; reason: "abandoned" | "cracked" }
+  | { type: "reclassify"; cracked: boolean };
+
+export const DEFAULT_ZONE_TOLERANCE = 0.05;
+
+export function defaultRideConfig(ftp: number): RideConfig {
+  return {
+    budget: defaultBudgetConfig(ftp),
+    crack: DEFAULT_CRACK_CONFIG,
+    zoneTolerance: DEFAULT_ZONE_TOLERANCE,
+  };
+}
+
+export function initRideState(
+  stage: Stage,
+  config: RideConfig,
+  loadedPRs: Record<string, number>
+): RideState {
+  const effortSets = detectEffortSets(stage.landmarks);
+
+  const landmarkToSet = stage.landmarks.map(() => -1);
+  effortSets.forEach((set, setIndex) => {
+    for (const landmarkIndex of set.landmarkIndices) {
+      landmarkToSet[landmarkIndex] = setIndex;
+    }
+  });
+
+  return {
+    stage,
+    effortSets,
+    landmarkToSet,
+    loadedPRs,
+    config,
+    elapsedSec: 0,
+    currentLandmarkIndex: 0,
+    landmarkProgressSec: 0,
+    perLandmark: stage.landmarks.map(() => ({
+      wattSum: 0,
+      weightedSec: 0,
+      maxWatts: 0,
+      timeInZoneSec: 0,
+      elapsedSec: 0,
+    })),
+    perSet: effortSets.map(() => ({ wattSum: 0, weightedSec: 0, completedReps: 0 })),
+    setResults: [],
+    effort: initBudget(),
+    shortfallSec: 0,
+    paused: false,
+    pausedSec: 0,
+    cracked: false,
+    burnAtCrackJ: null,
+    crackAtElapsedSec: null,
+    status: "active",
+    endReason: null,
+  };
+}
+
+function isInZone(watts: number, landmark: Landmark, tolerance: number): boolean {
+  return Math.abs(watts - landmark.targetWatts) <= landmark.targetWatts * tolerance;
+}
+
+function handleTick(
+  state: RideState,
+  action: Extract<RideAction, { type: "tick" }>
+): RideState {
+  if (state.status === "ended") return state;
+
+  const landmark = state.stage.landmarks[state.currentLandmarkIndex];
+  if (!landmark) return state;
+
+  const { watts, dt } = action;
+
+  const perLandmark = [...state.perLandmark];
+  const acc = perLandmark[state.currentLandmarkIndex];
+  perLandmark[state.currentLandmarkIndex] = {
+    wattSum: acc.wattSum + watts * dt,
+    weightedSec: acc.weightedSec + dt,
+    maxWatts: Math.max(acc.maxWatts, watts),
+    timeInZoneSec:
+      acc.timeInZoneSec + (isInZone(watts, landmark, state.config.zoneTolerance) ? dt : 0),
+    elapsedSec: acc.elapsedSec + dt,
+  };
+
+  const setIndex = state.landmarkToSet[state.currentLandmarkIndex];
+  const perSet = [...state.perSet];
+  if (setIndex >= 0) {
+    const setAcc = perSet[setIndex];
+    perSet[setIndex] = {
+      ...setAcc,
+      wattSum: setAcc.wattSum + watts * dt,
+      weightedSec: setAcc.weightedSec + dt,
+    };
+  }
+
+  const effort = updateBudget(state.effort, watts, dt, state.config.budget);
+  const elapsedSec = state.elapsedSec + dt;
+
+  let currentLandmarkIndex = state.currentLandmarkIndex;
+  let landmarkProgressSec = state.landmarkProgressSec + dt;
+  let setResults = state.setResults;
+  let status: RideState["status"] = state.status;
+  let endReason: RideState["endReason"] = state.endReason;
+
+  if (landmarkProgressSec >= landmark.durationSec) {
+    if (setIndex >= 0) {
+      const set = state.effortSets[setIndex];
+      perSet[setIndex] = {
+        ...perSet[setIndex],
+        completedReps: perSet[setIndex].completedReps + 1,
+      };
+
+      const isLastRep =
+        set.landmarkIndices[set.landmarkIndices.length - 1] === state.currentLandmarkIndex;
+
+      if (isLastRep) {
+        const finished = perSet[setIndex];
+        const avgWatts =
+          finished.weightedSec > 0 ? Math.round(finished.wattSum / finished.weightedSec) : 0;
+        const previous = state.loadedPRs[set.patternKey];
+        setResults = [
+          ...setResults,
+          {
+            patternKey: set.patternKey,
+            avgWatts,
+            isNewPR: previous === undefined || avgWatts > previous,
+          },
+        ];
+      }
+    }
+
+    currentLandmarkIndex += 1;
+    landmarkProgressSec = 0;
+
+    if (currentLandmarkIndex >= state.stage.landmarks.length) {
+      status = "ended";
+      endReason = "completed";
+    }
+  }
+
+  return {
+    ...state,
+    elapsedSec,
+    currentLandmarkIndex,
+    landmarkProgressSec,
+    perLandmark,
+    perSet,
+    setResults,
+    effort,
+    status,
+    endReason,
+  };
+}
+
+export function rideReducer(state: RideState, action: RideAction): RideState {
+  switch (action.type) {
+    case "tick":
+      return handleTick(state, action);
+    default:
+      return state;
+  }
+}
