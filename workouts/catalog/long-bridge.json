@@ -1,0 +1,10 @@
+{
+  "slug": "long-bridge",
+  "name": "Long Bridge",
+  "description": "Two twelve-minute efforts just under threshold. A shorter way into the same work.",
+  "segments": [
+    { "sec": 600, "pct": 45, "to": 75 },
+    { "reps": 2, "children": [{ "sec": 720, "pct": 98 }, { "sec": 240, "pct": 55 }] },
+    { "sec": 180, "pct": 50 }
+  ]
+}

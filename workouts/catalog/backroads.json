@@ -1,0 +1,10 @@
+{
+  "slug": "backroads",
+  "name": "Backroads",
+  "description": "Ninety minutes of steady aerobic work. The long ride that fits in a weekday.",
+  "segments": [
+    { "sec": 600, "pct": 45, "to": 65 },
+    { "sec": 4500, "pct": 70 },
+    { "sec": 300, "pct": 50 }
+  ]
+}

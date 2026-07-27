@@ -1,0 +1,10 @@
+{
+  "slug": "steady-freight",
+  "name": "Steady Freight",
+  "description": "Two thirteen-minute tempo blocks in forty-five minutes. Unglamorous and effective.",
+  "segments": [
+    { "sec": 480, "pct": 45, "to": 70 },
+    { "reps": 2, "children": [{ "sec": 780, "pct": 82 }, { "sec": 180, "pct": 55 }] },
+    { "sec": 300, "pct": 50 }
+  ]
+}

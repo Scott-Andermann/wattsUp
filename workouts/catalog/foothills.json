@@ -1,0 +1,10 @@
+{
+  "slug": "foothills",
+  "name": "Foothills",
+  "description": "Three fifteen-minute sweet spot climbs. Long enough to hurt, short enough to repeat.",
+  "segments": [
+    { "sec": 720, "pct": 45, "to": 75 },
+    { "reps": 3, "children": [{ "sec": 900, "pct": 90 }, { "sec": 300, "pct": 55 }] },
+    { "sec": 180, "pct": 50 }
+  ]
+}

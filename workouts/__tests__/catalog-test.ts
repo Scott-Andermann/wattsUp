@@ -6,6 +6,8 @@ import {
 } from "@/workouts/catalog";
 import type { AuthoredSegment } from "@/workouts/catalog";
 import { validateWorkout } from "@/workouts/validate";
+import { deriveMetadata } from "@/workouts/derive";
+import { FILTERABLE_ZONES } from "@/workouts/zones";
 
 describe("normalizeAuthored", () => {
   const authored = {
@@ -102,6 +104,47 @@ describe("loadCatalog", () => {
       expect(workout.name.length).toBeGreaterThan(0);
       expect(workout.description.length).toBeGreaterThan(0);
     }
+  });
+
+  it("classifies every workout as the type its filename implies", async () => {
+    const expected: Record<string, string> = {
+      "catalog:long-meadow": "endurance",
+      "catalog:backroads": "endurance",
+      "catalog:rolling-country": "tempo",
+      "catalog:steady-freight": "tempo",
+      "catalog:antelope": "sweetSpot",
+      "catalog:foothills": "sweetSpot",
+      "catalog:iron-gate": "threshold",
+      "catalog:long-bridge": "threshold",
+      "catalog:sky-ladder": "vo2max",
+      "catalog:thin-air": "vo2max",
+      "catalog:match-book": "anaerobic",
+      "catalog:firecracker": "anaerobic",
+    };
+
+    for (const workout of await loadCatalog()) {
+      expect({ id: workout.id, type: deriveMetadata(workout, 250).primaryType }).toEqual({
+        id: workout.id,
+        type: expected[workout.id],
+      });
+    }
+  });
+
+  it("offers at least two workouts for every filter chip", async () => {
+    const catalog = await loadCatalog();
+
+    for (const zone of FILTERABLE_ZONES) {
+      const matching = catalog.filter((w) => deriveMetadata(w, 250).primaryType === zone);
+      expect({ zone, count: matching.length >= 2 }).toEqual({ zone, count: true });
+    }
+  });
+
+  it("spreads the catalog across short, medium and long rides", async () => {
+    const durations = (await loadCatalog()).map(
+      (w) => deriveMetadata(w, 250).totalDurationSec
+    );
+    expect(Math.min(...durations)).toBeLessThanOrEqual(1800);
+    expect(Math.max(...durations)).toBeGreaterThanOrEqual(5400);
   });
 });
 
