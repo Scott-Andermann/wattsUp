@@ -122,25 +122,47 @@ export default function WorkoutsScreen() {
       ) : null}
 
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
-        {tab === "mine" && mine.isPending ? (
-          <ActivityIndicator color={HUD.accent} style={styles.spinner} />
-        ) : null}
+        {tab === "library" ? (
+          <>
+            {catalog.isPending ? (
+              <ActivityIndicator
+                testID="workouts-spinner"
+                color={HUD.accent}
+                style={styles.spinner}
+              />
+            ) : null}
 
-        {tab === "mine" && mine.isError ? (
-          <Pressable style={styles.emptyState} onPress={() => mine.refetch()}>
-            <Text style={styles.emptyText}>Could not load your workouts. Tap to retry.</Text>
-          </Pressable>
-        ) : null}
+            {!catalog.isPending && visible.length === 0 ? (
+              <View style={styles.emptyState}>
+                <Text style={styles.emptyText}>No workouts match those filters.</Text>
+              </View>
+            ) : null}
+          </>
+        ) : (
+          <>
+            {mine.isPending ? (
+              <ActivityIndicator
+                testID="workouts-spinner"
+                color={HUD.accent}
+                style={styles.spinner}
+              />
+            ) : null}
 
-        {visible.length === 0 && !mine.isPending && !mine.isError ? (
-          <View style={styles.emptyState}>
-            <Text style={styles.emptyText}>
-              {tab === "mine"
-                ? "No workouts yet. Build one, or duplicate one from the library."
-                : "No workouts match those filters."}
-            </Text>
-          </View>
-        ) : null}
+            {mine.isError ? (
+              <Pressable style={styles.emptyState} onPress={() => mine.refetch()}>
+                <Text style={styles.emptyText}>Could not load your workouts. Tap to retry.</Text>
+              </Pressable>
+            ) : null}
+
+            {!mine.isPending && !mine.isError && visible.length === 0 ? (
+              <View style={styles.emptyState}>
+                <Text style={styles.emptyText}>
+                  No workouts yet. Build one, or duplicate one from the library.
+                </Text>
+              </View>
+            ) : null}
+          </>
+        )}
 
         {visible.map((workout) => (
           <WorkoutCard key={workout.id} workout={workout} ftp={ftp} onPress={() => open(workout)} />
