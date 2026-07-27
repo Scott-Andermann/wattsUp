@@ -13,14 +13,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useThemeColor } from "@/hooks/useThemeColor";
 import { useQuery } from "@tanstack/react-query";
 import { getUserProfile } from "@/services/firestore";
-
-interface RideInterval {
-  id: string;
-  duration: number; // in seconds
-  powerValue: number;
-  powerType: "watts" | "percent";
-  targetRpm?: number;
-}
+import type { RideInterval } from "@/game/types";
 
 const formatTime = (seconds: number) => {
   const mins = Math.floor(seconds / 60);
