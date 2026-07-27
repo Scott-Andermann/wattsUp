@@ -4,13 +4,16 @@ import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { ConnectTrainerModal } from "@/components/devices/ConnectTrainerModal";
 import { HudCard } from "@/components/ride/HudCard";
 import { HUD, HUD_MONO } from "@/constants/hud";
+import { useStartRideGate } from "@/hooks/useStartRideGate";
 import { getUserProfile } from "@/services/firestore";
 
 export default function HomeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { modalVisible, requestRide, cancel } = useStartRideGate();
 
   const { data: profile } = useQuery({
     queryKey: ["userProfile"],
@@ -66,12 +69,7 @@ export default function HomeScreen() {
           <View style={styles.actions}>
             {!hasFtp ? (
               <Pressable
-                onPress={() =>
-                  router.push({
-                    pathname: "/ride",
-                    params: { mode: "ftpRamp" },
-                  })
-                }
+                onPress={() => requestRide({ mode: "ftpRamp" })}
                 accessibilityRole="button"
                 accessibilityLabel="Set your FTP. Start test"
                 style={({ pressed }) => [
@@ -90,12 +88,7 @@ export default function HomeScreen() {
             ) : null}
 
             <Pressable
-              onPress={() =>
-                router.push({
-                  pathname: "/ride",
-                  params: { id: "2", type: "featured" },
-                })
-              }
+              onPress={() => requestRide({ id: "2", type: "featured" })}
               accessibilityRole="button"
               accessibilityLabel="Start ride"
               style={({ pressed }) => [
@@ -144,6 +137,7 @@ export default function HomeScreen() {
           </View>
         </View>
       </HudCard>
+      <ConnectTrainerModal visible={modalVisible} onCancel={cancel} />
     </View>
   );
 }
