@@ -10,12 +10,11 @@ import {
   initFreeRideState,
   type FreeRideState,
 } from '@/game/freeRideReducer';
-import { createRideRecorder, type RideRecorder } from '@/game/rideRecorder';
 import { useRideClock } from '@/hooks/useRideClock';
+import { saveSamplesQuietly, useRideRecorder } from '@/hooks/useRideRecorder';
 import type { CommitStatus } from '@/hooks/useRideSession';
 import { commitRideOutcome, commitRideRecords } from '@/services/effortRecords';
 import { getUserProfile } from '@/services/firestore';
-import { saveRideSamples } from '@/services/rideSamples';
 import type { SensorTick } from '@/services/sensors/types';
 
 export interface FreeRideSession {
@@ -78,19 +77,15 @@ export function useFreeRideSession(
   const stateRef = useRef(state);
   stateRef.current = state;
 
-  // Lazy rather than useRef(createRideRecorder(Date.now())).current — that form
-  // builds and discards a recorder on every render.
-  const recorderRef = useRef<RideRecorder | null>(null);
-  if (recorderRef.current === null) {
-    recorderRef.current = createRideRecorder(Date.now());
-  }
-  const recorder = recorderRef.current;
+  const recorder = useRideRecorder();
 
   useRideClock(lastTick, !ended, (tick, dt) => {
     dispatch({ type: 'tick', watts: tick.watts, dt });
     // The reducer credits paused time to pausedSec and never advances
     // elapsedSec; skipping the record here keeps the two in step.
-    if (!stateRef.current.paused) recorder.record(tick, dt, Date.now());
+    if (!stateRef.current.paused && stateRef.current.status !== 'ended') {
+      recorder.record(tick, dt, Date.now());
+    }
   });
 
   const pause = useCallback(() => dispatch({ type: 'pause' }), []);
@@ -109,6 +104,7 @@ export function useFreeRideSession(
   const commit = useCallback(async () => {
     setCommitStatus('saving');
     setCommitError(null);
+    setSampleError(null);
 
     try {
       const recording = recorder.snapshot();
@@ -122,21 +118,7 @@ export function useFreeRideSession(
       await commitRideOutcome(payload);
       setCommitStatus('saved');
 
-      // Samples are supplementary and deliberately last: the outcome is already
-      // safe, so a failure here must not report the ride as lost. Doc ids are
-      // fixed and the writes are sets, so retryCommit recovers it. Skipped
-      // entirely for a zero-tick ride: there is nothing to write.
-      if (recording.samples.length > 0) {
-        try {
-          await saveRideSamples(rideId, recording);
-          setSampleError(null);
-        } catch (e) {
-          console.error('Failed to save ride samples', e);
-          setSampleError(
-            e instanceof Error ? e.message : 'Could not save this ride data',
-          );
-        }
-      }
+      setSampleError(await saveSamplesQuietly(rideId, recording));
     } catch (e) {
       setCommitStatus('error');
       setCommitError(e instanceof Error ? e.message : 'Could not save this ride');

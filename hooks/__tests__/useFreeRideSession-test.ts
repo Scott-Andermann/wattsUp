@@ -330,6 +330,7 @@ describe("useFreeRideSession recording", () => {
   it("still reports the ride as saved when only the samples fail", async () => {
     // The outcome is the source of truth. Telling the rider their ride was lost
     // because a supplementary write failed would be a lie.
+    const logged = jest.spyOn(console, "error").mockImplementation(() => {});
     mockSaveRideSamples.mockRejectedValue(new Error("offline"));
     const { result } = await renderHook(() => useFreeRideSession(tick(200)), {
       wrapper,
@@ -346,9 +347,51 @@ describe("useFreeRideSession recording", () => {
 
     expect(result.current.commitStatus).toBe("saved");
     expect(result.current.sampleError).toBe("offline");
+    // Silenced above so a genuine unexpected error still stands out in CI, but
+    // the failure must not be swallowed without trace.
+    expect(logged).toHaveBeenCalled();
+    logged.mockRestore();
   });
 
-  it("does not save samples for a ride with no ticks", async () => {
+  it("reports the ride saved while the samples write is still in flight", async () => {
+    // Pins the ordering that setCommitStatus('saved') runs BEFORE the samples
+    // write. Awaiting a settled write cannot pin it: the failure is swallowed
+    // either way, so 'saved' shows up whether it was set before or after. Only
+    // holding the write open distinguishes them — with the call moved after,
+    // commitStatus is still 'saving' at this point.
+    let releaseSamples: () => void = () => {};
+    mockSaveRideSamples.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          releaseSamples = () => resolve();
+        }),
+    );
+
+    const { result } = await renderHook(() => useFreeRideSession(tick(200)), {
+      wrapper,
+    });
+    await flushProfileQuery();
+
+    await act(async () => {
+      jest.advanceTimersByTime(5000);
+    });
+    await act(async () => {
+      result.current.end();
+    });
+    await flushProfileQuery();
+
+    expect(mockSaveRideSamples).toHaveBeenCalled();
+    expect(result.current.commitStatus).toBe("saved");
+
+    await act(async () => {
+      releaseSamples();
+    });
+  });
+
+  it("delegates a zero-tick ride to the sample service rather than guarding", async () => {
+    // The "nothing to write" rule belongs to saveRideSamples, which returns
+    // before touching Firestore and is tested there. A caller-side guard would
+    // duplicate it in two hooks and is what this asserts the absence of.
     const { result } = await renderHook(() => useFreeRideSession(tick(200)), {
       wrapper,
     });
@@ -359,6 +402,9 @@ describe("useFreeRideSession recording", () => {
     });
     await flushProfileQuery();
 
-    expect(mockSaveRideSamples).not.toHaveBeenCalled();
+    expect(mockSaveRideSamples).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ samples: [] }),
+    );
   });
 });
