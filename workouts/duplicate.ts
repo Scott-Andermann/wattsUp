@@ -39,7 +39,6 @@ export function duplicateWorkout(
   // the rest of the sequence. The test asserts `copy.id === "new0"`.
   const id = newId();
   const segments = source.segments.map(copySegment);
-  console.log("🚀 ~ duplicateWorkout ~ segments:", segments)
   const name = `${source.name}${COPY_SUFFIX}`;
 
   return {

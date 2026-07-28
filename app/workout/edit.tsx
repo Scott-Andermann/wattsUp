@@ -73,7 +73,6 @@ export default function WorkoutEditScreen() {
   const ftp = profile?.ftp || 200;
 
   const [workout, setWorkout] = useState<Workout>(() => emptyWorkout(newWorkoutId));
-  console.log("🚀 ~ WorkoutEditScreen ~ workout:", workout.segments)
   const [dirty, setDirty] = useState(false);
   const [selectedBlockId, setSelectedBlockId] = useState<string | null>(null);
 
@@ -412,20 +411,20 @@ function IntervalRow({
             testID={`ramp-toggle-${interval.id}`}
             onPress={() =>
               onChange({
-                powerEndValue: interval.powerEndValue === undefined ? interval.powerValue : undefined,
+                powerEndValue: interval.powerEndValue === null ? interval.powerValue : null,
               })
             }
           >
             <Text style={styles.powerToggle}>
-              {interval.powerEndValue === undefined ? "→" : "×"}
+              {interval.powerEndValue === null ? "→" : "×"}
             </Text>
           </Pressable>
 
-          {interval.powerEndValue !== undefined ? (
+          {interval.powerEndValue !== null ? (
             <TextInput
               testID={`power-end-${interval.id}`}
               style={styles.valueInput}
-              value={interval.powerEndValue ? interval.powerEndValue.toString() : ""}
+              value={interval.powerEndValue !== null ? interval.powerEndValue.toString() : ""}
               onChangeText={(text) => onChange({ powerEndValue: parseInt(text, 10) || 0 })}
               keyboardType="numeric"
             />
@@ -438,7 +437,7 @@ function IntervalRow({
             placeholder="--"
             placeholderTextColor={HUD.muted}
             onChangeText={(text) =>
-              onChange({ targetRpm: text === "" ? 0 : parseInt(text, 10) || 0 })
+              onChange({ targetRpm: text === "" ? null : parseInt(text, 10) || 0 })
             }
             keyboardType="numeric"
           />

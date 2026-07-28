@@ -54,7 +54,7 @@ const workout = (overrides: Partial<Workout> = {}): Workout => ({
     {
       kind: 'interval',
       id: 's0',
-      interval: { id: 'i0', duration: 600, powerValue: 60, powerType: 'percent' },
+      interval: { id: 'i0', duration: 600, powerValue: 60, powerEndValue: null, powerType: 'percent', targetRpm: null },
     },
   ],
   ...overrides,

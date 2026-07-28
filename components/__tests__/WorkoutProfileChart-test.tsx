@@ -8,8 +8,9 @@ const pct = (id: string, duration: number, powerValue: number, powerEndValue?: n
   id,
   duration,
   powerValue,
-  powerEndValue,
+  powerEndValue: powerEndValue ?? null,
   powerType: "percent",
+  targetRpm: null,
 });
 
 describe("profileBlocks", () => {

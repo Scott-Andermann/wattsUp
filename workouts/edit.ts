@@ -18,7 +18,9 @@ const newInterval = (newId: () => string): RideInterval => ({
   id: newId(),
   duration: DEFAULT_INTERVAL_SEC,
   powerValue: DEFAULT_INTERVAL_PCT,
+  powerEndValue: null,
   powerType: "percent",
+  targetRpm: null,
 });
 
 /** Append an interval. Task 14 adds the `blockId` path for repeat blocks. */
@@ -33,20 +35,14 @@ export function addInterval(workout: Workout, newId: () => string): Workout {
 }
 
 /**
- * Merge `patch` onto `target`, but DELETE keys whose patch value is
- * explicitly `undefined` rather than spreading them in. `{ ...target,
- * ...patch }` creates an own `key: undefined` property for a cleared
- * optional field (e.g. RPM), and Firestore's `set()` rejects any payload
- * that carries an own `undefined` value. Deleting keeps callers free to
- * express "clear this field" as `{ field: undefined }` without knowing
- * about the storage layer's constraints.
+ * Merge `patch` onto `target`. Under the null contract a cleared field is
+ * expressed as `null` (RideInterval's `powerEndValue`/`targetRpm` are
+ * required, so there is no key to delete), so a plain merge is exact —
+ * Firestore's `set()` only ever rejects an own `undefined` value, and
+ * callers here never pass one.
  */
 function applyPatch<T extends object>(target: T, patch: Partial<T>): T {
-  const next: T = { ...target, ...patch };
-  for (const key of Object.keys(patch) as (keyof T)[]) {
-    if (patch[key] === undefined) delete next[key];
-  }
-  return next;
+  return { ...target, ...patch };
 }
 
 export function updateInterval(

@@ -15,7 +15,7 @@ describe("flattenRampsToMean", () => {
   it("replaces a ramp with its mean target", () => {
     const [flat] = flattenRampsToMean([ride(600, 40, 80)]);
     expect(flat.powerValue).toBe(60);
-    expect("powerEndValue" in flat).toBe(false);
+    expect(flat.powerEndValue).toBeNull();
   });
 
   it("rounds a fractional mean", () => {

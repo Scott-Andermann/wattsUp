@@ -39,7 +39,7 @@ export function resolveWatts(
 
   const startW = toWatts(interval.powerValue);
   const endW =
-    interval.powerEndValue === undefined ? startW : toWatts(interval.powerEndValue);
+    interval.powerEndValue === null ? startW : toWatts(interval.powerEndValue);
 
   return { startW, endW };
 }

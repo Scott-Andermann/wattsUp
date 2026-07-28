@@ -57,7 +57,9 @@ export function buildFtpRampIntervals(seedFtp: number): RideInterval[] {
       id: 'ftp-warmup',
       duration: WARMUP_SEC,
       powerValue: warmupWatts,
+      powerEndValue: null,
       powerType: 'watts',
+      targetRpm: null,
     },
   ];
 
@@ -66,7 +68,9 @@ export function buildFtpRampIntervals(seedFtp: number): RideInterval[] {
       id: `ftp-ramp-${watts}`,
       duration: RAMP_STEP_SEC,
       powerValue: watts,
+      powerEndValue: null,
       powerType: 'watts',
+      targetRpm: null,
     });
   }
 

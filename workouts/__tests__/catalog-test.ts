@@ -41,11 +41,11 @@ describe("normalizeAuthored", () => {
     expect(first.interval.powerEndValue).toBe(65);
   });
 
-  it("leaves powerEndValue undefined for a constant interval", () => {
+  it("leaves powerEndValue null for a constant interval", () => {
     const flat = normalizeAuthored({ ...authored, segments: [{ sec: 600, pct: 60 }] });
     const [only] = flat.segments;
     if (only.kind !== "interval") throw new Error("expected an interval segment");
-    expect(only.interval.powerEndValue).toBeUndefined();
+    expect(only.interval.powerEndValue).toBeNull();
   });
 
   it("builds a repeat block from reps and children", () => {

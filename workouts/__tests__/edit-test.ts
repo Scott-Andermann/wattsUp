@@ -73,14 +73,14 @@ describe("updateInterval", () => {
     expect(second.interval.duration).toBe(300);
   });
 
-  it("deletes the key instead of setting it to undefined, so Firestore never sees it", () => {
+  it("writes null instead of an own undefined value, so Firestore never sees it", () => {
     const target: RideInterval = { ...ride(600, 50), targetRpm: 90 };
     const result = updateInterval(workout([seg("s0", target)]), target.id, {
-      targetRpm: undefined,
+      targetRpm: null,
     });
     const [only] = result.segments;
     if (only.kind !== "interval") throw new Error("expected an interval segment");
-    expect("targetRpm" in only.interval).toBe(false);
+    expect(only.interval.targetRpm).toBeNull();
   });
 });
 
@@ -215,15 +215,16 @@ describe("updateInterval on a ramp", () => {
 
   it("clears powerEndValue back to a constant interval", () => {
     const target = ride(600, 45, 75);
-    expect("powerEndValue" in target).toBe(true);
+    expect(target.powerEndValue).toBe(75);
     const result = updateInterval(workout([seg("s0", target)]), target.id, {
-      powerEndValue: undefined,
+      powerEndValue: null,
     });
     const [only] = result.segments;
     if (only.kind !== "interval") throw new Error("expected an interval segment");
-    // Must be an absent key, not an own `undefined` value — Firestore's
-    // set() rejects the latter, and toBeUndefined() can't tell them apart.
-    expect("powerEndValue" in only.interval).toBe(false);
+    // Must be an explicit `null`, not an own `undefined` value and not an
+    // absent key — powerEndValue is a required field under the null
+    // contract, so it is always present.
+    expect(only.interval.powerEndValue).toBeNull();
   });
 
   it("patches a child inside a repeat block", () => {

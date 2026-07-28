@@ -18,7 +18,9 @@ export const interval = (
   id: `${duration}-${powerValue}-${powerType}`,
   duration,
   powerValue,
+  powerEndValue: null,
   powerType,
+  targetRpm: null,
 });
 
 /** warmup 60s@150, 2 x (60s@350 / 60s@150), cooldown 60s@150 — one 2x60 effort set. */

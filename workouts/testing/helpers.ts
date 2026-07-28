@@ -10,8 +10,9 @@ export const ride = (sec: number, pct: number, to?: number): RideInterval => ({
   id: `i${counter++}`,
   duration: sec,
   powerValue: pct,
-  powerEndValue: to,
+  powerEndValue: to ?? null,
   powerType: "percent",
+  targetRpm: null,
 });
 
 export const seg = (id: string, interval: RideInterval): WorkoutSegment => ({
