@@ -17,14 +17,28 @@ jest.mock('@react-native-firebase/firestore', () => {
   });
 
   const makeCollection = (path: string): any => {
+    let orderField: string | null = null;
     const collection: any = {
       doc: jest.fn((id: string) => makeDoc(`${path}/${id}`)),
-      orderBy: jest.fn(() => collection),
+      // Records the requested field rather than ignoring it, so a test can
+      // tell whether production actually asked for the right ordering.
+      orderBy: jest.fn((field: string) => {
+        orderField = field;
+        return collection;
+      }),
       get: jest.fn(async () => ({
+        // Reversed before sorting: if orderField's comparator turns out to
+        // be a no-op (e.g. the field named doesn't yield a usable scalar),
+        // the result stays in this wrong order instead of accidentally
+        // landing correct via insertion order.
         docs: Array.from(state.docs.entries())
           .filter(([key]) => key.startsWith(`${path}/`))
           .map(([, value]) => value)
-          .sort((a: any, b: any) => a.index - b.index)
+          .reverse()
+          .sort((a: any, b: any) => {
+            if (orderField === null) return 0;
+            return a[orderField] - b[orderField];
+          })
           .map((value: any) => ({ data: () => value })),
       })),
     };
@@ -181,5 +195,18 @@ describe('loadRideSamples', () => {
 
   it('returns null for a ride recorded before the recorder existed', async () => {
     expect(await loadRideSamples('ride-missing')).toBeNull();
+  });
+
+  it('drops stale chunks left over from a longer previous save', async () => {
+    // saveRideSamples never deletes chunks beyond its own chunkCount, so
+    // re-saving the same rideId with a shorter recording leaves a stale
+    // higher-index chunk behind. Loading must not silently append it.
+    await saveRideSamples('ride-1', recording(SAMPLES_PER_CHUNK + 2));
+    const shorter = recording(3);
+    await saveRideSamples('ride-1', shorter);
+
+    const loaded = await loadRideSamples('ride-1');
+    expect(loaded?.samples).toHaveLength(3);
+    expect(loaded).toEqual(shorter);
   });
 });

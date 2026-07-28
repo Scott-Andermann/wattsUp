@@ -129,9 +129,15 @@ export const loadRideSamples = async (
   const meta = metaSnapshot.data() as RideSamplesMeta;
   const chunks = await rideDoc.collection('chunks').orderBy('index').get();
 
+  // Bounded to meta.chunkCount: a save never deletes chunks beyond its own
+  // range, so a rideId re-saved with a shorter recording can leave stale
+  // higher-index chunks behind. Reading only what this meta doc claims to
+  // own keeps that stale-chunk leftover from ever being appended on load.
   const samples: RideSample[] = [];
   for (const doc of chunks.docs) {
-    samples.push(...unpackChunk(doc.data() as RideSamplesChunk));
+    const chunk = doc.data() as RideSamplesChunk;
+    if (chunk.index >= meta.chunkCount) continue;
+    samples.push(...unpackChunk(chunk));
   }
 
   return { startedAtMs: meta.startedAtMs, samples, distanceM: meta.distanceM };
