@@ -16,6 +16,7 @@ import {
   type EffortSetResult,
   type RideState,
 } from '@/game/rideReducer';
+import { createRideRecorder, type RideRecorder } from '@/game/rideRecorder';
 import {
   selectCurrentLandmark,
   selectMatchesBurned,
@@ -36,6 +37,7 @@ import {
 } from '@/services/effortRecords';
 import { getUserProfile } from '@/services/firestore';
 import { saveFtpResult } from '@/services/ftp';
+import { saveRideSamples } from '@/services/rideSamples';
 import type { SensorTick } from '@/services/sensors/types';
 
 /**
@@ -84,6 +86,8 @@ export interface RideSession {
   needsCrackConfirmation: boolean;
   commitStatus: CommitStatus;
   commitError: string | null;
+  /** Set when the ride saved but its recording did not. Never blocks the ride. */
+  sampleError: string | null;
   pause: () => void;
   resume: () => void;
   end: (reason: ExitReason) => void;
@@ -179,11 +183,27 @@ export function useRideSession(
 
   const ended = state.status === 'ended';
 
-  // hr rides along for the recorder's benefit; the reducer still ignores it,
-  // and no FTMS trainer in this app reports it today.
-  useRideClock(lastTick, !ended, (tick, dt) =>
-    dispatch({ type: 'tick', watts: tick.watts, hr: tick.hr ?? 0, dt }),
-  );
+  // `stateRef` keeps the commit effect off `state`, which changes every tick,
+  // and lets the tick callback below read `paused` without re-subscribing.
+  const stateRef = useRef(state);
+  stateRef.current = state;
+
+  // Lazy rather than useRef(createRideRecorder(Date.now())).current — that form
+  // builds and discards a recorder on every render.
+  const recorderRef = useRef<RideRecorder | null>(null);
+  if (recorderRef.current === null) {
+    recorderRef.current = createRideRecorder(Date.now());
+  }
+  const recorder = recorderRef.current;
+
+  useRideClock(lastTick, !ended, (tick, dt) => {
+    // hr rides along for the recorder's benefit; the reducer still ignores it,
+    // and no FTMS trainer in this app reports it today.
+    dispatch({ type: 'tick', watts: tick.watts, hr: tick.hr ?? 0, dt });
+    // The reducer credits paused time to pausedSec and never advances
+    // elapsedSec; skipping the record here keeps the two in step.
+    if (!stateRef.current.paused) recorder.record(tick, dt, Date.now());
+  });
 
   // Ramp failure: the crack latch means the test is over — end immediately.
   useEffect(() => {
@@ -216,6 +236,7 @@ export function useRideSession(
 
   const [commitStatus, setCommitStatus] = useState<CommitStatus>('pending');
   const [commitError, setCommitError] = useState<string | null>(null);
+  const [sampleError, setSampleError] = useState<string | null>(null);
   const [ftpResult, setFtpResult] = useState<FtpRampResult | null>(null);
   const rideId = useRef(
     `ride-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
@@ -223,9 +244,7 @@ export function useRideSession(
 
   // Written once the label is final: persistence runs *after* any
   // reclassification, so the corrected outcome is what reaches the capacity
-  // model. `stateRef` keeps the effect off `state`, which changes every tick.
-  const stateRef = useRef(state);
-  stateRef.current = state;
+  // model.
   const committed = useRef(false);
 
   const commit = useCallback(async () => {
@@ -245,19 +264,37 @@ export function useRideSession(
         return;
       }
 
+      const recording = recorder.snapshot();
       const payload = buildRideCommit(current, {
         rideId,
         ftpAtRide: ftp,
         endedAtMs: Date.now(),
+        distanceM: recording.distanceM,
       });
       await commitRideRecords(payload);
       await commitRideOutcome(payload);
       setCommitStatus('saved');
+
+      // Samples are supplementary and deliberately last: the outcome is already
+      // safe, so a failure here must not report the ride as lost. Doc ids are
+      // fixed and the writes are sets, so retryCommit recovers it. Skipped
+      // entirely for a zero-tick ride: there is nothing to write.
+      if (recording.samples.length > 0) {
+        try {
+          await saveRideSamples(rideId, recording);
+          setSampleError(null);
+        } catch (e) {
+          console.error('Failed to save ride samples', e);
+          setSampleError(
+            e instanceof Error ? e.message : 'Could not save this ride data',
+          );
+        }
+      }
     } catch (e) {
       setCommitStatus('error');
       setCommitError(e instanceof Error ? e.message : 'Could not save this ride');
     }
-  }, [ftp, rideId, isFtpRamp, queryClient]);
+  }, [ftp, rideId, isFtpRamp, queryClient, recorder]);
 
   useEffect(() => {
     if (!ended || needsCrackConfirmation || committed.current) return;
@@ -304,6 +341,7 @@ export function useRideSession(
     needsCrackConfirmation,
     commitStatus,
     commitError,
+    sampleError,
     pause,
     resume,
     end,

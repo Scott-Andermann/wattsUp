@@ -10,6 +10,12 @@ jest.mock("@/services/effortRecords", () => ({
   commitRideRecords: (...args: unknown[]) => mockCommitRecords(...args),
 }));
 
+const mockSaveRideSamples = jest.fn().mockResolvedValue(undefined);
+
+jest.mock("@/services/rideSamples", () => ({
+  saveRideSamples: (...args: unknown[]) => mockSaveRideSamples(...args),
+}));
+
 // Deliberately distinct from DEFAULT_FTP (250, game/defaultWorkout.ts): if the
 // frozen-config guard ever regressed to seeding from this live query instead
 // of the lazy initializer, a mock equal to DEFAULT_FTP would hide it because
@@ -51,6 +57,8 @@ beforeEach(() => {
   jest.setSystemTime(0);
   mockCommitOutcome.mockClear();
   mockCommitRecords.mockClear();
+  mockSaveRideSamples.mockClear();
+  mockSaveRideSamples.mockResolvedValue(undefined);
 });
 
 afterEach(() => {
@@ -209,5 +217,148 @@ describe("useFreeRideSession", () => {
     });
 
     expect(result.current.commitStatus).toBe("saved");
+  });
+});
+
+describe("useFreeRideSession recording", () => {
+  it("records one sample per ridden second and none while paused", async () => {
+    // The invariant the whole design rests on: if the recorder and the reducer
+    // ever disagree about how long the ride was, every derived chart and every
+    // exported file is wrong.
+    const { result } = await renderHook(() => useFreeRideSession(tick(200)), {
+      wrapper,
+    });
+    await flushProfileQuery();
+
+    await act(async () => {
+      jest.advanceTimersByTime(10_000);
+    });
+    await act(async () => {
+      result.current.pause();
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(30_000);
+    });
+    await act(async () => {
+      result.current.resume();
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(5000);
+    });
+    await act(async () => {
+      result.current.end();
+    });
+    await flushProfileQuery();
+
+    const [, recording] = mockSaveRideSamples.mock.calls[0];
+    expect(recording.samples).toHaveLength(result.current.elapsedSec);
+    expect(recording.samples).toHaveLength(15);
+  });
+
+  it("leaves a wall-clock gap across the pause", async () => {
+    const { result } = await renderHook(() => useFreeRideSession(tick(200)), {
+      wrapper,
+    });
+    await flushProfileQuery();
+
+    await act(async () => {
+      jest.advanceTimersByTime(3000);
+    });
+    await act(async () => {
+      result.current.pause();
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(30_000);
+    });
+    await act(async () => {
+      result.current.resume();
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(1000);
+    });
+    await act(async () => {
+      result.current.end();
+    });
+    await flushProfileQuery();
+
+    const [, recording] = mockSaveRideSamples.mock.calls[0];
+    const offsets = recording.samples.map((s: { tMs: number }) => s.tMs);
+    expect(offsets[offsets.length - 1] - offsets[2]).toBeGreaterThanOrEqual(30_000);
+  });
+
+  it("saves samples under the same ride id as the outcome", async () => {
+    const { result } = await renderHook(() => useFreeRideSession(tick(200)), {
+      wrapper,
+    });
+    await flushProfileQuery();
+
+    await act(async () => {
+      jest.advanceTimersByTime(5000);
+    });
+    await act(async () => {
+      result.current.end();
+    });
+    await flushProfileQuery();
+
+    const [rideId] = mockSaveRideSamples.mock.calls[0];
+    expect(rideId).toBe(mockCommitOutcome.mock.calls[0][0].rideId);
+  });
+
+  it("passes the recorded distance to the outcome", async () => {
+    const { result } = await renderHook(
+      () => useFreeRideSession({ watts: 200, speedKph: 36 } as SensorTick),
+      { wrapper },
+    );
+    await flushProfileQuery();
+
+    // Stay inside SAMPLE_STALE_MS (4s). The hook is handed one tick object
+    // whose identity never changes, so useRideClock stamps it once at mount and
+    // the reading ages out after that — past four seconds the resolver nulls
+    // speed and distance correctly stops accruing.
+    await act(async () => {
+      jest.advanceTimersByTime(3000);
+    });
+    await act(async () => {
+      result.current.end();
+    });
+    await flushProfileQuery();
+
+    // 36 kph is 10 m/s, so three ridden seconds is 30 metres.
+    expect(mockCommitOutcome.mock.calls[0][0].distanceM).toBeCloseTo(30, 6);
+  });
+
+  it("still reports the ride as saved when only the samples fail", async () => {
+    // The outcome is the source of truth. Telling the rider their ride was lost
+    // because a supplementary write failed would be a lie.
+    mockSaveRideSamples.mockRejectedValue(new Error("offline"));
+    const { result } = await renderHook(() => useFreeRideSession(tick(200)), {
+      wrapper,
+    });
+    await flushProfileQuery();
+
+    await act(async () => {
+      jest.advanceTimersByTime(5000);
+    });
+    await act(async () => {
+      result.current.end();
+    });
+    await flushProfileQuery();
+
+    expect(result.current.commitStatus).toBe("saved");
+    expect(result.current.sampleError).toBe("offline");
+  });
+
+  it("does not save samples for a ride with no ticks", async () => {
+    const { result } = await renderHook(() => useFreeRideSession(tick(200)), {
+      wrapper,
+    });
+    await flushProfileQuery();
+
+    await act(async () => {
+      result.current.end();
+    });
+    await flushProfileQuery();
+
+    expect(mockSaveRideSamples).not.toHaveBeenCalled();
   });
 });

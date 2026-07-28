@@ -51,6 +51,7 @@ function session(overrides: Partial<RideSession> = {}): RideSession {
     needsCrackConfirmation: false,
     commitStatus: 'saved',
     commitError: null,
+    sampleError: null,
     pause: jest.fn(),
     resume: jest.fn(),
     end: jest.fn(),

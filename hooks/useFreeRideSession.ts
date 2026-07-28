@@ -10,10 +10,12 @@ import {
   initFreeRideState,
   type FreeRideState,
 } from '@/game/freeRideReducer';
+import { createRideRecorder, type RideRecorder } from '@/game/rideRecorder';
 import { useRideClock } from '@/hooks/useRideClock';
 import type { CommitStatus } from '@/hooks/useRideSession';
 import { commitRideOutcome, commitRideRecords } from '@/services/effortRecords';
 import { getUserProfile } from '@/services/firestore';
+import { saveRideSamples } from '@/services/rideSamples';
 import type { SensorTick } from '@/services/sensors/types';
 
 export interface FreeRideSession {
@@ -28,6 +30,8 @@ export interface FreeRideSession {
   ended: boolean;
   commitStatus: CommitStatus;
   commitError: string | null;
+  /** Set when the ride saved but its recording did not. Never blocks the ride. */
+  sampleError: string | null;
   pause: () => void;
   resume: () => void;
   /**
@@ -69,9 +73,25 @@ export function useFreeRideSession(
 
   const ended = state.status === 'ended';
 
-  useRideClock(lastTick, !ended, (tick, dt) =>
-    dispatch({ type: 'tick', watts: tick.watts, dt }),
-  );
+  // `stateRef` keeps the commit effect off `state`, which changes every tick,
+  // and lets the tick callback below read `paused` without re-subscribing.
+  const stateRef = useRef(state);
+  stateRef.current = state;
+
+  // Lazy rather than useRef(createRideRecorder(Date.now())).current — that form
+  // builds and discards a recorder on every render.
+  const recorderRef = useRef<RideRecorder | null>(null);
+  if (recorderRef.current === null) {
+    recorderRef.current = createRideRecorder(Date.now());
+  }
+  const recorder = recorderRef.current;
+
+  useRideClock(lastTick, !ended, (tick, dt) => {
+    dispatch({ type: 'tick', watts: tick.watts, dt });
+    // The reducer credits paused time to pausedSec and never advances
+    // elapsedSec; skipping the record here keeps the two in step.
+    if (!stateRef.current.paused) recorder.record(tick, dt, Date.now());
+  });
 
   const pause = useCallback(() => dispatch({ type: 'pause' }), []);
   const resume = useCallback(() => dispatch({ type: 'resume' }), []);
@@ -79,13 +99,11 @@ export function useFreeRideSession(
 
   const [commitStatus, setCommitStatus] = useState<CommitStatus>('pending');
   const [commitError, setCommitError] = useState<string | null>(null);
+  const [sampleError, setSampleError] = useState<string | null>(null);
   const rideId = useRef(
     `free-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
   ).current;
 
-  // `stateRef` keeps the commit effect off `state`, which changes every tick.
-  const stateRef = useRef(state);
-  stateRef.current = state;
   const committed = useRef(false);
 
   const commit = useCallback(async () => {
@@ -93,19 +111,37 @@ export function useFreeRideSession(
     setCommitError(null);
 
     try {
+      const recording = recorder.snapshot();
       const payload = buildFreeRideCommit(stateRef.current, {
         rideId,
         ftpAtRide: ftp,
         endedAtMs: Date.now(),
+        distanceM: recording.distanceM,
       });
       await commitRideRecords(payload);
       await commitRideOutcome(payload);
       setCommitStatus('saved');
+
+      // Samples are supplementary and deliberately last: the outcome is already
+      // safe, so a failure here must not report the ride as lost. Doc ids are
+      // fixed and the writes are sets, so retryCommit recovers it. Skipped
+      // entirely for a zero-tick ride: there is nothing to write.
+      if (recording.samples.length > 0) {
+        try {
+          await saveRideSamples(rideId, recording);
+          setSampleError(null);
+        } catch (e) {
+          console.error('Failed to save ride samples', e);
+          setSampleError(
+            e instanceof Error ? e.message : 'Could not save this ride data',
+          );
+        }
+      }
     } catch (e) {
       setCommitStatus('error');
       setCommitError(e instanceof Error ? e.message : 'Could not save this ride');
     }
-  }, [ftp, rideId]);
+  }, [ftp, rideId, recorder]);
 
   useEffect(() => {
     if (!ended || committed.current) return;
@@ -130,6 +166,7 @@ export function useFreeRideSession(
     ended,
     commitStatus,
     commitError,
+    sampleError,
     pause,
     resume,
     end,

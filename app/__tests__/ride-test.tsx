@@ -69,6 +69,13 @@ jest.mock("@/services/ftp", () => ({
   saveFtpResult: jest.fn(async () => {}),
 }));
 
+// Pulled in transitively by useRideSession's commit path. Mocked at this seam
+// so the test never loads the real @react-native-firebase/firestore module,
+// which has no native module available under plain jest.
+jest.mock("@/services/rideSamples", () => ({
+  saveRideSamples: jest.fn(async () => {}),
+}));
+
 import RideScreen from "../ride";
 
 const mockAutoConnect = jest.fn(async () => {});

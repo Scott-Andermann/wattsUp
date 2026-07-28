@@ -24,6 +24,7 @@ function session(overrides: Partial<FreeRideSession> = {}): FreeRideSession {
     ended: true,
     commitStatus: 'saved',
     commitError: null,
+    sampleError: null,
     pause: jest.fn(),
     resume: jest.fn(),
     end: jest.fn(),
