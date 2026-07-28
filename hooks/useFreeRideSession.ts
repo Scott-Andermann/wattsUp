@@ -69,8 +69,8 @@ export function useFreeRideSession(
 
   const ended = state.status === 'ended';
 
-  useRideClock(lastTick, !ended, (watts, dt) =>
-    dispatch({ type: 'tick', watts, dt }),
+  useRideClock(lastTick, !ended, (tick, dt) =>
+    dispatch({ type: 'tick', watts: tick.watts, dt }),
   );
 
   const pause = useCallback(() => dispatch({ type: 'pause' }), []);

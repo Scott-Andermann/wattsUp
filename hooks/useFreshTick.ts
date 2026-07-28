@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 
-import { SAMPLE_STALE_MS } from "@/game/rideClock";
+import { resolveTickSample } from "@/game/rideClock";
 import type { SensorTick } from "@/services/sensors/types";
 
 export interface FreshTick {
@@ -14,6 +14,9 @@ export interface FreshTick {
 /**
  * The last trainer reading, but only while it is recent. Trainers go quiet when
  * the rider stops pedalling, so a held-over number would read as still riding.
+ *
+ * Shares `resolveTickSample` with the ride clock so the HUD and the recording
+ * can never disagree about whether the rider is still going.
  */
 export function useFreshTick(lastTick: SensorTick | null): FreshTick {
   const lastSampleAt = useRef(0);
@@ -21,13 +24,23 @@ export function useFreshTick(lastTick: SensorTick | null): FreshTick {
     if (lastTick) lastSampleAt.current = Date.now();
   }, [lastTick]);
 
-  const fresh =
-    lastTick != null && Date.now() - lastSampleAt.current <= SAMPLE_STALE_MS;
+  const resolved = resolveTickSample(
+    lastTick
+      ? {
+          watts: lastTick.watts,
+          cadence: lastTick.cadence,
+          speedKph: lastTick.speedKph,
+          hr: lastTick.hr,
+          atMs: lastSampleAt.current,
+        }
+      : null,
+    Date.now(),
+  );
 
   return {
-    watts: fresh ? lastTick!.watts : 0,
-    cadence: fresh ? lastTick!.cadence : undefined,
-    speedKph: fresh ? lastTick!.speedKph : undefined,
-    fresh,
+    watts: resolved.watts,
+    cadence: resolved.cadence ?? undefined,
+    speedKph: resolved.speedKph ?? undefined,
+    fresh: resolved.fresh,
   };
 }

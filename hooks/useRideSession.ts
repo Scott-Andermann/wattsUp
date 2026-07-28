@@ -179,10 +179,10 @@ export function useRideSession(
 
   const ended = state.status === 'ended';
 
-  useRideClock(lastTick, !ended, (watts, dt) =>
-    // The reducer's tick carries hr for future use; nothing consumes it yet
-    // and no FTMS trainer in this app reports it.
-    dispatch({ type: 'tick', watts, hr: 0, dt }),
+  // hr rides along for the recorder's benefit; the reducer still ignores it,
+  // and no FTMS trainer in this app reports it today.
+  useRideClock(lastTick, !ended, (tick, dt) =>
+    dispatch({ type: 'tick', watts: tick.watts, hr: tick.hr ?? 0, dt }),
   );
 
   // Ramp failure: the crack latch means the test is over — end immediately.

@@ -1,33 +1,70 @@
 import {
   MAX_TICK_DT_SEC,
   resolveTickDt,
-  resolveTickWatts,
+  resolveTickSample,
   SAMPLE_STALE_MS,
 } from "@/game/rideClock";
 
-describe("resolveTickWatts", () => {
-  it("credits a fresh sample", () => {
-    expect(resolveTickWatts({ watts: 240, atMs: 1000 }, 1500)).toBe(240);
+describe("resolveTickSample", () => {
+  const sample = {
+    watts: 240,
+    cadence: 90,
+    speedKph: 32.5,
+    hr: 148,
+    atMs: 1000,
+  };
+
+  it("passes a fresh reading through whole", () => {
+    expect(resolveTickSample(sample, 1500)).toEqual({
+      watts: 240,
+      cadence: 90,
+      speedKph: 32.5,
+      hr: 148,
+      fresh: true,
+    });
   });
 
-  it("holds the last sample right up to the staleness edge", () => {
-    expect(
-      resolveTickWatts({ watts: 240, atMs: 1000 }, 1000 + SAMPLE_STALE_MS),
-    ).toBe(240);
+  it("holds the reading right up to the staleness boundary", () => {
+    expect(resolveTickSample(sample, 1000 + SAMPLE_STALE_MS).watts).toBe(240);
+    expect(resolveTickSample(sample, 1000 + SAMPLE_STALE_MS).fresh).toBe(true);
   });
 
-  it("reads a stale sample as zero, not as still-pedalling", () => {
-    expect(
-      resolveTickWatts({ watts: 240, atMs: 1000 }, 1001 + SAMPLE_STALE_MS),
-    ).toBe(0);
+  it("zeroes watts and nulls every other channel once stale", () => {
+    // A held-over cadence would read as still pedalling, exactly as a held-over
+    // wattage would keep the effort budget burning.
+    expect(resolveTickSample(sample, 1001 + SAMPLE_STALE_MS)).toEqual({
+      watts: 0,
+      cadence: null,
+      speedKph: null,
+      hr: null,
+      fresh: false,
+    });
   });
 
-  it("reads no sample at all as zero", () => {
-    expect(resolveTickWatts(null, 5000)).toBe(0);
+  it("reads a missing sample as not pedalling", () => {
+    expect(resolveTickSample(null, 5000)).toEqual({
+      watts: 0,
+      cadence: null,
+      speedKph: null,
+      hr: null,
+      fresh: false,
+    });
   });
 
-  it("floors a negative reading at zero", () => {
-    expect(resolveTickWatts({ watts: -30, atMs: 1000 }, 1500)).toBe(0);
+  it("floors negative watts at zero", () => {
+    expect(resolveTickSample({ watts: -30, atMs: 1000 }, 1500).watts).toBe(0);
+  });
+
+  it("nulls channels the trainer does not report", () => {
+    // FTMS only sends cadence and speed when the machine sets the matching
+    // flag, and no trainer in this app reports heart rate at all.
+    expect(resolveTickSample({ watts: 200, atMs: 1000 }, 1500)).toEqual({
+      watts: 200,
+      cadence: null,
+      speedKph: null,
+      hr: null,
+      fresh: true,
+    });
   });
 });
 

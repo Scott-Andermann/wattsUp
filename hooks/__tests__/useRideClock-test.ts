@@ -24,7 +24,10 @@ describe("useRideClock", () => {
     });
 
     expect(onTick).toHaveBeenCalledTimes(3);
-    expect(onTick).toHaveBeenLastCalledWith(220, 1);
+    expect(onTick).toHaveBeenLastCalledWith(
+      { watts: 220, cadence: null, speedKph: null, hr: null, fresh: true },
+      1,
+    );
   });
 
   it("credits zero watts once the sample has gone stale", async () => {
@@ -35,7 +38,10 @@ describe("useRideClock", () => {
       jest.advanceTimersByTime(10_000);
     });
 
-    expect(onTick).toHaveBeenLastCalledWith(0, 1);
+    expect(onTick).toHaveBeenLastCalledWith(
+      { watts: 0, cadence: null, speedKph: null, hr: null, fresh: false },
+      1,
+    );
   });
 
   it("does not tick when inactive", async () => {
@@ -72,5 +78,25 @@ describe("useRideClock", () => {
     // rerender lands mid-period and the interval continues from where it was,
     // using the new callback on the next tick.
     expect(calls).toEqual([1, 2]);
+  });
+
+  it("forwards cadence, speed, and heart rate from the sample", async () => {
+    const onTick = jest.fn();
+    const full = {
+      watts: 220,
+      cadence: 88,
+      speedKph: 31.2,
+      hr: 145,
+    } as SensorTick;
+    await renderHook(() => useRideClock(full, true, onTick));
+
+    await act(async () => {
+      jest.advanceTimersByTime(1000);
+    });
+
+    expect(onTick).toHaveBeenLastCalledWith(
+      { watts: 220, cadence: 88, speedKph: 31.2, hr: 145, fresh: true },
+      1,
+    );
   });
 });

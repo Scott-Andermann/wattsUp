@@ -2,7 +2,8 @@ import { useEffect, useRef } from "react";
 
 import {
   resolveTickDt,
-  resolveTickWatts,
+  resolveTickSample,
+  type ResolvedTick,
   type TimestampedSample,
 } from "@/game/rideClock";
 import type { SensorTick } from "@/services/sensors/types";
@@ -19,12 +20,20 @@ const TICK_INTERVAL_MS = 1000;
 export function useRideClock(
   lastTick: SensorTick | null,
   active: boolean,
-  onTick: (watts: number, dt: number) => void,
+  onTick: (tick: ResolvedTick, dt: number) => void,
 ): void {
   const sampleRef = useRef<TimestampedSample | null>(null);
   useEffect(() => {
     if (!lastTick) return;
-    sampleRef.current = { watts: lastTick.watts, atMs: Date.now() };
+    // Copied field by field rather than spread: SensorTick also carries `dt`,
+    // which is the sensor's own reporting gap and has no meaning here.
+    sampleRef.current = {
+      watts: lastTick.watts,
+      cadence: lastTick.cadence,
+      speedKph: lastTick.speedKph,
+      hr: lastTick.hr,
+      atMs: Date.now(),
+    };
   }, [lastTick]);
 
   // Held in a ref because callers pass an inline closure: depending on it
@@ -43,7 +52,7 @@ export function useRideClock(
       lastTickMs = now;
       if (dt <= 0) return;
 
-      onTickRef.current(resolveTickWatts(sampleRef.current, now), dt);
+      onTickRef.current(resolveTickSample(sampleRef.current, now), dt);
     }, TICK_INTERVAL_MS);
 
     return () => clearInterval(timer);
