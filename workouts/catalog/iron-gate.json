@@ -3,8 +3,14 @@
   "name": "Iron Gate",
   "description": "Two fifteen-minute efforts right at threshold, with a long rest between them.",
   "segments": [
-    { "sec": 720, "pct": 45, "to": 75 },
-    { "reps": 2, "children": [{ "sec": 900, "pct": 100 }, { "sec": 480, "pct": 55 }] },
-    { "sec": 120, "pct": 50 }
+    { "sec": 720, "pct": 45, "to": 75, "rpm": null },
+    {
+      "reps": 2,
+      "children": [
+        { "sec": 900, "pct": 100, "rpm": null },
+        { "sec": 480, "pct": 55, "rpm": null }
+      ]
+    },
+    { "sec": 120, "pct": 50, "rpm": null }
   ]
 }

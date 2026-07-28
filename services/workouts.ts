@@ -41,6 +41,7 @@ export const getUserWorkout = async (id: string): Promise<Workout | null> => {
 };
 
 export const saveUserWorkout = async (workout: Workout): Promise<string> => {
+  console.log("🚀 ~ saveUserWorkout ~ workout:", workout.segments)
   const collection = workoutsCollection();
   const ref = workout.id ? collection.doc(workout.id) : collection.doc();
 

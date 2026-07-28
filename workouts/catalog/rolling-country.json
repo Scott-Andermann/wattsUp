@@ -3,8 +3,14 @@
   "name": "Rolling Country",
   "description": "Three twelve-minute tempo blocks with short rests. Firm, but never desperate.",
   "segments": [
-    { "sec": 600, "pct": 45, "to": 70 },
-    { "reps": 3, "children": [{ "sec": 720, "pct": 80 }, { "sec": 240, "pct": 55 }] },
-    { "sec": 120, "pct": 50 }
+    { "sec": 600, "pct": 45, "to": 70, "rpm": 0 },
+    {
+      "reps": 3,
+      "children": [
+        { "sec": 720, "pct": 80, "rpm": 0 },
+        { "sec": 240, "pct": 55, "rpm": 0 }
+      ]
+    },
+    { "sec": 120, "pct": 50, "rpm": 0 }
   ]
 }

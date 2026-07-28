@@ -3,8 +3,14 @@
   "name": "Sky Ladder",
   "description": "Five four-minute climbs at VO2 max with equal rest. Breathing is the point.",
   "segments": [
-    { "sec": 900, "pct": 45, "to": 80 },
-    { "reps": 5, "children": [{ "sec": 240, "pct": 115 }, { "sec": 240, "pct": 50 }] },
-    { "sec": 300, "pct": 50 }
+    { "sec": 900, "pct": 45, "to": 80, "rpm": null },
+    {
+      "reps": 5,
+      "children": [
+        { "sec": 240, "pct": 115, "rpm": null },
+        { "sec": 240, "pct": 50, "rpm": null }
+      ]
+    },
+    { "sec": 300, "pct": 50, "rpm": null }
   ]
 }

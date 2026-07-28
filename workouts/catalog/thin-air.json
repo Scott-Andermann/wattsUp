@@ -3,8 +3,14 @@
   "name": "Thin Air",
   "description": "Five three-minute efforts above threshold with equal rest. Hard from the first one.",
   "segments": [
-    { "sec": 720, "pct": 45, "to": 80 },
-    { "reps": 5, "children": [{ "sec": 180, "pct": 118 }, { "sec": 180, "pct": 50 }] },
-    { "sec": 180, "pct": 50 }
+    { "sec": 720, "pct": 45, "to": 80, "rpm": null },
+    {
+      "reps": 5,
+      "children": [
+        { "sec": 180, "pct": 118, "rpm": null },
+        { "sec": 180, "pct": 50, "rpm": null }
+      ]
+    },
+    { "sec": 180, "pct": 50, "rpm": null }
   ]
 }

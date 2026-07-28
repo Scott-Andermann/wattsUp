@@ -3,8 +3,14 @@
   "name": "Firecracker",
   "description": "Eight one-minute maximal efforts with three minutes to recover. Go all in on each.",
   "segments": [
-    { "sec": 600, "pct": 45, "to": 80 },
-    { "reps": 8, "children": [{ "sec": 60, "pct": 140 }, { "sec": 180, "pct": 50 }] },
-    { "sec": 180, "pct": 50 }
+    { "sec": 600, "pct": 45, "to": 80, "rpm": null },
+    {
+      "reps": 8,
+      "children": [
+        { "sec": 60, "pct": 140, "rpm": null },
+        { "sec": 180, "pct": 50, "rpm": null }
+      ]
+    },
+    { "sec": 180, "pct": 50, "rpm": null }
   ]
 }

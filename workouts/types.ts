@@ -8,9 +8,9 @@ export interface RideInterval {
   id: string;
   duration: number; // seconds
   powerValue: number; // start power
-  powerEndValue?: number; // present => linear ramp from powerValue to this value
+  powerEndValue: number | null; // present => linear ramp from powerValue to this value
   powerType: PowerType;
-  targetRpm?: number;
+  targetRpm: number | null;
 }
 
 /** A repeated group. Holds intervals only — repeat blocks never nest. */

@@ -14,7 +14,7 @@ const COPY_SUFFIX = " (copy)";
 export function duplicateWorkout(
   source: Workout,
   authorUid: string,
-  newId: () => string
+  newId: () => string,
 ): Workout {
   const copyInterval = (interval: RideInterval): RideInterval => ({
     ...interval,
@@ -23,7 +23,11 @@ export function duplicateWorkout(
 
   const copySegment = (segment: WorkoutSegment): WorkoutSegment =>
     segment.kind === "interval"
-      ? { kind: "interval", id: newId(), interval: copyInterval(segment.interval) }
+      ? {
+          kind: "interval",
+          id: newId(),
+          interval: copyInterval(segment.interval),
+        }
       : {
           kind: "repeat",
           id: newId(),
@@ -35,6 +39,7 @@ export function duplicateWorkout(
   // the rest of the sequence. The test asserts `copy.id === "new0"`.
   const id = newId();
   const segments = source.segments.map(copySegment);
+  console.log("🚀 ~ duplicateWorkout ~ segments:", segments)
   const name = `${source.name}${COPY_SUFFIX}`;
 
   return {
