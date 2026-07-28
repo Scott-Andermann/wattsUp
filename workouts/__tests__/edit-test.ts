@@ -215,12 +215,15 @@ describe("updateInterval on a ramp", () => {
 
   it("clears powerEndValue back to a constant interval", () => {
     const target = ride(600, 45, 75);
+    expect("powerEndValue" in target).toBe(true);
     const result = updateInterval(workout([seg("s0", target)]), target.id, {
       powerEndValue: undefined,
     });
     const [only] = result.segments;
     if (only.kind !== "interval") throw new Error("expected an interval segment");
-    expect(only.interval.powerEndValue).toBeUndefined();
+    // Must be an absent key, not an own `undefined` value — Firestore's
+    // set() rejects the latter, and toBeUndefined() can't tell them apart.
+    expect("powerEndValue" in only.interval).toBe(false);
   });
 
   it("patches a child inside a repeat block", () => {

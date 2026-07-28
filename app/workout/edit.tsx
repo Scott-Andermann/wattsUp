@@ -235,11 +235,14 @@ export default function WorkoutEditScreen() {
                   keyboardType="numeric"
                 />
                 <Text style={styles.blockSummary}>
-                  {`× ${formatDuration(blockSec * segment.reps)}`}
+                  {`× · ${formatDuration(blockSec * segment.reps)}`}
                 </Text>
 
                 <Pressable
-                  onPress={() => apply(removeSegment(workout, segment.id))}
+                  onPress={() => {
+                    apply(removeSegment(workout, segment.id));
+                    if (selectedBlockId === segment.id) setSelectedBlockId(null);
+                  }}
                   style={styles.deleteButton}
                   testID={`delete-block-${segment.id}`}
                 >

@@ -114,7 +114,7 @@ export function addIntervalToBlock(
 export function updateRepeat(
   workout: Workout,
   blockId: string,
-  patch: { reps?: number }
+  patch: { reps: number }
 ): Workout {
   return {
     ...workout,

@@ -358,9 +358,14 @@ describe("WorkoutEditScreen", () => {
 
     await fireEvent.press(view.getByTestId("add-interval"));
 
-    // addIntervalToBlock consumes id2 for the child interval.
+    // addIntervalToBlock consumes id2 for the child interval. A top-level
+    // add (the bug this guards against) would instead call addInterval,
+    // which consumes id2 for the segment and id3 for its interval — so id3
+    // is never minted on the correct path and its absence is discriminating
+    // (unlike asserting on "id1", which is the block's own id and could
+    // never collide with an interval row regardless of which path ran).
     expect(view.getByTestId("interval-row-id2")).toBeTruthy();
-    expect(view.queryByTestId("interval-row-id1")).toBeNull();
+    expect(view.queryByTestId("interval-row-id3")).toBeNull();
 
     await fireEvent.changeText(view.getByTestId("power-id2"), "77");
     expect(view.getByTestId("power-id2").props.value).toBe("77");
@@ -379,6 +384,14 @@ describe("WorkoutEditScreen", () => {
     await fireEvent.press(view.getByTestId("delete-block-id1"));
     expect(view.queryByTestId("repeat-block-id1")).toBeNull();
     expect(view.queryByTestId("interval-row-id2")).toBeNull();
+
+    // Deleting the selected block must clear the selection. Otherwise
+    // selectedBlockId is still the removed block's id, "Add Interval" stays
+    // wired to addIntervalToBlock for a now-unknown block (a no-op), and
+    // nothing renders. Pressing it here must add a TOP-LEVEL interval:
+    // addInterval consumes id3 for the segment and id4 for its interval.
+    await fireEvent.press(view.getByTestId("add-interval"));
+    expect(view.getByTestId("interval-row-id4")).toBeTruthy();
 
     await flush();
   });
