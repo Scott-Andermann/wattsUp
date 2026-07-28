@@ -23,6 +23,7 @@ import { deleteUserWorkout } from "@/services/workouts";
 import { deriveMetadata } from "@/workouts/derive";
 import { expandWorkout } from "@/workouts/expand";
 import { isCatalogId, resolveWorkout } from "@/workouts/resolve";
+import { isGeneratedWorkout } from "@/workouts/types";
 
 /** `useLocalSearchParams` returns `string | string[] | undefined` for any param. */
 function paramId(raw: string | string[] | undefined): string {
@@ -97,7 +98,9 @@ export default function WorkoutDetailScreen() {
     );
   }
 
+  const generated = isGeneratedWorkout(workout);
   const fromCatalog = isCatalogId(workout.id);
+  const readOnly = generated || fromCatalog;
 
   const confirmDelete = () =>
     Alert.alert("Delete workout", `Delete "${workout.name}"?`, [
@@ -118,7 +121,7 @@ export default function WorkoutDetailScreen() {
           <Ionicons name="chevron-back" size={22} color={HUD.muted} />
         </Pressable>
         <Text style={styles.eyebrow}>
-          {fromCatalog ? "Library" : "My Workout"}
+          {readOnly ? "Library" : "My Workout"}
         </Text>
       </View>
 
@@ -131,48 +134,56 @@ export default function WorkoutDetailScreen() {
           <Text style={styles.description}>{workout.description}</Text>
         ) : null}
 
-        <View style={styles.chartWrap}>
-          <WorkoutProfileChart
-            intervals={intervals}
-            ftp={ftp}
-            height={140}
-            width={320}
-          />
-        </View>
-
-        <View style={styles.statsRow}>
-          <Stat
-            label="Duration"
-            value={formatDuration(meta.totalDurationSec)}
-          />
-          <Stat label="IF" value={meta.intensityFactor.toFixed(2)} />
-          <Stat label="TSS" value={String(Math.round(meta.tss))} />
-          <Stat label="Type" value={ZONE_LABELS[meta.primaryType]} />
-        </View>
-
-        <View style={styles.segmentList}>
-          {intervals.map((interval) => (
-            <View key={interval.id} style={styles.segmentRow}>
-              <Text style={styles.segmentText}>
-                {formatDuration(interval.duration)}
-              </Text>
-              <Text style={styles.segmentText}>
-                {interval.powerEndValue === undefined
-                  ? `${interval.powerValue}${interval.powerType === "percent" ? "%" : "W"}`
-                  : `${interval.powerValue} → ${interval.powerEndValue}${
-                      interval.powerType === "percent" ? "%" : "W"
-                    }`}
-              </Text>
+        {generated ? null : (
+          <>
+            <View style={styles.chartWrap}>
+              <WorkoutProfileChart
+                intervals={intervals}
+                ftp={ftp}
+                height={140}
+                width={320}
+              />
             </View>
-          ))}
-        </View>
+
+            <View style={styles.statsRow}>
+              <Stat
+                label="Duration"
+                value={formatDuration(meta.totalDurationSec)}
+              />
+              <Stat label="IF" value={meta.intensityFactor.toFixed(2)} />
+              <Stat label="TSS" value={String(Math.round(meta.tss))} />
+              <Stat label="Type" value={ZONE_LABELS[meta.primaryType]} />
+            </View>
+
+            <View style={styles.segmentList}>
+              {intervals.map((interval) => (
+                <View key={interval.id} style={styles.segmentRow}>
+                  <Text style={styles.segmentText}>
+                    {formatDuration(interval.duration)}
+                  </Text>
+                  <Text style={styles.segmentText}>
+                    {interval.powerEndValue === undefined
+                      ? `${interval.powerValue}${interval.powerType === "percent" ? "%" : "W"}`
+                      : `${interval.powerValue} → ${interval.powerEndValue}${
+                          interval.powerType === "percent" ? "%" : "W"
+                        }`}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          </>
+        )}
       </ScrollView>
 
       <View style={[styles.actions, { paddingBottom: insets.bottom + 16 }]}>
         <Pressable
           testID="start-ride"
           style={styles.primaryButton}
-          onPress={() => requestRide({ workoutId: workout.id })}
+          onPress={() =>
+            requestRide(
+              generated ? { mode: workout.mode as string } : { workoutId: workout.id }
+            )
+          }
           accessibilityRole="button"
           accessibilityLabel="Start Ride"
           hitSlop={12}
@@ -180,7 +191,7 @@ export default function WorkoutDetailScreen() {
           <Text style={styles.primaryButtonText}>Start Ride</Text>
         </Pressable>
 
-        {fromCatalog ? (
+        {generated ? null : fromCatalog ? (
           <Pressable
             testID="duplicate-and-edit"
             style={styles.secondaryButton}

@@ -33,7 +33,25 @@ describe("formatDuration", () => {
   });
 });
 
+const generatedWorkout: Workout = {
+  id: "ftp-ramp",
+  name: "FTP Ramp Test",
+  description: "TrainerRoad-style ramp test.",
+  source: "catalog",
+  segments: [],
+  mode: "ftpRamp",
+};
+
 describe("WorkoutCard", () => {
+  it("shows the description and no profile chart for a generated workout", async () => {
+    const { getByText, queryByTestId } = await render(
+      <WorkoutCard workout={generatedWorkout} ftp={250} onPress={jest.fn()} />
+    );
+    expect(getByText("FTP Ramp Test")).toBeTruthy();
+    expect(getByText("TrainerRoad-style ramp test.")).toBeTruthy();
+    expect(queryByTestId("workout-profile-chart")).toBeNull();
+  });
+
   it("shows the workout name", async () => {
     const { getByText } = await render(
       <WorkoutCard workout={workout} ftp={250} onPress={jest.fn()} />

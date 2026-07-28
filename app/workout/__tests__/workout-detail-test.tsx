@@ -88,6 +88,15 @@ const ownWorkout: Workout = {
   source: "user",
 };
 
+const generatedWorkout: Workout = {
+  id: "ftp-ramp",
+  name: "FTP Ramp Test",
+  description: "TrainerRoad-style ramp test.",
+  source: "catalog",
+  segments: [],
+  mode: "ftpRamp",
+};
+
 let queryClient: QueryClient;
 
 /**
@@ -245,6 +254,37 @@ describe("WorkoutDetailScreen", () => {
       workoutId: "catalog:antelope",
     });
     expect(mockPush).not.toHaveBeenCalled();
+
+    await flush();
+  });
+
+  it("offers Start Ride only for a generated workout, not Duplicate & Edit, Edit or Delete", async () => {
+    mockParamId = "ftp-ramp";
+    mockResolveWorkout.mockResolvedValue(generatedWorkout);
+
+    const view = await renderScreen();
+
+    await waitFor(() => expect(view.getByText("FTP Ramp Test")).toBeTruthy());
+
+    expect(view.getByTestId("start-ride")).toBeTruthy();
+    expect(view.queryByTestId("duplicate-and-edit")).toBeNull();
+    expect(view.queryByTestId("edit-workout")).toBeNull();
+    expect(view.queryByTestId("delete-workout")).toBeNull();
+
+    await flush();
+  });
+
+  it("starts a generated workout's ride by mode, not workout id", async () => {
+    mockParamId = "ftp-ramp";
+    mockResolveWorkout.mockResolvedValue(generatedWorkout);
+
+    const view = await renderScreen();
+
+    await waitFor(() => expect(view.getByText("FTP Ramp Test")).toBeTruthy());
+
+    await pressAndFlush(view.getByTestId("start-ride"));
+
+    expect(mockRequestRide).toHaveBeenCalledWith({ mode: "ftpRamp" });
 
     await flush();
   });

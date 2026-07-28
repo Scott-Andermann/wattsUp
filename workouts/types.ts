@@ -39,4 +39,14 @@ export interface Workout {
   authorUid?: string;
   createdAt?: unknown; // Firestore timestamp
   updatedAt?: unknown;
+  /**
+   * Set when the workout's intervals are generated at ride time rather than
+   * authored. A generated workout has no `segments`, no profile, and no
+   * derived metadata — the ride screen builds its intervals from the rider's
+   * own numbers when the ride starts.
+   */
+  mode?: "ftpRamp";
 }
+
+export const isGeneratedWorkout = (workout: Workout): boolean =>
+  workout.mode !== undefined;

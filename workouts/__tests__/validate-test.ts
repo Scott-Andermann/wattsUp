@@ -121,4 +121,18 @@ describe("validateWorkout", () => {
       "Power must be between 1% and 200% FTP"
     );
   });
+
+  it("accepts a generated workout with no segments", () => {
+    const generated = workout([], { name: "FTP Ramp Test", mode: "ftpRamp", source: "catalog" });
+    expect(validateWorkout(generated)).toEqual({ ok: true, errors: [] });
+  });
+
+  it("still requires a name on a generated workout", () => {
+    const generated = workout([], { name: "", mode: "ftpRamp", source: "catalog" });
+    expect(validateWorkout(generated).errors.map((e) => e.message)).toContain("Name is required");
+  });
+
+  it("still rejects an authored workout with no segments", () => {
+    expect(codes(workout([]))).toContain("Workout needs at least one interval");
+  });
 });

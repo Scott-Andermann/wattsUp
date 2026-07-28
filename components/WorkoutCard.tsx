@@ -5,6 +5,7 @@ import { WorkoutProfileChart } from "@/components/WorkoutProfileChart";
 import { HUD, HUD_MONO } from "@/constants/hud";
 import { deriveMetadata } from "@/workouts/derive";
 import { expandWorkout } from "@/workouts/expand";
+import { isGeneratedWorkout } from "@/workouts/types";
 import type { Workout } from "@/workouts/types";
 import type { Zone } from "@/workouts/zones";
 
@@ -36,6 +37,21 @@ interface Props {
 export function WorkoutCard({ workout, ftp, onPress }: Props) {
   const meta = useMemo(() => deriveMetadata(workout, ftp), [workout, ftp]);
   const intervals = useMemo(() => expandWorkout(workout), [workout]);
+
+  if (isGeneratedWorkout(workout)) {
+    return (
+      <Pressable
+        onPress={onPress}
+        testID={`workout-card-${workout.id}`}
+        style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
+      >
+        <Text style={styles.name} numberOfLines={1}>
+          {workout.name}
+        </Text>
+        <Text style={styles.stat}>{workout.description}</Text>
+      </Pressable>
+    );
+  }
 
   return (
     <Pressable

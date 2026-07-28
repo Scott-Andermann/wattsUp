@@ -1,6 +1,14 @@
 import { AUTHORED_WORKOUTS } from "@/workouts/catalog/index";
+import { ftpRampWorkout } from "@/workouts/ftpRampWorkout";
 import type { RideInterval, Workout, WorkoutSegment } from "@/workouts/types";
 import { validateWorkout } from "@/workouts/validate";
+
+/**
+ * Workouts whose intervals are generated at ride time rather than authored.
+ * The spread adds the empty `segments` the `Workout` type requires without
+ * editing `ftpRampWorkout.ts`, which another feature owns.
+ */
+const GENERATED_WORKOUTS: Workout[] = [{ ...ftpRampWorkout, segments: [] }];
 
 export const CATALOG_ID_PREFIX = "catalog:";
 
@@ -110,5 +118,5 @@ export function loadAuthored(authored: AuthoredWorkout[]): Workout[] {
  * changes only this file.
  */
 export async function loadCatalog(): Promise<Workout[]> {
-  return loadAuthored(AUTHORED_WORKOUTS);
+  return [...loadAuthored(AUTHORED_WORKOUTS), ...GENERATED_WORKOUTS];
 }

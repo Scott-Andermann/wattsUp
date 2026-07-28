@@ -106,7 +106,7 @@ describe("loadCatalog", () => {
     }
   });
 
-  it("classifies every workout as the type its filename implies", async () => {
+  it("classifies every authored workout as the type its filename implies", async () => {
     const expected: Record<string, string> = {
       "catalog:long-meadow": "endurance",
       "catalog:backroads": "endurance",
@@ -122,7 +122,9 @@ describe("loadCatalog", () => {
       "catalog:firecracker": "anaerobic",
     };
 
-    for (const workout of await loadCatalog()) {
+    // The generated FTP ramp has no segments to classify by — this rule is
+    // about the authored catalog's zone spread, not the ramp.
+    for (const workout of (await loadCatalog()).filter((w) => w.mode === undefined)) {
       expect({ id: workout.id, type: deriveMetadata(workout, 250).primaryType }).toEqual({
         id: workout.id,
         type: expected[workout.id],
@@ -145,6 +147,17 @@ describe("loadCatalog", () => {
     );
     expect(Math.min(...durations)).toBeLessThanOrEqual(1800);
     expect(Math.max(...durations)).toBeGreaterThanOrEqual(5400);
+  });
+
+  it("includes the FTP ramp test", async () => {
+    const ramp = (await loadCatalog()).find((w) => w.mode === "ftpRamp");
+    expect(ramp?.name).toBe("FTP Ramp Test");
+    expect(ramp?.segments).toEqual([]);
+  });
+
+  it("leaves every authored workout ungenerated", async () => {
+    const authored = (await loadCatalog()).filter((w) => w.mode === undefined);
+    expect(authored).toHaveLength(12);
   });
 });
 

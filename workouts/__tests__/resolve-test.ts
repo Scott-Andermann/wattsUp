@@ -41,4 +41,10 @@ describe("resolveWorkout", () => {
     mockGetUserWorkout.mockResolvedValue(null);
     expect(await resolveWorkout("gone")).toBeNull();
   });
+
+  it("resolves the FTP ramp by its own unprefixed id without touching Firestore", async () => {
+    const ramp = await resolveWorkout("ftp-ramp");
+    expect(ramp?.mode).toBe("ftpRamp");
+    expect(mockGetUserWorkout).not.toHaveBeenCalled();
+  });
 });

@@ -1,4 +1,5 @@
 import { expandWorkout } from "@/workouts/expand";
+import { isGeneratedWorkout } from "@/workouts/types";
 import type { RideInterval, Workout } from "@/workouts/types";
 
 export const MAX_NAME_LEN = 60;
@@ -71,6 +72,11 @@ export function validateWorkout(workout: Workout): ValidationResult {
       path: "name",
       message: `Name must be ${MAX_NAME_LEN} characters or fewer`,
     });
+  }
+
+  // A generated workout has no segments by design; only the name rule applies.
+  if (isGeneratedWorkout(workout)) {
+    return { ok: errors.length === 0, errors };
   }
 
   for (const segment of workout.segments) {
