@@ -13,21 +13,6 @@ export interface RideInterval {
   targetRpm: number | null;
 }
 
-/**
- * Coerce a legacy-shaped interval to the current null contract. Docs saved
- * before the undefined -> null migration have `powerEndValue`/`targetRpm`
- * absent rather than `null` — every reader relies on a strict `=== null`
- * check, so an absent (i.e. `undefined`) field must be normalized to `null`
- * before a `RideInterval` is trusted anywhere downstream. The one caller
- * that matters is `services/workouts.ts`'s `fromDoc`, the sole place raw
- * Firestore data becomes a `Workout`.
- */
-export const normalizeInterval = (interval: RideInterval): RideInterval => ({
-  ...interval,
-  powerEndValue: interval.powerEndValue ?? null,
-  targetRpm: interval.targetRpm ?? null,
-});
-
 /** A repeated group. Holds intervals only — repeat blocks never nest. */
 export interface RepeatBlock {
   kind: "repeat";

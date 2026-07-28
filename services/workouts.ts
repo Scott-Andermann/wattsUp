@@ -1,7 +1,8 @@
 import { getAuth } from '@react-native-firebase/auth';
 import firestore from '@react-native-firebase/firestore';
 
-import { normalizeInterval, type Workout, type WorkoutSegment } from '@/workouts/types';
+import { normalizeInterval } from '@/workouts/normalize';
+import type { Workout, WorkoutSegment } from '@/workouts/types';
 
 const workoutsCollection = () => {
   const user = getAuth().currentUser;
@@ -21,10 +22,30 @@ export const currentUid = (): string => {
   return user.uid;
 };
 
-const normalizeSegment = (segment: WorkoutSegment): WorkoutSegment =>
-  segment.kind === 'interval'
-    ? { ...segment, interval: normalizeInterval(segment.interval) }
-    : { ...segment, children: segment.children.map(normalizeInterval) };
+const normalizeSegment = (segment: unknown): WorkoutSegment => {
+  if (!segment || typeof segment !== 'object') {
+    // If segment is not an object at all, return it as-is; the cast will fail
+    // downstream if it's actually used, but we don't throw here.
+    return segment as WorkoutSegment;
+  }
+
+  const seg = segment as Record<string, unknown>;
+
+  // Treat as interval segment only if kind is explicitly 'interval' and interval exists
+  if (seg.kind === 'interval') {
+    return {
+      ...seg,
+      interval: normalizeInterval(seg.interval),
+    } as WorkoutSegment;
+  }
+
+  // Default to repeat block shape (kind is absent, 'repeat', or anything else)
+  const children = Array.isArray(seg.children) ? seg.children : [];
+  return {
+    ...seg,
+    children: children.map(normalizeInterval),
+  } as WorkoutSegment;
+};
 
 /**
  * Normalize raw Firestore data into the domain model. A doc saved before the

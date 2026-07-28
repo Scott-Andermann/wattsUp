@@ -1,6 +1,6 @@
 import { flattenRampsToMean, loadRideIntervals } from "@/workouts/handoff";
 import { ride, seg, workout } from "@/workouts/testing/helpers";
-import { normalizeInterval } from "@/workouts/types";
+import { normalizeInterval } from "@/workouts/normalize";
 import type { RideInterval } from "@/workouts/types";
 
 const mockResolveWorkout = jest.fn();

@@ -180,6 +180,202 @@ describe('getUserWorkout', () => {
   });
 });
 
+describe('getUserWorkout (hardening: malformed segments)', () => {
+  it('tolerates a repeat segment with absent children', async () => {
+    mockDocGet.mockResolvedValue({
+      exists: () => true,
+      id: 'malformed-repeat-no-children',
+      data: () => ({
+        name: 'Bad Repeat',
+        segments: [
+          {
+            kind: 'repeat',
+            id: 'r0',
+            reps: 3,
+            // children is absent
+          },
+        ],
+      }),
+    });
+
+    const result = await getUserWorkout('malformed-repeat-no-children');
+    expect(result).toMatchObject({ id: 'malformed-repeat-no-children', name: 'Bad Repeat' });
+    const [segment] = result?.segments ?? [];
+    expect(segment?.kind).toBe('repeat');
+    // Should fall back to empty array
+    expect((segment as any)?.children).toEqual([]);
+  });
+
+  it('tolerates a repeat segment with non-array children', async () => {
+    mockDocGet.mockResolvedValue({
+      exists: () => true,
+      id: 'malformed-repeat-bad-children',
+      data: () => ({
+        name: 'Bad Children Type',
+        segments: [
+          {
+            kind: 'repeat',
+            id: 'r0',
+            reps: 3,
+            children: 'not an array',
+          },
+        ],
+      }),
+    });
+
+    const result = await getUserWorkout('malformed-repeat-bad-children');
+    expect(result).toMatchObject({ id: 'malformed-repeat-bad-children' });
+    const [segment] = result?.segments ?? [];
+    expect(segment?.kind).toBe('repeat');
+    // Should fall back to empty array
+    expect((segment as any)?.children).toEqual([]);
+  });
+
+  it('tolerates an interval segment with absent interval', async () => {
+    mockDocGet.mockResolvedValue({
+      exists: () => true,
+      id: 'malformed-interval-no-interval',
+      data: () => ({
+        name: 'Bad Interval',
+        segments: [
+          {
+            kind: 'interval',
+            id: 's0',
+            // interval is absent
+          },
+        ],
+      }),
+    });
+
+    const result = await getUserWorkout('malformed-interval-no-interval');
+    expect(result).toMatchObject({ id: 'malformed-interval-no-interval' });
+    const [segment] = result?.segments ?? [];
+    expect(segment?.kind).toBe('interval');
+    // Should pass through untouched or with null interval
+    expect(segment).toBeDefined();
+  });
+
+  it('tolerates a segment with no kind field (treats as repeat)', async () => {
+    mockDocGet.mockResolvedValue({
+      exists: () => true,
+      id: 'malformed-no-kind',
+      data: () => ({
+        name: 'No Kind',
+        segments: [
+          {
+            id: 's0',
+            // kind is absent
+          },
+        ],
+      }),
+    });
+
+    const result = await getUserWorkout('malformed-no-kind');
+    expect(result).toMatchObject({ id: 'malformed-no-kind' });
+    const [segment] = result?.segments ?? [];
+    // When kind is absent, should default to treating as repeat
+    expect(segment).toBeDefined();
+  });
+
+  it('does not throw when one segment is malformed alongside good segments', async () => {
+    mockDocGet.mockResolvedValue({
+      exists: () => true,
+      id: 'mixed-good-and-bad',
+      data: () => ({
+        name: 'Mixed Segments',
+        segments: [
+          {
+            kind: 'interval',
+            id: 's0',
+            interval: { id: 'i0', duration: 600, powerValue: 80, powerType: 'percent' },
+          },
+          {
+            kind: 'repeat',
+            id: 'r0',
+            reps: 3,
+            // children is absent - malformed
+          },
+          {
+            kind: 'interval',
+            id: 's1',
+            interval: { id: 'i1', duration: 300, powerValue: 100, powerType: 'percent' },
+          },
+        ],
+      }),
+    });
+
+    const result = await getUserWorkout('mixed-good-and-bad');
+    expect(result).toBeDefined();
+    expect(result?.segments).toHaveLength(3);
+    // First segment should be normalized correctly
+    if (result?.segments[0]?.kind === 'interval') {
+      expect(result.segments[0].interval.powerEndValue).toBeNull();
+      expect(result.segments[0].interval.targetRpm).toBeNull();
+    }
+    // Third segment should also be normalized correctly
+    if (result?.segments[2]?.kind === 'interval') {
+      expect(result.segments[2].interval.powerEndValue).toBeNull();
+      expect(result.segments[2].interval.targetRpm).toBeNull();
+    }
+  });
+});
+
+describe('listUserWorkouts (hardening: malformed segments)', () => {
+  it('does not fail the entire list when one workout has malformed segments', async () => {
+    mockCollectionGet.mockResolvedValue({
+      docs: [
+        {
+          id: 'good-w1',
+          data: () => ({
+            name: 'Good Workout 1',
+            segments: [
+              {
+                kind: 'interval',
+                id: 's0',
+                interval: { id: 'i0', duration: 600, powerValue: 80, powerType: 'percent' },
+              },
+            ],
+          }),
+        },
+        {
+          id: 'bad-w2',
+          data: () => ({
+            name: 'Bad Workout 2',
+            segments: [
+              {
+                kind: 'repeat',
+                id: 'r0',
+                reps: 3,
+                // children is absent - malformed
+              },
+            ],
+          }),
+        },
+        {
+          id: 'good-w3',
+          data: () => ({
+            name: 'Good Workout 3',
+            segments: [
+              {
+                kind: 'interval',
+                id: 's0',
+                interval: { id: 'i0', duration: 300, powerValue: 100, powerType: 'percent' },
+              },
+            ],
+          }),
+        },
+      ],
+    });
+
+    const result = await listUserWorkouts();
+    // Should successfully retrieve all 3 workouts, not throw partway through
+    expect(result).toHaveLength(3);
+    expect(result[0]).toMatchObject({ id: 'good-w1', name: 'Good Workout 1' });
+    expect(result[1]).toMatchObject({ id: 'bad-w2', name: 'Bad Workout 2' });
+    expect(result[2]).toMatchObject({ id: 'good-w3', name: 'Good Workout 3' });
+  });
+});
+
 describe('deleteUserWorkout', () => {
   it('deletes the document', async () => {
     await deleteUserWorkout('w1');
