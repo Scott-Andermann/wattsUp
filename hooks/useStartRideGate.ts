@@ -4,13 +4,15 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTrainer } from '@/hooks/useTrainer';
 
 export type RideNavParams = Record<string, string>;
+/** Destinations this gate may push once a trainer is connected. */
+export type RidePathname = '/ride' | '/freeRide';
 
 // Rapid double-taps on the connected path must not stack two ride
 // pushes; this window only needs to cover a single tap gesture.
 const NAV_DEBOUNCE_MS = 800;
 
 /** Where the gate should land once a trainer is connected, and with what. */
-type PendingRide = { pathname: string; params: RideNavParams };
+type PendingRide = { pathname: RidePathname; params: RideNavParams };
 
 export function useStartRideGate() {
   const router = useRouter();
@@ -23,7 +25,7 @@ export function useStartRideGate() {
   const autoConnectAttempted = useRef(false);
 
   const pushRide = useCallback(
-    (pathname: string, params: RideNavParams) => {
+    (pathname: RidePathname, params: RideNavParams) => {
       navInFlight.current = true;
       if (navTimer.current) clearTimeout(navTimer.current);
       navTimer.current = setTimeout(() => {
@@ -41,7 +43,7 @@ export function useStartRideGate() {
   }, []);
 
   const requestRide = useCallback(
-    (params: RideNavParams, pathname: string = '/ride') => {
+    (params: RideNavParams, pathname: RidePathname = '/ride') => {
       if (status === 'connected') {
         if (navInFlight.current) return;
         pushRide(pathname, params);

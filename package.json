@@ -30,7 +30,8 @@
     ],
     "testPathIgnorePatterns": [
       "/node_modules/",
-      "<rootDir>/\\.worktrees/"
+      "<rootDir>/\\.worktrees/",
+      "<rootDir>/\\.claude/worktrees/"
     ]
   },
   "dependencies": {
