@@ -107,7 +107,7 @@ export default function HomeScreen() {
             </Pressable>
 
             <Pressable
-              onPress={() => requestRide({ id: "2", type: "featured" })}
+              onPress={() => requestRide({}, "/freeRide")}
               accessibilityRole="button"
               accessibilityLabel="Free ride"
               style={({ pressed }) => [
