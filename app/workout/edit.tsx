@@ -23,10 +23,15 @@ import { deriveMetadata } from "@/workouts/derive";
 import { duplicateWorkout } from "@/workouts/duplicate";
 import {
   addInterval,
+  addIntervalToBlock,
+  addRepeat,
   emptyWorkout,
+  moveChild,
   moveSegment,
   removeInterval,
+  removeSegment,
   updateInterval,
+  updateRepeat,
 } from "@/workouts/edit";
 import { expandWorkout } from "@/workouts/expand";
 import { resolveWorkout } from "@/workouts/resolve";
@@ -69,6 +74,7 @@ export default function WorkoutEditScreen() {
 
   const [workout, setWorkout] = useState<Workout>(() => emptyWorkout(newWorkoutId));
   const [dirty, setDirty] = useState(false);
+  const [selectedBlockId, setSelectedBlockId] = useState<string | null>(null);
 
   const sourceId = id ?? duplicateFrom;
   const hasSource = Boolean(sourceId);
@@ -170,29 +176,130 @@ export default function WorkoutEditScreen() {
 
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
         {workout.segments.map((segment, index) => {
-          if (segment.kind !== "interval") return null;
+          const canMoveUp = index > 0;
+          const canMoveDown = index < workout.segments.length - 1;
+
+          if (segment.kind === "interval") {
+            return (
+              <IntervalRow
+                key={segment.id}
+                interval={segment.interval}
+                error={errorFor(segment.id)}
+                canMoveUp={canMoveUp}
+                canMoveDown={canMoveDown}
+                onMove={(direction) => apply(moveSegment(workout, segment.id, direction))}
+                onChange={(patch) => apply(updateInterval(workout, segment.interval.id, patch))}
+                onDelete={() => apply(removeInterval(workout, segment.interval.id))}
+              />
+            );
+          }
+
+          const selected = selectedBlockId === segment.id;
+          const blockSec = segment.children.reduce((acc, c) => acc + c.duration, 0);
+
           return (
-            <IntervalRow
+            <View
               key={segment.id}
-              interval={segment.interval}
-              error={errorFor(segment.id)}
-              canMoveUp={index > 0}
-              canMoveDown={index < workout.segments.length - 1}
-              onMove={(direction) => apply(moveSegment(workout, segment.id, direction))}
-              onChange={(patch) => apply(updateInterval(workout, segment.interval.id, patch))}
-              onDelete={() => apply(removeInterval(workout, segment.interval.id))}
-            />
+              testID={`repeat-block-${segment.id}`}
+              style={[styles.block, selected && styles.blockSelected]}
+            >
+              <Pressable
+                testID={`repeat-header-${segment.id}`}
+                onPress={() => setSelectedBlockId(selected ? null : segment.id)}
+                style={styles.blockHeader}
+              >
+                <View style={styles.reorder}>
+                  <Pressable
+                    onPress={() => apply(moveSegment(workout, segment.id, "up"))}
+                    disabled={!canMoveUp}
+                    style={{ opacity: canMoveUp ? 1 : 0.25 }}
+                  >
+                    <Ionicons name="arrow-up" size={18} color={HUD.muted} />
+                  </Pressable>
+                  <Pressable
+                    onPress={() => apply(moveSegment(workout, segment.id, "down"))}
+                    disabled={!canMoveDown}
+                    style={{ opacity: canMoveDown ? 1 : 0.25 }}
+                  >
+                    <Ionicons name="arrow-down" size={18} color={HUD.muted} />
+                  </Pressable>
+                </View>
+
+                <TextInput
+                  testID={`reps-${segment.id}`}
+                  style={styles.repsInput}
+                  value={segment.reps.toString()}
+                  onChangeText={(text) =>
+                    apply(updateRepeat(workout, segment.id, { reps: parseInt(text, 10) || 0 }))
+                  }
+                  keyboardType="numeric"
+                />
+                <Text style={styles.blockSummary}>
+                  {`× ${formatDuration(blockSec * segment.reps)}`}
+                </Text>
+
+                <Pressable
+                  onPress={() => apply(removeSegment(workout, segment.id))}
+                  style={styles.deleteButton}
+                  testID={`delete-block-${segment.id}`}
+                >
+                  <Ionicons name="trash-outline" size={16} color={HUD.over} />
+                </Pressable>
+              </Pressable>
+
+              {errorFor(segment.id) ? (
+                <Text style={styles.error}>{errorFor(segment.id)}</Text>
+              ) : null}
+
+              {selected
+                ? segment.children.map((child, childIndex) => (
+                    <IntervalRow
+                      key={child.id}
+                      interval={child}
+                      error={errorFor(child.id)}
+                      canMoveUp={childIndex > 0}
+                      canMoveDown={childIndex < segment.children.length - 1}
+                      onMove={(direction) => apply(moveChild(workout, segment.id, child.id, direction))}
+                      onChange={(patch) => apply(updateInterval(workout, child.id, patch))}
+                      onDelete={() => apply(removeInterval(workout, child.id))}
+                    />
+                  ))
+                : null}
+            </View>
           );
         })}
 
-        <Pressable
-          testID="add-interval"
-          style={styles.addButton}
-          onPress={() => apply(addInterval(workout, newWorkoutId))}
-        >
-          <Ionicons name="add" size={18} color={HUD.accent} />
-          <Text style={styles.addButtonText}>Add Interval</Text>
-        </Pressable>
+        <View style={styles.addRow}>
+          <Pressable
+            testID="add-interval"
+            style={styles.addButton}
+            onPress={() =>
+              apply(
+                selectedBlockId
+                  ? addIntervalToBlock(workout, selectedBlockId, newWorkoutId)
+                  : addInterval(workout, newWorkoutId)
+              )
+            }
+          >
+            <Ionicons name="add" size={18} color={HUD.accent} />
+            <Text style={styles.addButtonText}>
+              {selectedBlockId ? "Add to Repeat" : "Add Interval"}
+            </Text>
+          </Pressable>
+
+          <Pressable
+            testID="add-repeat"
+            style={styles.addButton}
+            onPress={() => {
+              const next = addRepeat(workout, newWorkoutId);
+              apply(next);
+              setSelectedBlockId(next.segments[next.segments.length - 1].id);
+            }}
+          >
+            <Ionicons name="repeat" size={18} color={HUD.accent} />
+            <Text style={styles.addButtonText}>Add Repeat</Text>
+          </Pressable>
+        </View>
       </ScrollView>
 
       <View style={[styles.footer, { paddingBottom: insets.bottom + 16 }]}>
@@ -292,6 +399,29 @@ function IntervalRow({
               </Text>
             </Pressable>
           </View>
+
+          <Pressable
+            testID={`ramp-toggle-${interval.id}`}
+            onPress={() =>
+              onChange({
+                powerEndValue: interval.powerEndValue === undefined ? interval.powerValue : undefined,
+              })
+            }
+          >
+            <Text style={styles.powerToggle}>
+              {interval.powerEndValue === undefined ? "→" : "×"}
+            </Text>
+          </Pressable>
+
+          {interval.powerEndValue !== undefined ? (
+            <TextInput
+              testID={`power-end-${interval.id}`}
+              style={styles.valueInput}
+              value={interval.powerEndValue.toString()}
+              onChangeText={(text) => onChange({ powerEndValue: parseInt(text, 10) || 0 })}
+              keyboardType="numeric"
+            />
+          ) : null}
 
           <TextInput
             testID={`rpm-${interval.id}`}
@@ -420,7 +550,12 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: HUD.over,
   },
+  addRow: {
+    flexDirection: "row",
+    gap: 12,
+  },
   addButton: {
+    flex: 1,
     height: 52,
     borderRadius: 14,
     borderWidth: 1,
@@ -435,6 +570,39 @@ const styles = StyleSheet.create({
     color: HUD.accent,
     fontSize: 15,
     fontWeight: "600",
+  },
+  block: {
+    borderWidth: 1,
+    borderColor: HUD.hairline,
+    backgroundColor: HUD.surface,
+    borderRadius: 14,
+    padding: 12,
+    gap: 8,
+  },
+  blockSelected: {
+    borderColor: HUD.accent,
+  },
+  blockHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  repsInput: {
+    fontFamily: HUD_MONO,
+    fontSize: 18,
+    color: HUD.text,
+    padding: 8,
+    minWidth: 40,
+    textAlign: "center",
+    borderWidth: 1,
+    borderColor: HUD.hairline,
+    borderRadius: 8,
+  },
+  blockSummary: {
+    flex: 1,
+    fontFamily: HUD_MONO,
+    fontSize: 13,
+    color: HUD.muted,
   },
   footer: {
     paddingHorizontal: 24,

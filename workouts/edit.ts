@@ -82,6 +82,82 @@ export function removeInterval(workout: Workout, intervalId: string): Workout {
   };
 }
 
+/** Default rep count for a freshly added repeat block. */
+export const DEFAULT_REPS = 2;
+
+export function addRepeat(workout: Workout, newId: () => string): Workout {
+  const segment: WorkoutSegment = {
+    kind: "repeat",
+    id: newId(),
+    reps: DEFAULT_REPS,
+    children: [],
+  };
+
+  return { ...workout, segments: [...workout.segments, segment] };
+}
+
+export function addIntervalToBlock(
+  workout: Workout,
+  blockId: string,
+  newId: () => string
+): Workout {
+  return {
+    ...workout,
+    segments: workout.segments.map((segment) =>
+      segment.kind === "repeat" && segment.id === blockId
+        ? { ...segment, children: [...segment.children, newInterval(newId)] }
+        : segment
+    ),
+  };
+}
+
+export function updateRepeat(
+  workout: Workout,
+  blockId: string,
+  patch: { reps?: number }
+): Workout {
+  return {
+    ...workout,
+    segments: workout.segments.map((segment) =>
+      segment.kind === "repeat" && segment.id === blockId
+        ? applyPatch(segment, patch)
+        : segment
+    ),
+  };
+}
+
+export function removeSegment(workout: Workout, segmentId: string): Workout {
+  return {
+    ...workout,
+    segments: workout.segments.filter((segment) => segment.id !== segmentId),
+  };
+}
+
+/** Reorder a child inside its own block. Children never cross a block boundary. */
+export function moveChild(
+  workout: Workout,
+  blockId: string,
+  intervalId: string,
+  direction: "up" | "down"
+): Workout {
+  return {
+    ...workout,
+    segments: workout.segments.map((segment) => {
+      if (segment.kind !== "repeat" || segment.id !== blockId) return segment;
+
+      const index = segment.children.findIndex((child) => child.id === intervalId);
+      const target = direction === "up" ? index - 1 : index + 1;
+
+      if (index === -1 || target < 0 || target >= segment.children.length) return segment;
+
+      const children = [...segment.children];
+      [children[index], children[target]] = [children[target], children[index]];
+
+      return { ...segment, children };
+    }),
+  };
+}
+
 export function moveSegment(
   workout: Workout,
   segmentId: string,

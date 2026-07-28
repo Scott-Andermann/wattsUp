@@ -1,11 +1,16 @@
 import {
   addInterval,
+  addIntervalToBlock,
+  addRepeat,
   emptyWorkout,
+  moveChild,
   moveSegment,
   removeInterval,
+  removeSegment,
   updateInterval,
+  updateRepeat,
 } from "@/workouts/edit";
-import { ride, seg, workout } from "@/workouts/testing/helpers";
+import { ride, repeat, seg, workout } from "@/workouts/testing/helpers";
 import type { RideInterval } from "@/workouts/types";
 
 const counter = () => {
@@ -111,5 +116,120 @@ describe("moveSegment", () => {
   it("is a no-op for an unknown id", () => {
     const w = workout([seg("s0", ride(600, 50))]);
     expect(moveSegment(w, "missing", "up").segments.map((s) => s.id)).toEqual(["s0"]);
+  });
+});
+
+describe("addRepeat", () => {
+  it("appends an empty block with two reps", () => {
+    const result = addRepeat(workout([]), counter());
+    const [only] = result.segments;
+    if (only.kind !== "repeat") throw new Error("expected a repeat block");
+    expect(only.reps).toBe(2);
+    expect(only.children).toEqual([]);
+  });
+});
+
+describe("addIntervalToBlock", () => {
+  it("appends a child to the named block", () => {
+    const withBlock = addRepeat(workout([]), counter());
+    const blockId = withBlock.segments[0].id;
+    const result = addIntervalToBlock(withBlock, blockId, counter());
+    const [only] = result.segments;
+    if (only.kind !== "repeat") throw new Error("expected a repeat block");
+    expect(only.children).toHaveLength(1);
+    expect(only.children[0].powerValue).toBe(65);
+  });
+
+  it("leaves other segments untouched", () => {
+    const w = workout([seg("s0", ride(600, 50)), repeat("s1", 2, [])]);
+    const result = addIntervalToBlock(w, "s1", counter());
+    expect(result.segments[0]).toEqual(w.segments[0]);
+  });
+
+  it("is a no-op for an unknown block id", () => {
+    const w = workout([repeat("s0", 2, [])]);
+    expect(addIntervalToBlock(w, "missing", counter())).toEqual(w);
+  });
+});
+
+describe("updateRepeat", () => {
+  it("changes the rep count", () => {
+    const w = workout([repeat("s0", 2, [ride(120, 100)])]);
+    const block = updateRepeat(w, "s0", { reps: 5 }).segments[0];
+    if (block.kind !== "repeat") throw new Error("expected a repeat block");
+    expect(block.reps).toBe(5);
+  });
+
+  it("leaves children alone", () => {
+    const w = workout([repeat("s0", 2, [ride(120, 100)])]);
+    const block = updateRepeat(w, "s0", { reps: 5 }).segments[0];
+    if (block.kind !== "repeat") throw new Error("expected a repeat block");
+    expect(block.children).toHaveLength(1);
+  });
+});
+
+describe("removeSegment", () => {
+  it("drops a whole repeat block including its children", () => {
+    const w = workout([seg("s0", ride(600, 50)), repeat("s1", 3, [ride(120, 100)])]);
+    expect(removeSegment(w, "s1").segments.map((s) => s.id)).toEqual(["s0"]);
+  });
+});
+
+describe("moveChild", () => {
+  it("reorders within its own block", () => {
+    const a = ride(120, 100);
+    const b = ride(60, 50);
+    const w = workout([repeat("s0", 2, [a, b])]);
+    const block = moveChild(w, "s0", b.id, "up").segments[0];
+    if (block.kind !== "repeat") throw new Error("expected a repeat block");
+    expect(block.children.map((c) => c.id)).toEqual([b.id, a.id]);
+  });
+
+  it("is a no-op at the block's edge", () => {
+    const a = ride(120, 100);
+    const b = ride(60, 50);
+    const w = workout([repeat("s0", 2, [a, b])]);
+    const block = moveChild(w, "s0", a.id, "up").segments[0];
+    if (block.kind !== "repeat") throw new Error("expected a repeat block");
+    expect(block.children.map((c) => c.id)).toEqual([a.id, b.id]);
+  });
+
+  it("never moves a child out of its block", () => {
+    const a = ride(120, 100);
+    const w = workout([seg("s0", ride(600, 50)), repeat("s1", 2, [a])]);
+    const result = moveChild(w, "s1", a.id, "up");
+    expect(result.segments.map((s) => s.id)).toEqual(["s0", "s1"]);
+  });
+});
+
+describe("updateInterval on a ramp", () => {
+  it("sets powerEndValue", () => {
+    const target = ride(600, 45);
+    const result = updateInterval(workout([seg("s0", target)]), target.id, {
+      powerEndValue: 75,
+    });
+    const [only] = result.segments;
+    if (only.kind !== "interval") throw new Error("expected an interval segment");
+    expect(only.interval.powerEndValue).toBe(75);
+  });
+
+  it("clears powerEndValue back to a constant interval", () => {
+    const target = ride(600, 45, 75);
+    const result = updateInterval(workout([seg("s0", target)]), target.id, {
+      powerEndValue: undefined,
+    });
+    const [only] = result.segments;
+    if (only.kind !== "interval") throw new Error("expected an interval segment");
+    expect(only.interval.powerEndValue).toBeUndefined();
+  });
+
+  it("patches a child inside a repeat block", () => {
+    const child = ride(120, 100);
+    const result = updateInterval(workout([repeat("s0", 3, [child])]), child.id, {
+      powerValue: 110,
+    });
+    const block = result.segments[0];
+    if (block.kind !== "repeat") throw new Error("expected a repeat block");
+    expect(block.children[0].powerValue).toBe(110);
   });
 });

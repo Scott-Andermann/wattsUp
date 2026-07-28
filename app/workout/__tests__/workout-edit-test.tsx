@@ -321,4 +321,113 @@ describe("WorkoutEditScreen", () => {
 
     await flush();
   });
+
+  it("add-repeat renders an empty block with the default rep count", async () => {
+    const view = await renderScreen();
+
+    await waitFor(() => expect(view.getByTestId("workout-name")).toBeTruthy());
+    await fireEvent.press(view.getByTestId("add-repeat"));
+
+    // emptyWorkout() consumes id0; addRepeat then consumes id1 for the block.
+    expect(view.getByTestId("repeat-block-id1")).toBeTruthy();
+    expect(view.getByTestId("reps-id1").props.value).toBe("2");
+
+    await flush();
+  });
+
+  it("changing reps on a block updates its count", async () => {
+    const view = await renderScreen();
+
+    await waitFor(() => expect(view.getByTestId("workout-name")).toBeTruthy());
+    await fireEvent.press(view.getByTestId("add-repeat"));
+    expect(view.getByTestId("reps-id1")).toBeTruthy();
+
+    await fireEvent.changeText(view.getByTestId("reps-id1"), "5");
+    expect(view.getByTestId("reps-id1").props.value).toBe("5");
+
+    await flush();
+  });
+
+  it("selecting a block and adding an interval adds a child row, not a top-level one", async () => {
+    const view = await renderScreen();
+
+    await waitFor(() => expect(view.getByTestId("workout-name")).toBeTruthy());
+    // Adding a block auto-selects it, so "Add Interval" already targets it.
+    await fireEvent.press(view.getByTestId("add-repeat"));
+    expect(view.getByTestId("repeat-block-id1")).toBeTruthy();
+
+    await fireEvent.press(view.getByTestId("add-interval"));
+
+    // addIntervalToBlock consumes id2 for the child interval.
+    expect(view.getByTestId("interval-row-id2")).toBeTruthy();
+    expect(view.queryByTestId("interval-row-id1")).toBeNull();
+
+    await fireEvent.changeText(view.getByTestId("power-id2"), "77");
+    expect(view.getByTestId("power-id2").props.value).toBe("77");
+
+    await flush();
+  });
+
+  it("removing a block removes it and its children", async () => {
+    const view = await renderScreen();
+
+    await waitFor(() => expect(view.getByTestId("workout-name")).toBeTruthy());
+    await fireEvent.press(view.getByTestId("add-repeat"));
+    await fireEvent.press(view.getByTestId("add-interval"));
+    expect(view.getByTestId("interval-row-id2")).toBeTruthy();
+
+    await fireEvent.press(view.getByTestId("delete-block-id1"));
+    expect(view.queryByTestId("repeat-block-id1")).toBeNull();
+    expect(view.queryByTestId("interval-row-id2")).toBeNull();
+
+    await flush();
+  });
+
+  it("a ramp's target-to field round-trips and clearing it removes the key from the saved payload", async () => {
+    mockSaveUserWorkout.mockResolvedValue("id1");
+    const view = await renderScreen();
+
+    await waitFor(() => expect(view.getByTestId("workout-name")).toBeTruthy());
+    await fireEvent.press(view.getByTestId("add-interval"));
+    expect(view.getByTestId("interval-row-id2")).toBeTruthy();
+    expect(view.queryByTestId("power-end-id2")).toBeNull();
+
+    await fireEvent.press(view.getByTestId("ramp-toggle-id2"));
+    expect(view.getByTestId("power-end-id2")).toBeTruthy();
+
+    await fireEvent.changeText(view.getByTestId("power-end-id2"), "85");
+    expect(view.getByTestId("power-end-id2").props.value).toBe("85");
+
+    await act(async () => {
+      await fireEvent.press(view.getByTestId("save-workout"));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(mockSaveUserWorkout).toHaveBeenCalledTimes(1);
+    const [saved] = [mockSaveUserWorkout.mock.calls[0][0] as Workout];
+    const [segment] = saved.segments;
+    if (segment.kind !== "interval") throw new Error("expected an interval segment");
+    expect(segment.interval.powerEndValue).toBe(85);
+
+    // Toggling off clears the field from the row...
+    await fireEvent.press(view.getByTestId("ramp-toggle-id2"));
+    expect(view.queryByTestId("power-end-id2")).toBeNull();
+
+    mockSaveUserWorkout.mockClear();
+    await act(async () => {
+      await fireEvent.press(view.getByTestId("save-workout"));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    // ...and the cleared field must be an absent key, not an own `undefined`
+    // value: Firestore's set() rejects any payload carrying the latter, and
+    // toBeUndefined() can't distinguish the two.
+    expect(mockSaveUserWorkout).toHaveBeenCalledTimes(1);
+    const saved2 = mockSaveUserWorkout.mock.calls[0][0] as Workout;
+    const [segment2] = saved2.segments;
+    if (segment2.kind !== "interval") throw new Error("expected an interval segment");
+    expect("powerEndValue" in segment2.interval).toBe(false);
+
+    await flush();
+  });
 });
