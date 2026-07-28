@@ -98,6 +98,7 @@ const commit: RideCommit = {
   endReason: 'completed',
   records: [{ patternKey: '4x120', bestAvgWatts: 320 }],
   countsAsCompletedRide: true,
+  freeRide: false,
 };
 
 beforeEach(() => {
