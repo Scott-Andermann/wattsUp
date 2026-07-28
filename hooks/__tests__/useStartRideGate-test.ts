@@ -1,4 +1,5 @@
 import { act, renderHook } from '@testing-library/react-native';
+import { useStartRideGate } from '@/hooks/useStartRideGate';
 
 const mockPush = jest.fn();
 const mockAutoConnect = jest.fn().mockResolvedValue(undefined);
@@ -11,8 +12,6 @@ jest.mock('expo-router', () => ({
 jest.mock('@/hooks/useTrainer', () => ({
   useTrainer: () => ({ status: mockStatus, autoConnect: mockAutoConnect }),
 }));
-
-import { useStartRideGate } from '@/hooks/useStartRideGate';
 
 beforeEach(() => {
   jest.useFakeTimers();

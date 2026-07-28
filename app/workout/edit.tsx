@@ -110,7 +110,8 @@ export default function WorkoutEditScreen() {
       queryClient.invalidateQueries({ queryKey: ["userWorkouts"] });
       queryClient.invalidateQueries({ queryKey: ["workout", savedId] });
       setDirty(false);
-      router.back();
+      router.dismiss();
+      router.replace({ pathname: "/workout/[id]", params: { id: savedId } });
     },
     onError: () =>
       Alert.alert("Could not save", "Your changes are still here. Check your connection."),

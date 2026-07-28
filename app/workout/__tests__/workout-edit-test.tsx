@@ -1,6 +1,10 @@
 import { notifyManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import React from "react";
+import { getUserProfile } from "@/services/firestore";
+import type { Workout } from "@/workouts/types";
+import WorkoutEditScreen from "../edit";
+
 
 // React Query batches subscriber notifications via a scheduled macrotask by
 // default, which can land outside any act() scope in tests and flakes a
@@ -41,11 +45,6 @@ jest.mock("@/services/workouts", () => ({
 jest.mock("@/services/firestore", () => ({
   getUserProfile: jest.fn(),
 }));
-
-import { getUserProfile } from "@/services/firestore";
-import type { Workout } from "@/workouts/types";
-
-import WorkoutEditScreen from "../edit";
 
 const mockGetUserProfile = getUserProfile as jest.Mock;
 const mockResolveWorkout = jest.fn();
