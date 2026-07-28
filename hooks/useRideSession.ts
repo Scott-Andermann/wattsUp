@@ -10,11 +10,6 @@ import {
 } from '@/game/ftpRamp';
 import { buildRideCommit } from '@/game/rideCommit';
 import {
-  resolveTickDt,
-  resolveTickWatts,
-  type TimestampedSample,
-} from '@/game/rideClock';
-import {
   defaultRideConfig,
   initRideState,
   rideReducer,
@@ -33,6 +28,7 @@ import { generateStage } from '@/game/storyGenerator';
 import { embellishStage } from '@/game/storyEmbellish';
 import { stubFlavorProvider } from '@/game/stubFlavorProvider';
 import type { Landmark, RideInterval } from '@/game/types';
+import { useRideClock } from '@/hooks/useRideClock';
 import {
   commitRideOutcome,
   commitRideRecords,
@@ -41,8 +37,6 @@ import {
 import { getUserProfile } from '@/services/firestore';
 import { saveFtpResult } from '@/services/ftp';
 import type { SensorTick } from '@/services/sensors/types';
-
-const TICK_INTERVAL_MS = 1000;
 
 /**
  * Why the rider stopped early. Their stated reason outranks the detector: "I
@@ -183,36 +177,13 @@ export function useRideSession(
     };
   }, [isFtpRamp, stage]);
 
-  const sampleRef = useRef<TimestampedSample | null>(null);
-  useEffect(() => {
-    if (!lastTick) return;
-    sampleRef.current = { watts: lastTick.watts, atMs: Date.now() };
-  }, [lastTick]);
-
   const ended = state.status === 'ended';
 
-  useEffect(() => {
-    if (ended) return;
-
-    let lastTickMs = Date.now();
-    const timer = setInterval(() => {
-      const now = Date.now();
-      const dt = resolveTickDt(lastTickMs, now);
-      lastTickMs = now;
-      if (dt <= 0) return;
-
-      dispatch({
-        type: 'tick',
-        watts: resolveTickWatts(sampleRef.current, now),
-        // The reducer's tick carries hr for future use; nothing consumes it yet
-        // and no FTMS trainer in this app reports it.
-        hr: 0,
-        dt,
-      });
-    }, TICK_INTERVAL_MS);
-
-    return () => clearInterval(timer);
-  }, [ended]);
+  useRideClock(lastTick, !ended, (watts, dt) =>
+    // The reducer's tick carries hr for future use; nothing consumes it yet
+    // and no FTMS trainer in this app reports it.
+    dispatch({ type: 'tick', watts, hr: 0, dt }),
+  );
 
   // Ramp failure: the crack latch means the test is over — end immediately.
   useEffect(() => {

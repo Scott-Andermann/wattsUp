@@ -1,7 +1,8 @@
 import { getAuth } from '@react-native-firebase/auth';
 import firestore from '@react-native-firebase/firestore';
 
-import type { Workout } from '@/workouts/types';
+import { normalizeInterval } from '@/workouts/normalize';
+import type { Workout, WorkoutSegment } from '@/workouts/types';
 
 const workoutsCollection = () => {
   const user = getAuth().currentUser;
@@ -21,12 +22,50 @@ export const currentUid = (): string => {
   return user.uid;
 };
 
-const fromDoc = (id: string, data: Record<string, unknown>): Workout =>
-  ({
+const normalizeSegment = (segment: unknown): WorkoutSegment => {
+  if (!segment || typeof segment !== 'object') {
+    // If segment is not an object at all, return it as-is; the cast will fail
+    // downstream if it's actually used, but we don't throw here.
+    return segment as WorkoutSegment;
+  }
+
+  const seg = segment as Record<string, unknown>;
+
+  // Treat as interval segment only if kind is explicitly 'interval' and interval exists
+  if (seg.kind === 'interval') {
+    return {
+      ...seg,
+      interval: normalizeInterval(seg.interval),
+    } as WorkoutSegment;
+  }
+
+  // Default to repeat block shape (kind is absent, 'repeat', or anything else)
+  const children = Array.isArray(seg.children) ? seg.children : [];
+  return {
+    ...seg,
+    children: children.map(normalizeInterval),
+  } as WorkoutSegment;
+};
+
+/**
+ * Normalize raw Firestore data into the domain model. A doc saved before the
+ * undefined -> null migration has `powerEndValue`/`targetRpm` absent on its
+ * intervals rather than `null`; every reader trusts a strict `=== null`
+ * check, so those fields are coerced here, at every depth, before the cast
+ * to `Workout` — the one place raw Firestore data enters the app.
+ */
+const fromDoc = (id: string, data: Record<string, unknown>): Workout => {
+  const segments = data.segments;
+
+  return {
     ...data,
     id,
     source: 'user',
-  }) as Workout;
+    ...(Array.isArray(segments)
+      ? { segments: (segments as WorkoutSegment[]).map(normalizeSegment) }
+      : {}),
+  } as Workout;
+};
 
 export const listUserWorkouts = async (): Promise<Workout[]> => {
   const snapshot = await workoutsCollection().get();
@@ -41,7 +80,6 @@ export const getUserWorkout = async (id: string): Promise<Workout | null> => {
 };
 
 export const saveUserWorkout = async (workout: Workout): Promise<string> => {
-  console.log("🚀 ~ saveUserWorkout ~ workout:", workout.segments)
   const collection = workoutsCollection();
   const ref = workout.id ? collection.doc(workout.id) : collection.doc();
 

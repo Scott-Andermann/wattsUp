@@ -7,6 +7,13 @@ export interface RideOutcome {
   cracked: boolean;
   burnAtCrackJ: number | null;
   endReason: "completed" | "abandoned";
+  /**
+   * Optional so documents written before free ride existed still count.
+   * Free rides are excluded entirely: with no target there is no shortfall to
+   * detect, so `cracked` is structurally false even for a ride the rider blew
+   * up on — which would inflate the survived-burn lower bound.
+   */
+  freeRide?: boolean;
 }
 
 export interface CapacityEstimate {
@@ -55,7 +62,7 @@ export function estimateCapacity(
   windowDays: number = DEFAULT_WINDOW_DAYS
 ): CapacityEstimate {
   const cutoff = nowMs - windowDays * MS_PER_DAY;
-  const inWindow = outcomes.filter((o) => o.endedAtMs >= cutoff);
+  const inWindow = outcomes.filter((o) => !o.freeRide && o.endedAtMs >= cutoff);
 
   // Non-cracked rides include abandoned ones on purpose: burning 300 matches and
   // leaving early still proves the rider survived 300 matches.

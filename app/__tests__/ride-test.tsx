@@ -82,7 +82,7 @@ let mockParams: { mode?: string; workoutId?: string } = {};
 
 /** A watts-typed interval so its target is independent of any FTP mocking. */
 const LOADED_INTERVALS: RideInterval[] = [
-  { id: "solo", duration: 500, powerValue: 222, powerType: "watts" },
+  { id: "solo", duration: 500, powerValue: 222, powerEndValue: null, powerType: "watts", targetRpm: null },
 ];
 
 let queryClient: QueryClient;

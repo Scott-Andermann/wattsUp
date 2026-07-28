@@ -15,8 +15,8 @@ const workout: Workout = {
       id: "s0",
       reps: 2,
       children: [
-        { id: "c0", duration: 1200, powerValue: 90, powerType: "percent" },
-        { id: "c1", duration: 240, powerValue: 55, powerType: "percent" },
+        { id: "c0", duration: 1200, powerValue: 90, powerEndValue: null, powerType: "percent", targetRpm: null },
+        { id: "c1", duration: 240, powerValue: 55, powerEndValue: null, powerType: "percent", targetRpm: null },
       ],
     },
   ],

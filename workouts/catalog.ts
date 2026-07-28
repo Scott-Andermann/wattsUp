@@ -21,7 +21,7 @@ export interface AuthoredInterval {
   sec: number;
   pct: number;
   to?: number; // ramp end, % of FTP
-  rpm: number;
+  rpm?: number;
 }
 
 export interface AuthoredRepeat {
@@ -45,9 +45,9 @@ const toInterval = (authored: AuthoredInterval, id: string): RideInterval => ({
   id,
   duration: authored.sec,
   powerValue: authored.pct,
-  powerEndValue: authored.to ?? authored.pct,
+  powerEndValue: authored.to ?? null,
   powerType: "percent",
-  targetRpm: authored.rpm,
+  targetRpm: authored.rpm ?? null,
 });
 
 /** Expand the authoring format into a full `Workout` with generated ids. */

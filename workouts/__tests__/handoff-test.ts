@@ -1,5 +1,7 @@
 import { flattenRampsToMean, loadRideIntervals } from "@/workouts/handoff";
 import { ride, seg, workout } from "@/workouts/testing/helpers";
+import { normalizeInterval } from "@/workouts/normalize";
+import type { RideInterval } from "@/workouts/types";
 
 const mockResolveWorkout = jest.fn();
 
@@ -15,7 +17,7 @@ describe("flattenRampsToMean", () => {
   it("replaces a ramp with its mean target", () => {
     const [flat] = flattenRampsToMean([ride(600, 40, 80)]);
     expect(flat.powerValue).toBe(60);
-    expect("powerEndValue" in flat).toBe(false);
+    expect(flat.powerEndValue).toBeNull();
   });
 
   it("rounds a fractional mean", () => {
@@ -32,6 +34,23 @@ describe("flattenRampsToMean", () => {
     const [flat] = flattenRampsToMean([ride(600, 40, 80)]);
     expect(flat.duration).toBe(600);
     expect(flat.powerType).toBe("percent");
+  });
+
+  it("does not corrupt a normalized legacy interval into NaN", () => {
+    // Pre-migration Firestore shape: `powerEndValue`/`targetRpm` are
+    // genuinely absent, not `undefined` values — cast bypasses the type
+    // system to construct exactly what a legacy doc looks like on disk.
+    const legacy = {
+      id: "legacy",
+      duration: 600,
+      powerValue: 80,
+      powerType: "percent",
+    } as RideInterval;
+
+    const [flat] = flattenRampsToMean([normalizeInterval(legacy)]);
+
+    expect(flat.powerValue).toBe(80);
+    expect(flat.powerValue).not.toBeNaN();
   });
 });
 

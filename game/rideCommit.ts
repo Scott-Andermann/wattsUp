@@ -24,7 +24,10 @@ export interface RideCommit {
   endReason: "completed" | "abandoned";
   /** Only the results that beat their loaded record. */
   records: RideCommitRecord[];
+  /** Whether this ride counts toward the rider's ride tally. */
   countsAsCompletedRide: boolean;
+  /** True for an unstructured ride: no plan, no targets, no effort records. */
+  freeRide: boolean;
 }
 
 export interface BuildRideCommitOptions {
@@ -76,5 +79,6 @@ export function buildRideCommit(
       bestAvgWatts,
     })),
     countsAsCompletedRide: endReason === "completed",
+    freeRide: false,
   };
 }

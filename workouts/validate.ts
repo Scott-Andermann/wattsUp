@@ -52,7 +52,7 @@ function checkInterval(
       : ([MIN_WATTS, MAX_WATTS, WATTS_MESSAGE] as const);
 
   const targets = [interval.powerValue];
-  if (interval.powerEndValue !== undefined) targets.push(interval.powerEndValue);
+  if (interval.powerEndValue !== null) targets.push(interval.powerEndValue);
 
   for (const target of targets) {
     if (!Number.isFinite(target) || target < min || target > max) {

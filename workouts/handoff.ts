@@ -13,13 +13,12 @@ import type { RideInterval } from "@/workouts/types";
  */
 export function flattenRampsToMean(intervals: RideInterval[]): RideInterval[] {
   return intervals.map((interval) => {
-    if (interval.powerEndValue === undefined) return interval;
-
-    const { powerEndValue, ...rest } = interval;
+    if (interval.powerEndValue === null) return interval;
 
     return {
-      ...rest,
-      powerValue: Math.round((interval.powerValue + powerEndValue) / 2),
+      ...interval,
+      powerValue: Math.round((interval.powerValue + interval.powerEndValue) / 2),
+      powerEndValue: null,
     };
   });
 }

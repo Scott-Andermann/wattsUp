@@ -119,6 +119,7 @@ export const commitRideOutcome = async (commit: RideCommit): Promise<void> => {
     pausedSec: commit.pausedSec,
     elapsedSec: commit.elapsedSec,
     endReason: commit.endReason,
+    freeRide: commit.freeRide,
   };
 
   await userDoc()

@@ -59,7 +59,7 @@ const existingWorkout: Workout = {
     {
       kind: "interval",
       id: "s0",
-      interval: { id: "ri0", duration: 600, powerValue: 80, powerType: "percent" },
+      interval: { id: "ri0", duration: 600, powerValue: 80, powerEndValue: null, powerType: "percent", targetRpm: null },
     },
   ],
 };
@@ -220,7 +220,7 @@ describe("WorkoutEditScreen", () => {
     await flush();
   });
 
-  it("clearing RPM removes the key from the saved payload instead of writing undefined", async () => {
+  it("clearing RPM writes null in the saved payload instead of 0", async () => {
     mockSaveUserWorkout.mockResolvedValue("id1");
     const view = await renderScreen();
 
@@ -243,10 +243,11 @@ describe("WorkoutEditScreen", () => {
     const saved = mockSaveUserWorkout.mock.calls[0][0] as Workout;
     const [segment] = saved.segments;
     if (segment.kind !== "interval") throw new Error("expected an interval segment");
-    // A cleared field must be an absent key, not an own `undefined` value —
-    // Firestore's set() rejects any payload carrying the latter, and
-    // toBeUndefined() can't distinguish the two.
-    expect("targetRpm" in segment.interval).toBe(false);
+    // A cleared field must be an explicit `null`, not `0` and not an own
+    // `undefined` value — Firestore's set() rejects the latter, and
+    // targetRpm is a required field under the null contract, so the key is
+    // always present.
+    expect(segment.interval.targetRpm).toBeNull();
 
     await flush();
   });
@@ -437,7 +438,7 @@ describe("WorkoutEditScreen", () => {
     await flush();
   });
 
-  it("a ramp's target-to field round-trips and clearing it removes the key from the saved payload", async () => {
+  it("a ramp's target-to field round-trips and clearing it writes null in the saved payload", async () => {
     mockSaveUserWorkout.mockResolvedValue("id1");
     const view = await renderScreen();
 
@@ -473,14 +474,15 @@ describe("WorkoutEditScreen", () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
 
-    // ...and the cleared field must be an absent key, not an own `undefined`
-    // value: Firestore's set() rejects any payload carrying the latter, and
-    // toBeUndefined() can't distinguish the two.
+    // ...and the cleared field must be an explicit `null`, not an absent key:
+    // powerEndValue is a required field under the null contract, so it is
+    // always present, and Firestore's set() only rejects an own `undefined`
+    // value, never a `null` one.
     expect(mockSaveUserWorkout).toHaveBeenCalledTimes(1);
     const saved2 = mockSaveUserWorkout.mock.calls[0][0] as Workout;
     const [segment2] = saved2.segments;
     if (segment2.kind !== "interval") throw new Error("expected an interval segment");
-    expect("powerEndValue" in segment2.interval).toBe(false);
+    expect(segment2.interval.powerEndValue).toBeNull();
 
     await flush();
   });

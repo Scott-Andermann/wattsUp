@@ -162,7 +162,7 @@ export default function WorkoutDetailScreen() {
                     {formatDuration(interval.duration)}
                   </Text>
                   <Text style={styles.segmentText}>
-                    {interval.powerEndValue === undefined
+                    {interval.powerEndValue === null
                       ? `${interval.powerValue}${interval.powerType === "percent" ? "%" : "W"}`
                       : `${interval.powerValue} → ${interval.powerEndValue}${
                           interval.powerType === "percent" ? "%" : "W"

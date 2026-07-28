@@ -2,6 +2,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { formatTime } from '@/components/ride/formatTime';
+import { Stat } from '@/components/ride/SummaryStats';
 import { HUD, HUD_MONO } from '@/constants/hud';
 import { formatPatternKey } from '@/game/effortSets';
 import type { RideSession } from '@/hooks/useRideSession';
@@ -248,26 +249,6 @@ function FtpRampSummary({
   );
 }
 
-function Stat({
-  label,
-  value,
-  unit,
-}: {
-  label: string;
-  value: string;
-  unit?: string;
-}) {
-  return (
-    <View style={styles.stat}>
-      <Text style={styles.statLabel}>{label}</Text>
-      <Text style={styles.statValue}>
-        {value}
-        {unit ? <Text style={styles.statUnit}> {unit}</Text> : null}
-      </Text>
-    </View>
-  );
-}
-
 function SaveStatus({
   status,
   error,
@@ -398,35 +379,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 12,
-  },
-  stat: {
-    flexGrow: 1,
-    flexBasis: '45%',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: HUD.hairline,
-    backgroundColor: HUD.surface,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-  },
-  statLabel: {
-    fontFamily: HUD_MONO,
-    fontSize: 10,
-    letterSpacing: 2,
-    color: HUD.muted,
-    textTransform: 'uppercase',
-  },
-  statValue: {
-    marginTop: 4,
-    fontSize: 28,
-    fontWeight: '700',
-    color: HUD.text,
-    fontVariant: ['tabular-nums'],
-  },
-  statUnit: {
-    fontSize: 14,
-    fontWeight: '400',
-    color: HUD.muted,
   },
   block: {
     gap: 8,

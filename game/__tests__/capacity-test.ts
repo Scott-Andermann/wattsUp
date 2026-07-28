@@ -136,6 +136,48 @@ describe("estimateCapacity", () => {
   });
 });
 
+describe("estimateCapacity with free rides", () => {
+  const base = {
+    endedAtMs: 1_000_000,
+    ftpAtRide: 250,
+    cracked: false,
+    burnAtCrackJ: null,
+    endReason: "completed" as const,
+  };
+
+  it("ignores a free ride when setting the survived-burn lower bound", () => {
+    const estimate = estimateCapacity(
+      [
+        { ...base, rideId: "workout", totalBurnJ: 20_000 },
+        { ...base, rideId: "free", totalBurnJ: 90_000, freeRide: true },
+      ],
+      base.endedAtMs
+    );
+
+    expect(estimate.lowerJ).toBe(20_000);
+  });
+
+  it("does not count a free ride as a sample", () => {
+    const estimate = estimateCapacity(
+      [{ ...base, rideId: "free", totalBurnJ: 90_000, freeRide: true }],
+      base.endedAtMs
+    );
+
+    expect(estimate.sampleCount).toBe(0);
+    expect(estimate.lowerJ).toBeNull();
+  });
+
+  it("still counts an outcome stored before the flag existed", () => {
+    const estimate = estimateCapacity(
+      [{ ...base, rideId: "legacy", totalBurnJ: 30_000 }],
+      base.endedAtMs
+    );
+
+    expect(estimate.sampleCount).toBe(1);
+    expect(estimate.lowerJ).toBe(30_000);
+  });
+});
+
 describe("selectCapacityBracket", () => {
   it("shows nothing with no data", () => {
     const bracket = selectCapacityBracket(
