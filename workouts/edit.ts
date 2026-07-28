@@ -35,14 +35,21 @@ export function addInterval(workout: Workout, newId: () => string): Workout {
 }
 
 /**
- * Merge `patch` onto `target`. Under the null contract a cleared field is
- * expressed as `null` (RideInterval's `powerEndValue`/`targetRpm` are
- * required, so there is no key to delete), so a plain merge is exact —
- * Firestore's `set()` only ever rejects an own `undefined` value, and
- * callers here never pass one.
+ * Merge `patch` onto `target`, but DELETE keys whose patch value is
+ * explicitly `undefined` rather than spreading them in. Under the null
+ * contract a cleared field is expressed as `null` — every caller here
+ * passes that, never `undefined` — but `Partial<RideInterval>` still admits
+ * an explicit `undefined` (tsconfig sets `strict` without
+ * `exactOptionalPropertyTypes`), and Firestore's `set()` rejects any payload
+ * carrying an own `undefined` value. Scrubbing here keeps that guarantee
+ * even if a future caller doesn't hold the convention.
  */
 function applyPatch<T extends object>(target: T, patch: Partial<T>): T {
-  return { ...target, ...patch };
+  const next: T = { ...target, ...patch };
+  for (const key of Object.keys(patch) as (keyof T)[]) {
+    if (patch[key] === undefined) delete next[key];
+  }
+  return next;
 }
 
 export function updateInterval(

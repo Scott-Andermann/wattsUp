@@ -128,6 +128,56 @@ describe('getUserWorkout', () => {
     mockDocGet.mockResolvedValue({ exists: () => false });
     expect(await getUserWorkout('nope')).toBeNull();
   });
+
+  it('normalizes a legacy top-level interval whose null-contract fields are genuinely absent', async () => {
+    // Pre-migration Firestore shape: no `powerEndValue`/`targetRpm` keys at
+    // all, not `undefined` values — this is what `af634cb`-era docs actually
+    // look like on disk.
+    mockDocGet.mockResolvedValue({
+      exists: () => true,
+      id: 'legacy',
+      data: () => ({
+        name: 'Legacy',
+        segments: [
+          {
+            kind: 'interval',
+            id: 's0',
+            interval: { id: 'i0', duration: 600, powerValue: 80, powerType: 'percent' },
+          },
+        ],
+      }),
+    });
+
+    const result = await getUserWorkout('legacy');
+    const [segment] = result?.segments ?? [];
+    if (segment?.kind !== 'interval') throw new Error('expected an interval segment');
+    expect(segment.interval.powerEndValue).toBeNull();
+    expect(segment.interval.targetRpm).toBeNull();
+  });
+
+  it('normalizes a legacy interval nested inside a repeat block', async () => {
+    mockDocGet.mockResolvedValue({
+      exists: () => true,
+      id: 'legacy-repeat',
+      data: () => ({
+        name: 'Legacy Repeat',
+        segments: [
+          {
+            kind: 'repeat',
+            id: 'r0',
+            reps: 3,
+            children: [{ id: 'c0', duration: 60, powerValue: 100, powerType: 'percent' }],
+          },
+        ],
+      }),
+    });
+
+    const result = await getUserWorkout('legacy-repeat');
+    const [segment] = result?.segments ?? [];
+    if (segment?.kind !== 'repeat') throw new Error('expected a repeat block');
+    expect(segment.children[0].powerEndValue).toBeNull();
+    expect(segment.children[0].targetRpm).toBeNull();
+  });
 });
 
 describe('deleteUserWorkout', () => {

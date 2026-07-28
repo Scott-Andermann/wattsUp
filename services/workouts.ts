@@ -1,7 +1,7 @@
 import { getAuth } from '@react-native-firebase/auth';
 import firestore from '@react-native-firebase/firestore';
 
-import type { Workout } from '@/workouts/types';
+import { normalizeInterval, type Workout, type WorkoutSegment } from '@/workouts/types';
 
 const workoutsCollection = () => {
   const user = getAuth().currentUser;
@@ -21,12 +21,30 @@ export const currentUid = (): string => {
   return user.uid;
 };
 
-const fromDoc = (id: string, data: Record<string, unknown>): Workout =>
-  ({
+const normalizeSegment = (segment: WorkoutSegment): WorkoutSegment =>
+  segment.kind === 'interval'
+    ? { ...segment, interval: normalizeInterval(segment.interval) }
+    : { ...segment, children: segment.children.map(normalizeInterval) };
+
+/**
+ * Normalize raw Firestore data into the domain model. A doc saved before the
+ * undefined -> null migration has `powerEndValue`/`targetRpm` absent on its
+ * intervals rather than `null`; every reader trusts a strict `=== null`
+ * check, so those fields are coerced here, at every depth, before the cast
+ * to `Workout` — the one place raw Firestore data enters the app.
+ */
+const fromDoc = (id: string, data: Record<string, unknown>): Workout => {
+  const segments = data.segments;
+
+  return {
     ...data,
     id,
     source: 'user',
-  }) as Workout;
+    ...(Array.isArray(segments)
+      ? { segments: (segments as WorkoutSegment[]).map(normalizeSegment) }
+      : {}),
+  } as Workout;
+};
 
 export const listUserWorkouts = async (): Promise<Workout[]> => {
   const snapshot = await workoutsCollection().get();

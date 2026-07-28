@@ -424,7 +424,7 @@ function IntervalRow({
             <TextInput
               testID={`power-end-${interval.id}`}
               style={styles.valueInput}
-              value={interval.powerEndValue !== null ? interval.powerEndValue.toString() : ""}
+              value={interval.powerEndValue.toString()}
               onChangeText={(text) => onChange({ powerEndValue: parseInt(text, 10) || 0 })}
               keyboardType="numeric"
             />

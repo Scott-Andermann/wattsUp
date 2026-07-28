@@ -73,14 +73,14 @@ describe("updateInterval", () => {
     expect(second.interval.duration).toBe(300);
   });
 
-  it("writes null instead of an own undefined value, so Firestore never sees it", () => {
+  it("deletes an own undefined patch value instead of letting it reach Firestore", () => {
     const target: RideInterval = { ...ride(600, 50), targetRpm: 90 };
     const result = updateInterval(workout([seg("s0", target)]), target.id, {
-      targetRpm: null,
+      targetRpm: undefined,
     });
     const [only] = result.segments;
     if (only.kind !== "interval") throw new Error("expected an interval segment");
-    expect(only.interval.targetRpm).toBeNull();
+    expect(Object.prototype.hasOwnProperty.call(only.interval, "targetRpm")).toBe(false);
   });
 });
 
