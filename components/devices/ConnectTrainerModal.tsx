@@ -24,7 +24,7 @@ export function ConnectTrainerModal({ visible, onCancel }: Props) {
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
-          <DevicesPanel />
+          <DevicesPanel compact />
         </ScrollView>
         <Pressable
           onPress={onCancel}

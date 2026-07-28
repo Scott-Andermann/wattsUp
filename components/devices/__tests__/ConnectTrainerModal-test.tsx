@@ -2,9 +2,9 @@ import { fireEvent, render } from '@testing-library/react-native';
 import React from 'react';
 
 jest.mock('@/components/devices/DevicesPanel', () => ({
-  DevicesPanel: () => {
+  DevicesPanel: ({ compact }: { compact?: boolean }) => {
     const { Text } = require('react-native');
-    return <Text>DevicesPanel</Text>;
+    return <Text>{compact ? 'DevicesPanelCompact' : 'DevicesPanel'}</Text>;
   },
 }));
 
@@ -26,9 +26,9 @@ describe('ConnectTrainerModal', () => {
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
-  it('shows connect copy and devices panel when visible', async () => {
+  it('shows connect copy and compact devices panel when visible', async () => {
     const view = await render(<ConnectTrainerModal visible onCancel={jest.fn()} />);
     expect(view.getByText('Connect your trainer')).toBeTruthy();
-    expect(view.getByText('DevicesPanel')).toBeTruthy();
+    expect(view.getByText('DevicesPanelCompact')).toBeTruthy();
   });
 });

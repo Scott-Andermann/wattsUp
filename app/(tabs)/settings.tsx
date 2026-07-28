@@ -1,92 +1,124 @@
-import { Pressable, StyleSheet, TouchableOpacity, Alert } from 'react-native';
-import { useRouter } from 'expo-router';
 import { getAuth, signOut } from '@react-native-firebase/auth';
+import { useRouter } from 'expo-router';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DevicesPanel } from '@/components/devices/DevicesPanel';
-import ParallaxScrollView from '@/components/ParallaxScrollView';
-import { ThemedText } from '@/components/ThemedText';
-import { ThemedView } from '@/components/ThemedView';
-import { IconSymbol } from '@/components/ui/IconSymbol';
+import { HudCard } from '@/components/ride/HudCard';
+import { HUD, HUD_MONO } from '@/constants/hud';
 
 export default function SettingsScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
 
   return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#D0D0D0', dark: '#353636' }}
-      headerImage={
-        <IconSymbol
-          size={310}
-          color="#808080"
-          name="chevron.left.forwardslash.chevron.right"
-          style={styles.headerImage}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Settings</ThemedText>
-      </ThemedView>
+    <View
+      style={[
+        styles.page,
+        {
+          paddingTop: insets.top + 8,
+          paddingBottom: Math.max(insets.bottom, 12) + 56,
+        },
+      ]}
+    >
+      <HudCard>
+        <ScrollView
+          contentContainerStyle={styles.scroll}
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={styles.header}>
+            <Text style={styles.kicker}>Settings</Text>
+            <Text style={styles.title}>Your gear</Text>
+          </View>
 
-      <Pressable
-        style={[styles.profileButton, { backgroundColor: '#007AFF15' }]}
-        onPress={() => router.push('/profile')}
-      >
-        <IconSymbol name="person.fill" size={24} color="#007AFF" />
-        <ThemedText style={styles.profileButtonText}>Edit Profile</ThemedText>
-        <IconSymbol name="chevron.right" size={20} color="#007AFF" />
-      </Pressable>
+          <DevicesPanel />
 
-      <DevicesPanel />
+          <Pressable
+            onPress={() => router.push('/profile')}
+            accessibilityRole="button"
+            accessibilityLabel="Profile"
+            style={({ pressed }) => [
+              styles.profilePill,
+              pressed && styles.profilePillPressed,
+            ]}
+          >
+            <Text style={styles.profilePillText}>Profile</Text>
+          </Pressable>
 
-      <TouchableOpacity
-        style={styles.logoutButton}
-        onPress={() => {
-          signOut(getAuth()).catch((err) =>
-            Alert.alert('Error', err.message),
-          );
-        }}
-      >
-        <ThemedText style={styles.logoutText}>Sign Out</ThemedText>
-      </TouchableOpacity>
-    </ParallaxScrollView>
+          <Pressable
+            onPress={() => {
+              signOut(getAuth()).catch((err) =>
+                Alert.alert('Error', err.message),
+              );
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Sign Out"
+            style={styles.signOut}
+            hitSlop={8}
+          >
+            <Text style={styles.signOutText}>Sign Out</Text>
+          </Pressable>
+        </ScrollView>
+      </HudCard>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  headerImage: {
-    color: '#808080',
-    bottom: -90,
-    left: -35,
-    position: 'absolute',
-  },
-  titleContainer: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  logoutButton: {
-    marginTop: 20,
-    backgroundColor: '#FF3B30',
-    padding: 15,
-    borderRadius: 12,
-    alignItems: 'center',
-    marginBottom: 40,
-  },
-  logoutText: {
-    color: '#fff',
-    fontWeight: 'bold',
-    fontSize: 16,
-  },
-  profileButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 16,
-    borderRadius: 16,
-    marginVertical: 12,
-    gap: 12,
-  },
-  profileButtonText: {
+  page: {
     flex: 1,
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#007AFF',
+    backgroundColor: HUD.bg,
+    paddingHorizontal: 12,
+  },
+  scroll: {
+    paddingHorizontal: 18,
+    paddingTop: 20,
+    paddingBottom: 24,
+    gap: 20,
+  },
+  header: {
+    gap: 4,
+  },
+  kicker: {
+    fontFamily: HUD_MONO,
+    fontSize: 10,
+    letterSpacing: 2.5,
+    color: HUD.muted,
+    textTransform: 'uppercase',
+  },
+  title: {
+    fontSize: 28,
+    fontWeight: '700',
+    letterSpacing: -0.4,
+    color: HUD.text,
+  },
+  profilePill: {
+    alignSelf: 'flex-start',
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.10)',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
+  profilePillPressed: {
+    borderColor: 'rgba(245,197,24,0.35)',
+  },
+  profilePillText: {
+    fontFamily: HUD_MONO,
+    fontSize: 11,
+    letterSpacing: 1.8,
+    color: HUD.muted,
+    textTransform: 'uppercase',
+  },
+  signOut: {
+    alignSelf: 'center',
+    paddingVertical: 4,
+  },
+  signOutText: {
+    fontFamily: HUD_MONO,
+    fontSize: 11,
+    letterSpacing: 1.8,
+    color: HUD.muted,
+    textTransform: 'uppercase',
   },
 });

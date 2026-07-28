@@ -4,12 +4,17 @@ import {
   Platform,
   Pressable,
   StyleSheet,
+  Text,
   View,
 } from 'react-native';
 
-import { ThemedText } from '@/components/ThemedText';
-import { ThemedView } from '@/components/ThemedView';
+import { HUD, HUD_MONO } from '@/constants/hud';
 import { useTrainer } from '@/hooks/useTrainer';
+
+export type DevicesPanelProps = {
+  /** When true, omit the "Devices" title (parent already provides context). */
+  compact?: boolean;
+};
 
 function statusLabel(status: string): string {
   switch (status) {
@@ -32,7 +37,13 @@ function statusLabel(status: string): string {
   }
 }
 
-export function DevicesPanel() {
+function statusColor(status: string): string {
+  if (status === 'connected') return '#4ADE80';
+  if (status === 'connecting' || status === 'scanning') return HUD.accent;
+  return HUD.over;
+}
+
+export function DevicesPanel({ compact = false }: DevicesPanelProps) {
   const {
     supported,
     status,
@@ -54,133 +65,190 @@ export function DevicesPanel() {
 
   if (!supported || Platform.OS === 'web') {
     return (
-      <ThemedView style={styles.card}>
-        <ThemedText type="subtitle">Devices</ThemedText>
-        <ThemedText style={styles.hint}>
+      <View style={styles.root}>
+        {!compact ? <Text style={styles.title}>Devices</Text> : null}
+        <Text style={styles.hint}>
           Connect trainers on iOS or Android. Bluetooth LE is not available on
           web.
-        </ThemedText>
-      </ThemedView>
+        </Text>
+      </View>
     );
   }
 
   const busy = status === 'scanning' || status === 'connecting';
 
   return (
-    <ThemedView style={styles.card}>
+    <View style={styles.root}>
       <View style={styles.headerRow}>
-        <ThemedText type="subtitle">Devices</ThemedText>
-        <ThemedText style={styles.status}>{statusLabel(status)}</ThemedText>
+        {!compact ? <Text style={styles.title}>Devices</Text> : <View />}
+        <View style={styles.statusRow}>
+          <View
+            style={[styles.dot, { backgroundColor: statusColor(status) }]}
+          />
+          <Text style={styles.status}>{statusLabel(status)}</Text>
+        </View>
       </View>
 
       {errorMessage ? (
-        <ThemedText style={styles.error}>{errorMessage}</ThemedText>
+        <Text style={styles.error}>{errorMessage}</Text>
       ) : null}
 
       {connectedDevice ? (
         <View style={styles.connectedBox}>
-          <ThemedText style={styles.connectedName}>
-            {connectedDevice.name}
-          </ThemedText>
+          <Text style={styles.connectedName}>{connectedDevice.name}</Text>
           <View style={styles.row}>
             <Pressable
-              style={[styles.button, styles.secondary]}
+              style={({ pressed }) => [
+                styles.button,
+                styles.secondary,
+                pressed && styles.secondaryPressed,
+              ]}
               onPress={() => disconnect()}
+              accessibilityRole="button"
+              accessibilityLabel="Disconnect"
             >
-              <ThemedText style={styles.buttonText}>Disconnect</ThemedText>
+              <Text style={styles.secondaryButtonText}>Disconnect</Text>
             </Pressable>
             <Pressable
-              style={[styles.button, styles.danger]}
               onPress={() => forget()}
+              accessibilityRole="button"
+              accessibilityLabel="Forget"
+              hitSlop={8}
+              style={({ pressed }) => [
+                styles.linkButton,
+                pressed && styles.linkPressed,
+              ]}
             >
-              <ThemedText style={styles.buttonText}>Forget</ThemedText>
+              <Text style={styles.linkText}>Forget</Text>
             </Pressable>
           </View>
         </View>
       ) : (
-        <ThemedText style={styles.hint}>No trainer connected</ThemedText>
+        <Text style={styles.hint}>No trainer connected</Text>
       )}
 
       <View style={styles.row}>
         {status === 'scanning' ? (
           <Pressable
-            style={[styles.button, styles.secondary]}
+            style={({ pressed }) => [
+              styles.primaryButton,
+              styles.secondary,
+              pressed && styles.secondaryPressed,
+            ]}
             onPress={stopScan}
+            accessibilityRole="button"
+            accessibilityLabel="Stop scan"
           >
-            <ThemedText style={styles.buttonText}>Stop scan</ThemedText>
+            <Text style={styles.secondaryButtonText}>Stop scan</Text>
           </Pressable>
         ) : (
           <Pressable
-            style={[styles.button, styles.primary]}
+            style={({ pressed }) => [
+              styles.primaryButton,
+              pressed && styles.primaryButtonPressed,
+            ]}
             onPress={() => scan()}
             disabled={busy}
+            accessibilityRole="button"
+            accessibilityLabel="Scan for trainers"
           >
-            <ThemedText style={styles.buttonText}>Scan for trainers</ThemedText>
+            <Text style={styles.primaryButtonText}>Scan for trainers</Text>
           </Pressable>
         )}
-        {busy ? <ActivityIndicator color="#007AFF" /> : null}
+        {busy ? <ActivityIndicator color={HUD.accent} /> : null}
       </View>
 
       {devices.map((device) => (
         <View key={device.id} style={styles.deviceRow}>
           <View style={styles.deviceInfo}>
-            <ThemedText style={styles.deviceName}>{device.name}</ThemedText>
-            <ThemedText style={styles.meta}>
+            <Text style={styles.deviceName}>{device.name}</Text>
+            <Text style={styles.meta}>
               {device.rssi != null ? `${device.rssi} dBm` : 'Signal n/a'}
-            </ThemedText>
+            </Text>
           </View>
           <Pressable
-            style={[styles.button, styles.primary, styles.small]}
+            style={({ pressed }) => [
+              styles.connectButton,
+              (busy || status === 'connected') && styles.disabled,
+              pressed &&
+                !(busy || status === 'connected') &&
+                styles.connectButtonPressed,
+            ]}
             onPress={() => connect(device.id, device.name)}
             disabled={busy || status === 'connected'}
+            accessibilityRole="button"
+            accessibilityLabel={`Connect ${device.name}`}
+            hitSlop={8}
           >
-            <ThemedText style={styles.buttonText}>Connect</ThemedText>
+            <Text style={styles.connectButtonText}>Connect</Text>
           </Pressable>
         </View>
       ))}
 
       <View style={[styles.deviceRow, styles.disabledRow]}>
         <View style={styles.deviceInfo}>
-          <ThemedText style={styles.deviceName}>Heart Rate</ThemedText>
-          <ThemedText style={styles.meta}>Coming soon</ThemedText>
+          <Text style={styles.deviceName}>Heart Rate</Text>
+          <Text style={styles.meta}>Coming soon</Text>
         </View>
       </View>
-    </ThemedView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
+  root: {
     gap: 12,
-    marginVertical: 12,
-    paddingVertical: 8,
   },
   headerRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
   },
+  title: {
+    fontSize: 18,
+    fontWeight: '700',
+    letterSpacing: -0.3,
+    color: HUD.text,
+  },
+  statusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  dot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
   status: {
-    fontSize: 13,
-    color: '#888',
+    fontFamily: HUD_MONO,
+    fontSize: 10,
+    letterSpacing: 1.6,
+    color: HUD.muted,
+    textTransform: 'uppercase',
   },
   hint: {
     fontSize: 14,
-    color: '#888',
+    lineHeight: 20,
+    color: HUD.muted,
   },
   error: {
-    color: '#FF3B30',
-    fontSize: 14,
+    fontFamily: HUD_MONO,
+    fontSize: 11,
+    color: HUD.over,
   },
   connectedBox: {
-    gap: 8,
+    gap: 10,
     padding: 12,
-    borderRadius: 12,
-    backgroundColor: '#007AFF15',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: HUD.hairline,
+    backgroundColor: HUD.surface,
   },
   connectedName: {
     fontSize: 16,
     fontWeight: '600',
+    color: HUD.text,
   },
   row: {
     flexDirection: 'row',
@@ -191,33 +259,83 @@ const styles = StyleSheet.create({
   button: {
     paddingHorizontal: 14,
     paddingVertical: 10,
-    borderRadius: 10,
+    borderRadius: 12,
   },
-  small: {
+  primaryButton: {
+    flex: 1,
+    minHeight: 56,
+    borderRadius: 16,
+    backgroundColor: HUD.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+  },
+  primaryButtonPressed: {
+    backgroundColor: HUD.accentBright,
+  },
+  primaryButtonText: {
+    fontSize: 16,
+    fontWeight: '700',
+    letterSpacing: -0.2,
+    color: HUD.ink,
+  },
+  secondary: {
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.10)',
+    backgroundColor: 'rgba(255,255,255,0.05)',
+  },
+  secondaryPressed: {
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderColor: 'rgba(255,255,255,0.15)',
+  },
+  secondaryButtonText: {
+    fontFamily: HUD_MONO,
+    fontSize: 12,
+    letterSpacing: 1.4,
+    color: HUD.text,
+    textTransform: 'uppercase',
+  },
+  linkButton: {
+    paddingVertical: 8,
+    paddingHorizontal: 4,
+  },
+  linkPressed: {
+    opacity: 0.7,
+  },
+  linkText: {
+    fontFamily: HUD_MONO,
+    fontSize: 11,
+    letterSpacing: 1.6,
+    color: HUD.muted,
+    textTransform: 'uppercase',
+  },
+  connectButton: {
+    borderRadius: 999,
+    backgroundColor: HUD.accent,
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
-  primary: {
-    backgroundColor: '#007AFF',
+  connectButtonPressed: {
+    backgroundColor: HUD.accentBright,
   },
-  secondary: {
-    backgroundColor: '#3A3A3C',
+  connectButtonText: {
+    fontFamily: HUD_MONO,
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 1.4,
+    color: HUD.ink,
+    textTransform: 'uppercase',
   },
-  danger: {
-    backgroundColor: '#FF3B30',
-  },
-  buttonText: {
-    color: '#fff',
-    fontWeight: '600',
-    fontSize: 14,
+  disabled: {
+    opacity: 0.35,
   },
   deviceRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 10,
+    paddingVertical: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#333',
+    borderBottomColor: HUD.hairline,
   },
   disabledRow: {
     opacity: 0.45,
@@ -229,10 +347,14 @@ const styles = StyleSheet.create({
   deviceName: {
     fontSize: 16,
     fontWeight: '500',
+    color: HUD.text,
   },
   meta: {
-    fontSize: 12,
-    color: '#888',
+    fontFamily: HUD_MONO,
+    fontSize: 10,
+    letterSpacing: 1.2,
+    color: HUD.muted,
     marginTop: 2,
+    textTransform: 'uppercase',
   },
 });
