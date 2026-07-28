@@ -60,13 +60,17 @@ describe("useRideClock", () => {
     await act(async () => {
       jest.advanceTimersByTime(1000);
     });
+    await act(async () => {
+      jest.advanceTimersByTime(500);
+    });
     await rerender({ n: 2 });
     await act(async () => {
-      jest.advanceTimersByTime(1000);
+      jest.advanceTimersByTime(500);
     });
 
-    // Two ticks total, and the second used the latest callback — a rebuilt
-    // interval would have reset the dt baseline and dropped a tick.
+    // Verifies the interval holds a fresh callback without being rebuilt:
+    // rerender lands mid-period and the interval continues from where it was,
+    // using the new callback on the next tick.
     expect(calls).toEqual([1, 2]);
   });
 });
