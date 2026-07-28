@@ -152,4 +152,36 @@ describe('useStartRideGate', () => {
     });
     expect(mockPush).toHaveBeenCalledTimes(2);
   });
+
+  it('pushes an explicit destination when given one', async () => {
+    mockStatus = 'connected';
+    const { result } = await renderHook(() => useStartRideGate());
+
+    await act(() => {
+      result.current.requestRide({}, '/freeRide');
+    });
+
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: '/freeRide',
+      params: {},
+    });
+  });
+
+  it('remembers the destination across the connect modal', async () => {
+    const { result, rerender } = await renderHook(() => useStartRideGate());
+
+    await act(() => {
+      result.current.requestRide({}, '/freeRide');
+    });
+    expect(result.current.modalVisible).toBe(true);
+
+    mockStatus = 'connected';
+    await rerender(undefined);
+
+    expect(mockPush).toHaveBeenCalledTimes(1);
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: '/freeRide',
+      params: {},
+    });
+  });
 });

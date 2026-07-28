@@ -5,30 +5,31 @@ import { useTrainer } from '@/hooks/useTrainer';
 
 export type RideNavParams = Record<string, string>;
 
-// Rapid double-taps on the connected path must not stack two `/ride`
+// Rapid double-taps on the connected path must not stack two ride
 // pushes; this window only needs to cover a single tap gesture.
 const NAV_DEBOUNCE_MS = 800;
+
+/** Where the gate should land once a trainer is connected, and with what. */
+type PendingRide = { pathname: string; params: RideNavParams };
 
 export function useStartRideGate() {
   const router = useRouter();
   const { status, autoConnect } = useTrainer();
   const [modalVisible, setModalVisible] = useState(false);
-  const [pendingParams, setPendingParams] = useState<RideNavParams | null>(
-    null,
-  );
+  const [pending, setPending] = useState<PendingRide | null>(null);
   const navInFlight = useRef(false);
   const navTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Guards against spamming autoConnect on repeat opens of the same gate.
   const autoConnectAttempted = useRef(false);
 
   const pushRide = useCallback(
-    (params: RideNavParams) => {
+    (pathname: string, params: RideNavParams) => {
       navInFlight.current = true;
       if (navTimer.current) clearTimeout(navTimer.current);
       navTimer.current = setTimeout(() => {
         navInFlight.current = false;
       }, NAV_DEBOUNCE_MS);
-      router.push({ pathname: '/ride', params });
+      router.push({ pathname, params });
     },
     [router],
   );
@@ -40,17 +41,17 @@ export function useStartRideGate() {
   }, []);
 
   const requestRide = useCallback(
-    (params: RideNavParams) => {
+    (params: RideNavParams, pathname: string = '/ride') => {
       if (status === 'connected') {
         if (navInFlight.current) return;
-        pushRide(params);
+        pushRide(pathname, params);
         return;
       }
       if (!autoConnectAttempted.current) {
         autoConnectAttempted.current = true;
         autoConnect().catch(() => {});
       }
-      setPendingParams(params);
+      setPending({ pathname, params });
       setModalVisible(true);
     },
     [status, autoConnect, pushRide],
@@ -58,20 +59,20 @@ export function useStartRideGate() {
 
   const cancel = useCallback(() => {
     setModalVisible(false);
-    setPendingParams(null);
+    setPending(null);
     autoConnectAttempted.current = false;
   }, []);
 
   useEffect(() => {
-    if (!modalVisible || status !== 'connected' || pendingParams == null) {
+    if (!modalVisible || status !== 'connected' || pending == null) {
       return;
     }
-    const params = pendingParams;
+    const { pathname, params } = pending;
     setModalVisible(false);
-    setPendingParams(null);
+    setPending(null);
     autoConnectAttempted.current = false;
-    pushRide(params);
-  }, [modalVisible, status, pendingParams, pushRide]);
+    pushRide(pathname, params);
+  }, [modalVisible, status, pending, pushRide]);
 
   return { modalVisible, requestRide, cancel };
 }
