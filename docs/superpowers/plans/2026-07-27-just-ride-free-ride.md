@@ -72,7 +72,7 @@ The ring's colour rule, as a pure module so it can be asserted exactly without r
 - Consumes: nothing.
 - Produces: `intensityHue(watts: number, ftp: number): number`, `intensityColor(watts: number, ftp: number): string` (returns lowercase hex, e.g. `'#f3c81b'`), `zoneLabel(watts: number, ftp: number): string`, and the constants `COOL_RATIO = 0.5`, `HOT_RATIO = 1.5`, `COOL_HUE = 210`, `FTP_HUE = 48`, `HOT_HUE = 8`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Create `game/__tests__/intensityColor-test.ts`:
 
@@ -148,12 +148,12 @@ describe("zoneLabel", () => {
 });
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `npx jest --watchman=false game/__tests__/intensityColor-test.ts`
 Expected: FAIL — `Cannot find module '@/game/intensityColor'`.
 
-- [ ] **Step 3: Write the implementation**
+- [x] **Step 3: Write the implementation**
 
 Create `game/intensityColor.ts`:
 
@@ -241,12 +241,12 @@ export function zoneLabel(watts: number, ftp: number): string {
 }
 ```
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `npx jest --watchman=false game/__tests__/intensityColor-test.ts`
 Expected: PASS, 9 tests.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add game/intensityColor.ts game/__tests__/intensityColor-test.ts
@@ -265,7 +265,7 @@ git commit -m "feat: add intensity colour scale for the free ride ring"
 - Consumes: `initBudget`, `updateBudget`, `EffortBudgetConfig`, `EffortBudgetState` from `@/game/effortBudget`.
 - Produces: `FreeRideState`, `FreeRideAction`, `initFreeRideState(config: EffortBudgetConfig): FreeRideState`, `freeRideReducer(state: FreeRideState, action: FreeRideAction): FreeRideState`, `freeRideAvgWatts(state: FreeRideState): number`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Create `game/__tests__/freeRideReducer-test.ts`:
 
@@ -368,12 +368,12 @@ describe("freeRideReducer", () => {
 });
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `npx jest --watchman=false game/__tests__/freeRideReducer-test.ts`
 Expected: FAIL — `Cannot find module '@/game/freeRideReducer'`.
 
-- [ ] **Step 3: Write the implementation**
+- [x] **Step 3: Write the implementation**
 
 Create `game/freeRideReducer.ts`:
 
@@ -470,12 +470,12 @@ export function freeRideAvgWatts(state: FreeRideState): number {
 }
 ```
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `npx jest --watchman=false game/__tests__/freeRideReducer-test.ts`
 Expected: PASS, 9 tests.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add game/freeRideReducer.ts game/__tests__/freeRideReducer-test.ts
@@ -497,7 +497,7 @@ git commit -m "feat: add free ride reducer"
 - Consumes: `FreeRideState` from Task 2; `RideCommit`, `BuildRideCommitOptions` from `@/game/rideCommit`.
 - Produces: `buildFreeRideCommit(state: FreeRideState, options: BuildRideCommitOptions): RideCommit`, `FREE_RIDE_NAME = 'Just Ride'`, `FREE_RIDE_SIGNATURE = 'free'`, `MIN_COUNTED_FREE_RIDE_SEC = 300`. `RideCommit` now carries `freeRide: boolean`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Create `game/__tests__/freeRideCommit-test.ts`:
 
@@ -596,12 +596,12 @@ describe("buildFreeRideCommit", () => {
 });
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `npx jest --watchman=false game/__tests__/freeRideCommit-test.ts`
 Expected: FAIL — `Cannot find module '@/game/freeRideCommit'`.
 
-- [ ] **Step 3: Add the flag to `RideCommit`**
+- [x] **Step 3: Add the flag to `RideCommit`**
 
 In `game/rideCommit.ts`, add the field to the interface, immediately after `countsAsCompletedRide`:
 
@@ -625,7 +625,7 @@ Also update the `countsAsCompletedRide` doc. Replace the existing comment above 
   countsAsCompletedRide: boolean;
 ```
 
-- [ ] **Step 4: Write the free-ride builder**
+- [x] **Step 4: Write the free-ride builder**
 
 Create `game/freeRideCommit.ts`:
 
@@ -677,7 +677,7 @@ export function buildFreeRideCommit(
 }
 ```
 
-- [ ] **Step 5: Run tests and typecheck**
+- [x] **Step 5: Run tests and typecheck**
 
 Run: `npx jest --watchman=false game/__tests__/freeRideCommit-test.ts game/__tests__/rideCommit-test.ts`
 Expected: PASS — 8 new tests, and the existing `rideCommit` suite still green.
@@ -685,7 +685,7 @@ Expected: PASS — 8 new tests, and the existing `rideCommit` suite still green.
 Run: `npm run typecheck`
 Expected: one error — the `const commit: RideCommit` fixture at `services/__tests__/effortRecords-test.ts:85` is now missing `freeRide`. Add `freeRide: false` to that literal and re-run; expect no output.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add game/rideCommit.ts game/freeRideCommit.ts game/__tests__/freeRideCommit-test.ts
@@ -707,7 +707,7 @@ A free ride always reports `cracked: false`, including the one where the rider b
 - Consumes: `RideCommit.freeRide` from Task 3.
 - Produces: `RideOutcome.freeRide?: boolean`; `StoredRideOutcome` inherits it.
 
-- [ ] **Step 1: Write the failing capacity tests**
+- [x] **Step 1: Write the failing capacity tests**
 
 Append to `game/__tests__/capacity-test.ts`, inside the file's top level:
 
@@ -757,12 +757,12 @@ describe("estimateCapacity with free rides", () => {
 
 If `estimateCapacity` is not already imported at the top of that file, add it to the existing import from `@/game/capacity`.
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `npx jest --watchman=false game/__tests__/capacity-test.ts`
 Expected: FAIL — the first two tests, because free rides are still counted (`lowerJ` is `90000`, `sampleCount` is `1`). It may also fail to compile on the unknown `freeRide` property.
 
-- [ ] **Step 3: Add the field and the filter**
+- [x] **Step 3: Add the field and the filter**
 
 In `game/capacity.ts`, add to the `RideOutcome` interface:
 
@@ -791,12 +791,12 @@ And change the window filter in `estimateCapacity`:
   const inWindow = outcomes.filter((o) => !o.freeRide && o.endedAtMs >= cutoff);
 ```
 
-- [ ] **Step 4: Run the capacity tests**
+- [x] **Step 4: Run the capacity tests**
 
 Run: `npx jest --watchman=false game/__tests__/capacity-test.ts`
 Expected: PASS — the whole suite, including the three new tests.
 
-- [ ] **Step 5: Write the failing persistence test**
+- [x] **Step 5: Write the failing persistence test**
 
 `services/__tests__/effortRecords-test.ts` already has a module-level `const commit: RideCommit` fixture and a `setCalls` array captured from the firestore mock. Add to the existing `describe('commitRideOutcome', ...)` block:
 
@@ -814,12 +814,12 @@ Expected: PASS — the whole suite, including the three new tests.
   });
 ```
 
-- [ ] **Step 6: Run test to verify it fails**
+- [x] **Step 6: Run test to verify it fails**
 
 Run: `npx jest --watchman=false services/__tests__/effortRecords-test.ts`
 Expected: FAIL — `expect(received).toBe(true)`, received `undefined`.
 
-- [ ] **Step 7: Write the flag in `commitRideOutcome`**
+- [x] **Step 7: Write the flag in `commitRideOutcome`**
 
 In `services/effortRecords.ts`, add to the `payload` object in `commitRideOutcome`, after `endReason`:
 
@@ -828,12 +828,12 @@ In `services/effortRecords.ts`, add to the `payload` object in `commitRideOutcom
     freeRide: commit.freeRide,
 ```
 
-- [ ] **Step 8: Run tests to verify they pass**
+- [x] **Step 8: Run tests to verify they pass**
 
 Run: `npx jest --watchman=false services/__tests__/effortRecords-test.ts game/__tests__/capacity-test.ts`
 Expected: PASS, both suites.
 
-- [ ] **Step 9: Commit**
+- [x] **Step 9: Commit**
 
 ```bash
 git add game/capacity.ts services/effortRecords.ts game/__tests__/capacity-test.ts services/__tests__/effortRecords-test.ts
@@ -855,7 +855,7 @@ Both sessions need the same thing: hold the last trainer sample in a ref, fire a
 - Consumes: `resolveTickDt`, `resolveTickWatts`, `TimestampedSample` from `@/game/rideClock`; `SensorTick` from `@/services/sensors/types`.
 - Produces: `useRideClock(lastTick: SensorTick | null, active: boolean, onTick: (watts: number, dt: number) => void): void`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Create `hooks/__tests__/useRideClock-test.ts`:
 
@@ -934,12 +934,12 @@ describe("useRideClock", () => {
 });
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `npx jest --watchman=false hooks/__tests__/useRideClock-test.ts`
 Expected: FAIL — `Cannot find module '@/hooks/useRideClock'`.
 
-- [ ] **Step 3: Write the hook**
+- [x] **Step 3: Write the hook**
 
 Create `hooks/useRideClock.ts`:
 
@@ -997,12 +997,12 @@ export function useRideClock(
 }
 ```
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `npx jest --watchman=false hooks/__tests__/useRideClock-test.ts`
 Expected: PASS, 4 tests.
 
-- [ ] **Step 5: Refactor `useRideSession` onto it**
+- [x] **Step 5: Refactor `useRideSession` onto it**
 
 In `hooks/useRideSession.ts`, delete the `sampleRef` effect and the `setInterval` effect (currently lines 161-190, from `const sampleRef = useRef<TimestampedSample | null>(null);` through the closing `}, [ended]);` of the interval effect) but **keep** the `const ended = state.status === 'ended';` line that sits between them. Replace with:
 
@@ -1024,7 +1024,7 @@ import { useRideClock } from '@/hooks/useRideClock';
 
 Then remove what is now unused: the `TICK_INTERVAL_MS` const, and `resolveTickDt`, `resolveTickWatts`, `TimestampedSample` from the `@/game/rideClock` import. If nothing else in the file imports from `@/game/rideClock`, delete that import statement entirely.
 
-- [ ] **Step 6: Verify nothing regressed**
+- [x] **Step 6: Verify nothing regressed**
 
 Run: `npm run typecheck`
 Expected: no output.
@@ -1032,7 +1032,7 @@ Expected: no output.
 Run: `npm test`
 Expected: PASS — all suites, now 31 with the new one. No workout-ride test may fail.
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add hooks/useRideClock.ts hooks/__tests__/useRideClock-test.ts hooks/useRideSession.ts
@@ -1054,7 +1054,7 @@ A trainer that has gone quiet means zero watts, not the last number it sent. Cur
 - Consumes: `SAMPLE_STALE_MS` from `@/game/rideClock`; `SensorTick` from `@/services/sensors/types`.
 - Produces: `useFreshTick(lastTick: SensorTick | null): FreshTick` where `FreshTick` is `{ watts: number; cadence: number | undefined; speedKph: number | undefined; fresh: boolean }`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Create `hooks/__tests__/useFreshTick-test.ts`:
 
@@ -1112,12 +1112,12 @@ describe("useFreshTick", () => {
 });
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `npx jest --watchman=false hooks/__tests__/useFreshTick-test.ts`
 Expected: FAIL — `Cannot find module '@/hooks/useFreshTick'`.
 
-- [ ] **Step 3: Write the hook**
+- [x] **Step 3: Write the hook**
 
 Create `hooks/useFreshTick.ts`:
 
@@ -1157,12 +1157,12 @@ export function useFreshTick(lastTick: SensorTick | null): FreshTick {
 }
 ```
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `npx jest --watchman=false hooks/__tests__/useFreshTick-test.ts`
 Expected: PASS, 3 tests.
 
-- [ ] **Step 5: Use it in `app/ride.tsx`**
+- [x] **Step 5: Use it in `app/ride.tsx`**
 
 Delete this block (the `lastSampleAt` ref, its effect, the `fresh` const, and the three derived consts):
 
@@ -1187,7 +1187,7 @@ Replace with:
 
 Add the import `import { useFreshTick } from "@/hooks/useFreshTick";` and remove the now-unused `SAMPLE_STALE_MS` import from `@/game/rideClock`. Leave the surrounding comment about trainers going quiet on the hook, not the screen — it now lives in `useFreshTick`.
 
-- [ ] **Step 6: Verify nothing regressed**
+- [x] **Step 6: Verify nothing regressed**
 
 Run: `npm run typecheck`
 Expected: no output.
@@ -1195,7 +1195,7 @@ Expected: no output.
 Run: `npm test`
 Expected: PASS, all suites.
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add hooks/useFreshTick.ts hooks/__tests__/useFreshTick-test.ts app/ride.tsx
@@ -1214,7 +1214,7 @@ git commit -m "refactor: extract the stale-sample reading into useFreshTick"
 - Consumes: Task 2's reducer, Task 3's `buildFreeRideCommit`, Task 5's `useRideClock`; `defaultBudgetConfig`, `toMatches` from `@/game/effortBudget`; `DEFAULT_FTP` from `@/game/defaultWorkout`; `CommitStatus` from `@/hooks/useRideSession`; `commitRideOutcome`, `commitRideRecords` from `@/services/effortRecords`; `getUserProfile` from `@/services/firestore`.
 - Produces: `FreeRideSession` and `useFreeRideSession(lastTick: SensorTick | null): FreeRideSession`, with `end: () => void` — no argument, unlike `useRideSession.end`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Create `hooks/__tests__/useFreeRideSession-test.ts`:
 
@@ -1338,12 +1338,12 @@ describe("useFreeRideSession", () => {
 });
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `npx jest --watchman=false hooks/__tests__/useFreeRideSession-test.ts`
 Expected: FAIL — `Cannot find module '@/hooks/useFreeRideSession'`.
 
-- [ ] **Step 3: Write the hook**
+- [x] **Step 3: Write the hook**
 
 Create `hooks/useFreeRideSession.ts`:
 
@@ -1478,12 +1478,12 @@ export function useFreeRideSession(
 }
 ```
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `npx jest --watchman=false hooks/__tests__/useFreeRideSession-test.ts`
 Expected: PASS, 4 tests.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add hooks/useFreeRideSession.ts hooks/__tests__/useFreeRideSession-test.ts
@@ -1503,7 +1503,7 @@ git commit -m "feat: add free ride session hook"
 - Consumes: `intensityColor`, `zoneLabel` from Task 1.
 - Produces: `PowerRingScale = { kind: 'target'; target: number } | { kind: 'intensity'; ftp: number }`; `PowerRing` props become `{ watts: number; scale: PowerRingScale; live?: boolean }`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Create `components/ride/__tests__/PowerRing-test.tsx`:
 
@@ -1554,12 +1554,12 @@ describe("PowerRing", () => {
 });
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `npx jest --watchman=false components/ride/__tests__/PowerRing-test.tsx`
 Expected: FAIL — TypeScript rejects the `scale` prop, or the zone assertions fail.
 
-- [ ] **Step 3: Rewrite `PowerRing`**
+- [x] **Step 3: Rewrite `PowerRing`**
 
 Replace the whole of `components/ride/PowerRing.tsx` body (keep the geometry constants at the top unchanged) so the file reads:
 
@@ -1714,7 +1714,7 @@ const styles = StyleSheet.create({
 });
 ```
 
-- [ ] **Step 4: Update the workout ride's call site**
+- [x] **Step 4: Update the workout ride's call site**
 
 In `app/ride.tsx`, change:
 
@@ -1732,7 +1732,7 @@ to:
           />
 ```
 
-- [ ] **Step 5: Run tests and typecheck**
+- [x] **Step 5: Run tests and typecheck**
 
 Run: `npx jest --watchman=false components/ride/__tests__/PowerRing-test.tsx`
 Expected: PASS, 4 tests.
@@ -1740,7 +1740,7 @@ Expected: PASS, 4 tests.
 Run: `npm run typecheck`
 Expected: no output.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add components/ride/PowerRing.tsx components/ride/__tests__/PowerRing-test.tsx app/ride.tsx
@@ -1766,7 +1766,7 @@ Three pieces of `app/ride.tsx` are needed verbatim by the free-ride HUD. Extract
   - `Tile({ label, value, sub }: { label: string; value: string; sub?: string })`
   - `MetricTiles({ cadence, speedKph }: { cadence?: number; speedKph?: number })`
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Create `components/ride/__tests__/TrainerStatus-test.tsx`:
 
@@ -1827,12 +1827,12 @@ describe("MetricTiles", () => {
 });
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `npx jest --watchman=false components/ride/__tests__/TrainerStatus-test.tsx`
 Expected: FAIL — `Cannot find module '@/components/ride/TrainerStatus'`.
 
-- [ ] **Step 3: Create `TrainerStatus.tsx`**
+- [x] **Step 3: Create `TrainerStatus.tsx`**
 
 ```tsx
 import { StyleSheet, Text, View } from 'react-native';
@@ -1885,7 +1885,7 @@ const styles = StyleSheet.create({
 });
 ```
 
-- [ ] **Step 4: Create `Tile.tsx`**
+- [x] **Step 4: Create `Tile.tsx`**
 
 ```tsx
 import { StyleSheet, Text, View } from 'react-native';
@@ -1944,7 +1944,7 @@ const styles = StyleSheet.create({
 });
 ```
 
-- [ ] **Step 5: Create `MetricTiles.tsx`**
+- [x] **Step 5: Create `MetricTiles.tsx`**
 
 ```tsx
 import { StyleSheet, Text, View } from 'react-native';
@@ -2016,12 +2016,12 @@ const styles = StyleSheet.create({
 });
 ```
 
-- [ ] **Step 6: Run the component tests**
+- [x] **Step 6: Run the component tests**
 
 Run: `npx jest --watchman=false components/ride/__tests__/TrainerStatus-test.tsx`
 Expected: PASS, 6 tests.
 
-- [ ] **Step 7: Rewire `app/ride.tsx`**
+- [x] **Step 7: Rewire `app/ride.tsx`**
 
 Add the imports:
 
@@ -2115,7 +2115,7 @@ with:
 
 Finally delete the now-unused entries from the file's `StyleSheet.create`: `statusRow`, `dot`, `tile`, `metricTile`, `tileLabel`, `tileValue`, `tileSub`, `metricValue`, `metricUnit`. Keep `tileRow`, `brand`, and everything else still referenced.
 
-- [ ] **Step 8: Verify the workout ride is unchanged**
+- [x] **Step 8: Verify the workout ride is unchanged**
 
 Run: `npm run typecheck`
 Expected: no output. Any "declared but never read" error names a leftover style or import — delete it.
@@ -2123,7 +2123,7 @@ Expected: no output. Any "declared but never read" error names a leftover style 
 Run: `npm test`
 Expected: PASS, all suites.
 
-- [ ] **Step 9: Commit**
+- [x] **Step 9: Commit**
 
 ```bash
 git add components/ride/TrainerStatus.tsx components/ride/Tile.tsx components/ride/MetricTiles.tsx components/ride/__tests__/TrainerStatus-test.tsx app/ride.tsx
@@ -2143,7 +2143,7 @@ git commit -m "refactor: extract shared ride HUD components"
 **Interfaces:**
 - Produces: `ConfirmExit({ onConfirm, onCancel }: { onConfirm: () => void; onCancel: () => void })`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Create `components/ride/__tests__/ConfirmExit-test.tsx`:
 
@@ -2176,12 +2176,12 @@ describe("ConfirmExit", () => {
 });
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `npx jest --watchman=false components/ride/__tests__/ConfirmExit-test.tsx`
 Expected: FAIL — `Cannot find module '@/components/ride/ConfirmExit'`.
 
-- [ ] **Step 3: Write the component**
+- [x] **Step 3: Write the component**
 
 Create `components/ride/ConfirmExit.tsx`:
 
@@ -2293,12 +2293,12 @@ const styles = StyleSheet.create({
 });
 ```
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `npx jest --watchman=false components/ride/__tests__/ConfirmExit-test.tsx`
 Expected: PASS, 2 tests.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add components/ride/ConfirmExit.tsx components/ride/__tests__/ConfirmExit-test.tsx
@@ -2318,7 +2318,7 @@ git commit -m "feat: add a plain end-ride confirm for free rides"
 - Consumes: `FreeRideSession` from Task 7; `formatTime` from `@/components/ride/formatTime`.
 - Produces: `Stat({ label, value, unit }: { label: string; value: string; unit?: string })` from `SummaryStats.tsx`; `FreeRideSummary({ session, onDone }: { session: FreeRideSession; onDone: () => void })`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Create `components/ride/__tests__/FreeRideSummary-test.tsx`:
 
@@ -2424,12 +2424,12 @@ describe("FreeRideSummary", () => {
 });
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `npx jest --watchman=false components/ride/__tests__/FreeRideSummary-test.tsx`
 Expected: FAIL — `Cannot find module '@/components/ride/FreeRideSummary'`.
 
-- [ ] **Step 3: Extract `Stat` into `SummaryStats.tsx`**
+- [x] **Step 3: Extract `Stat` into `SummaryStats.tsx`**
 
 Create `components/ride/SummaryStats.tsx`:
 
@@ -2494,7 +2494,7 @@ const styles = StyleSheet.create({
 
 In `components/ride/RideSummary.tsx`: delete the local `Stat` function and the now-unused `stat`, `statLabel`, `statValue`, `statUnit` style entries, and add `import { Stat } from '@/components/ride/SummaryStats';`.
 
-- [ ] **Step 4: Write `FreeRideSummary.tsx`**
+- [x] **Step 4: Write `FreeRideSummary.tsx`**
 
 ```tsx
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -2670,12 +2670,12 @@ const styles = StyleSheet.create({
 });
 ```
 
-- [ ] **Step 5: Run tests to verify they pass**
+- [x] **Step 5: Run tests to verify they pass**
 
 Run: `npx jest --watchman=false components/ride/__tests__/FreeRideSummary-test.tsx components/ride/__tests__/RideSummary-test.tsx`
 Expected: PASS — 5 new tests, and the existing `RideSummary` suite still green.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add components/ride/SummaryStats.tsx components/ride/FreeRideSummary.tsx components/ride/RideSummary.tsx components/ride/__tests__/FreeRideSummary-test.tsx
@@ -2694,7 +2694,7 @@ git commit -m "feat: add free ride summary"
 - Consumes: `useFreeRideSession` (Task 7), `useFreshTick` (Task 6), `PowerRing` with `scale` (Task 8), `TrainerStatus` / `Tile` / `MetricTiles` (Task 9), `ConfirmExit` (Task 10), `FreeRideSummary` (Task 11), plus the existing `HudCard`, `RecordingGapBanner`, `useRideKeepAwake`, `useRideBackgroundGapNotice`, `useTrainer`.
 - Produces: the `/freeRide` route.
 
-- [ ] **Step 1: Write the screen**
+- [x] **Step 1: Write the screen**
 
 Create `app/freeRide.tsx`:
 
@@ -2966,7 +2966,7 @@ const styles = StyleSheet.create({
 export default FreeRideScreen;
 ```
 
-- [ ] **Step 2: Register the route**
+- [x] **Step 2: Register the route**
 
 In `app/_layout.tsx`, add a screen beside the existing `ride` entry:
 
@@ -2975,7 +2975,7 @@ In `app/_layout.tsx`, add a screen beside the existing `ride` entry:
           <Stack.Screen name="freeRide" options={{ headerShown: false }} />
 ```
 
-- [ ] **Step 3: Verify**
+- [x] **Step 3: Verify**
 
 Run: `npm run typecheck`
 Expected: no output.
@@ -2983,7 +2983,7 @@ Expected: no output.
 Run: `npm test`
 Expected: PASS, all suites.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add app/freeRide.tsx app/_layout.tsx
@@ -3003,7 +3003,7 @@ git commit -m "feat: add the free ride HUD screen"
 **Interfaces:**
 - Produces: `requestRide(params: RideNavParams, pathname?: string): void` — `pathname` defaults to `'/ride'`, so existing call sites are unaffected.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Append to the existing `describe('useStartRideGate', ...)` block in `hooks/__tests__/useStartRideGate-test.ts`:
 
@@ -3043,12 +3043,12 @@ Append to the existing `describe('useStartRideGate', ...)` block in `hooks/__tes
 
 `await rerender(undefined)` matches the arity the neighbouring tests in that file already use — passing no argument fails there.
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `npx jest --watchman=false hooks/__tests__/useStartRideGate-test.ts`
 Expected: FAIL — pushes go to `/ride`, not `/freeRide`.
 
-- [ ] **Step 3: Thread the destination through**
+- [x] **Step 3: Thread the destination through**
 
 In `hooks/useStartRideGate.ts`:
 
@@ -3112,12 +3112,12 @@ Change `cancel` to clear `pending` instead of `pendingParams`, and the forward-o
   }, [modalVisible, status, pending, pushRide]);
 ```
 
-- [ ] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass**
 
 Run: `npx jest --watchman=false hooks/__tests__/useStartRideGate-test.ts`
 Expected: PASS — the whole suite, old tests included.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add hooks/useStartRideGate.ts hooks/__tests__/useStartRideGate-test.ts
@@ -3135,7 +3135,7 @@ git commit -m "feat: let the start ride gate target a destination"
 **Interfaces:**
 - Consumes: `useStartRideGate` (Task 13), `TrainerStatus` (Task 9), `ConnectTrainerModal`, `useTrainer`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Create `app/__tests__/justRide-test.tsx`:
 
@@ -3188,12 +3188,12 @@ describe("JustRideScreen", () => {
 });
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `npx jest --watchman=false app/__tests__/justRide-test.tsx`
 Expected: FAIL — the stub renders neither the device name nor a "Start riding" button.
 
-- [ ] **Step 3: Write the launcher**
+- [x] **Step 3: Write the launcher**
 
 Replace the whole of `app/(tabs)/justRide.tsx`:
 
@@ -3297,12 +3297,12 @@ const styles = StyleSheet.create({
 export default JustRideScreen;
 ```
 
-- [ ] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass**
 
 Run: `npx jest --watchman=false app/__tests__/justRide-test.tsx`
 Expected: PASS, 2 tests.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add "app/(tabs)/justRide.tsx" app/__tests__/justRide-test.tsx
@@ -3318,7 +3318,7 @@ The button is labelled "Just Ride" with `accessibilityLabel="Free ride"` but cal
 **Files:**
 - Modify: `app/(tabs)/index.tsx:108`
 
-- [ ] **Step 1: Change the destination**
+- [x] **Step 1: Change the destination**
 
 In `app/(tabs)/index.tsx`, the Just Ride `Pressable` (the one with `accessibilityLabel="Free ride"`), change:
 
@@ -3334,7 +3334,7 @@ to:
 
 Leave the other two `requestRide` call sites — the featured-ride card and the FTP ramp — exactly as they are.
 
-- [ ] **Step 2: Verify**
+- [x] **Step 2: Verify**
 
 Run: `npm run typecheck`
 Expected: no output.
@@ -3342,7 +3342,7 @@ Expected: no output.
 Run: `npm test`
 Expected: PASS, all suites.
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add "app/(tabs)/index.tsx"
@@ -3362,7 +3362,7 @@ git commit -m "fix: route Home's Just Ride button to the free ride"
 **Interfaces:**
 - Consumes: `StoredRideOutcome.freeRide` from Task 4.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Create `app/__tests__/ride-detail-test.tsx`:
 
@@ -3441,12 +3441,12 @@ describe("RideDetailScreen", () => {
 });
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `npx jest --watchman=false app/__tests__/ride-detail-test.tsx`
 Expected: FAIL — the second test finds "Cracked", which is still rendered.
 
-- [ ] **Step 3: Gate the four fields**
+- [x] **Step 3: Gate the four fields**
 
 In `app/ride-detail.tsx`, inside the `ScrollView`, wrap the four entries. Replace:
 
@@ -3504,12 +3504,12 @@ with:
             )}
 ```
 
-- [ ] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass**
 
 Run: `npx jest --watchman=false app/__tests__/ride-detail-test.tsx`
 Expected: PASS, 2 tests.
 
-- [ ] **Step 5: Full verification**
+- [x] **Step 5: Full verification**
 
 Run: `npm run typecheck`
 Expected: no output.
@@ -3517,7 +3517,7 @@ Expected: no output.
 Run: `npm test`
 Expected: PASS, every suite.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add app/ride-detail.tsx app/__tests__/ride-detail-test.tsx
