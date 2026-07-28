@@ -17,9 +17,13 @@ import { ExitPrompt } from "@/components/ride/ExitPrompt";
 import { FlavorToast } from "@/components/ride/FlavorToast";
 import { formatTime } from "@/components/ride/formatTime";
 import { HudCard } from "@/components/ride/HudCard";
+import { MetricTiles } from "@/components/ride/MetricTiles";
 import { PowerRing } from "@/components/ride/PowerRing";
 import { RideSummary } from "@/components/ride/RideSummary";
+import { Tile } from "@/components/ride/Tile";
+import { TrainerStatus } from "@/components/ride/TrainerStatus";
 import { HUD, HUD_MONO } from "@/constants/hud";
+import { zoneLabel } from "@/game/intensityColor";
 import { useFlavorToast } from "@/hooks/useFlavorToast";
 import { useFreshTick } from "@/hooks/useFreshTick";
 import { useRideBackgroundGapNotice } from "@/hooks/useRideBackgroundGapNotice";
@@ -30,22 +34,6 @@ import { loadRideIntervals } from "@/workouts/handoff";
 import type { RideInterval } from "@/workouts/types";
 
 const TARGET_STEP_WATTS = 5;
-
-/** Coarse zone name for the power currently being held, relative to FTP. */
-function zoneLabel(watts: number, ftp: number): string {
-  const pct = watts / Math.max(ftp, 1);
-  if (pct < 0.55) return "Endurance";
-  if (pct < 0.75) return "Tempo";
-  if (pct < 0.9) return "Threshold";
-  if (pct < 1.05) return "VO2";
-  return "Anaerobic";
-}
-
-function statusColor(status: string): string {
-  if (status === "connected") return "#4ADE80";
-  if (status === "connecting" || status === "scanning") return HUD.accent;
-  return HUD.over;
-}
 
 function resolveMode(raw: string | string[] | undefined): RideMode {
   const value = Array.isArray(raw) ? raw[0] : raw;
@@ -280,17 +268,7 @@ const RideSession = ({ mode, isFtpRamp, intervals }: RideSessionProps) => {
                 </Pressable>
                 <View>
                   <Text style={styles.brand}>wattsUp</Text>
-                  <View style={styles.statusRow}>
-                    <View
-                      style={[
-                        styles.dot,
-                        { backgroundColor: statusColor(status) },
-                      ]}
-                    />
-                    <Text style={styles.brand} numberOfLines={1}>
-                      {deviceLabel}
-                    </Text>
-                  </View>
+                  <TrainerStatus status={status} label={deviceLabel} />
                 </View>
               </View>
 
@@ -334,19 +312,12 @@ const RideSession = ({ mode, isFtpRamp, intervals }: RideSessionProps) => {
           </View>
 
           <View style={styles.tileRow}>
-            <View style={styles.tile}>
-              <Text style={styles.tileLabel}>Total time</Text>
-              <Text style={styles.tileValue}>{formatTime(elapsedSec)}</Text>
-            </View>
-            <View style={styles.tile}>
-              <Text style={styles.tileLabel}>Interval time</Text>
-              <Text style={styles.tileValue}>
-                {formatTime(landmarkElapsedSec)}
-              </Text>
-              <Text style={styles.tileSub}>
-                {formatTime(landmarkRemainingSec)} left
-              </Text>
-            </View>
+            <Tile label="Total time" value={formatTime(elapsedSec)} />
+            <Tile
+              label="Interval time"
+              value={formatTime(landmarkElapsedSec)}
+              sub={`${formatTime(landmarkRemainingSec)} left`}
+            />
           </View>
 
           <PowerRing
@@ -370,22 +341,7 @@ const RideSession = ({ mode, isFtpRamp, intervals }: RideSessionProps) => {
             </View>
           </View>
 
-          <View style={styles.tileRow}>
-            <View style={styles.metricTile}>
-              <Text style={styles.tileLabel}>Cadence</Text>
-              <Text style={styles.metricValue}>
-                {cadence != null ? Math.round(cadence) : "--"}
-                <Text style={styles.metricUnit}> rpm</Text>
-              </Text>
-            </View>
-            <View style={styles.metricTile}>
-              <Text style={styles.tileLabel}>Speed</Text>
-              <Text style={styles.metricValue}>
-                {speedKph != null ? speedKph.toFixed(1) : "--"}
-                <Text style={styles.metricUnit}> kph</Text>
-              </Text>
-            </View>
-          </View>
+          <MetricTiles cadence={cadence} speedKph={speedKph} />
 
           {ergError || (errorMessage && !connected) ? (
             <Text style={styles.error}>{ergError ?? errorMessage}</Text>
@@ -508,16 +464,6 @@ const styles = StyleSheet.create({
     color: HUD.muted,
     textTransform: "uppercase",
   },
-  statusRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  dot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
   ergPill: {
     flexDirection: "row",
     alignItems: "center",
@@ -599,57 +545,6 @@ const styles = StyleSheet.create({
   tileRow: {
     flexDirection: "row",
     gap: 12,
-  },
-  tile: {
-    flex: 1,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: HUD.hairline,
-    backgroundColor: HUD.surface,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-  },
-  metricTile: {
-    flex: 1,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: HUD.hairline,
-    backgroundColor: HUD.sunken,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    alignItems: "center",
-  },
-  tileLabel: {
-    fontFamily: HUD_MONO,
-    fontSize: 10,
-    letterSpacing: 2,
-    color: HUD.muted,
-    textTransform: "uppercase",
-  },
-  tileValue: {
-    marginTop: 4,
-    fontSize: 28,
-    fontWeight: "700",
-    color: HUD.text,
-    fontVariant: ["tabular-nums"],
-  },
-  tileSub: {
-    marginTop: 4,
-    fontFamily: HUD_MONO,
-    fontSize: 11,
-    color: HUD.muted,
-  },
-  metricValue: {
-    marginTop: 2,
-    fontSize: 30,
-    fontWeight: "700",
-    color: HUD.text,
-    fontVariant: ["tabular-nums"],
-  },
-  metricUnit: {
-    fontSize: 14,
-    fontWeight: "400",
-    color: HUD.muted,
   },
   progressBlock: {
     gap: 6,
