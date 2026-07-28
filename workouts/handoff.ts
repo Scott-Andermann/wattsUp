@@ -31,5 +31,9 @@ export async function loadRideIntervals(
   const workout = await resolveWorkout(workoutId);
   if (!workout) return null;
 
-  return flattenRampsToMean(expandWorkout(workout));
+  const intervals = flattenRampsToMean(expandWorkout(workout));
+  // A workout with no segments (or an empty repeat) expands to `[]`, which
+  // `?? undefined` would let straight through — the caller falls back to
+  // `DEFAULT_WORKOUT` only on `null`, not on an empty array.
+  return intervals.length > 0 ? intervals : null;
 }

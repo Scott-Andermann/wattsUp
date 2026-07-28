@@ -2,6 +2,7 @@ import { notifyManager, QueryClient, QueryClientProvider } from "@tanstack/react
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import React from "react";
 import { Alert } from "react-native";
+import type { TestInstance } from "test-renderer";
 
 // React Query batches subscriber notifications via a scheduled macrotask by
 // default, which can land outside any act() scope in tests and flakes a
@@ -101,6 +102,14 @@ async function flush() {
   });
 }
 
+/** Presses `el` and lets the resulting state settle before the assertions run. */
+async function pressAndFlush(el: TestInstance) {
+  await act(async () => {
+    fireEvent.press(el);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+}
+
 function renderScreen() {
   return render(
     <QueryClientProvider client={queryClient}>
@@ -184,10 +193,7 @@ describe("WorkoutDetailScreen", () => {
 
     await waitFor(() => expect(view.getByText("My Ride")).toBeTruthy());
 
-    await act(async () => {
-      fireEvent.press(view.getByTestId("delete-workout"));
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
+    await pressAndFlush(view.getByTestId("delete-workout"));
 
     expect(alertSpy).toHaveBeenCalled();
     await waitFor(() => expect(mockDeleteUserWorkout).toHaveBeenCalledWith("w1"));
@@ -218,10 +224,7 @@ describe("WorkoutDetailScreen", () => {
 
     await waitFor(() => expect(view.getByText("My Ride")).toBeTruthy());
 
-    await act(async () => {
-      fireEvent.press(view.getByTestId("start-ride"));
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
+    await pressAndFlush(view.getByTestId("start-ride"));
 
     expect(mockRequestRide).toHaveBeenCalledWith({ workoutId: ownWorkout.id });
 
@@ -236,10 +239,7 @@ describe("WorkoutDetailScreen", () => {
 
     await waitFor(() => expect(view.getByText("Antelope")).toBeTruthy());
 
-    await act(async () => {
-      fireEvent.press(view.getByTestId("start-ride"));
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
+    await pressAndFlush(view.getByTestId("start-ride"));
 
     expect(mockRequestRide).toHaveBeenCalledWith({
       workoutId: "catalog:antelope",

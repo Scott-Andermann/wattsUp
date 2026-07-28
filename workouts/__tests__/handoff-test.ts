@@ -48,4 +48,9 @@ describe("loadRideIntervals", () => {
     mockResolveWorkout.mockResolvedValue(null);
     expect(await loadRideIntervals("gone")).toBeNull();
   });
+
+  it("returns null for a workout that expands to no intervals", async () => {
+    mockResolveWorkout.mockResolvedValue(workout([]));
+    expect(await loadRideIntervals("empty")).toBeNull();
+  });
 });

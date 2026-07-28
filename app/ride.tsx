@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
   Pressable,
   ScrollView,
@@ -24,6 +25,7 @@ import { useRideKeepAwake } from "@/hooks/useRideKeepAwake";
 import { useRideSession, type RideMode } from "@/hooks/useRideSession";
 import { useTrainer } from "@/hooks/useTrainer";
 import { loadRideIntervals } from "@/workouts/handoff";
+import type { RideInterval } from "@/workouts/types";
 
 const TARGET_STEP_WATTS = 5;
 
@@ -48,18 +50,78 @@ function resolveMode(raw: string | string[] | undefined): RideMode {
   return value === "ftpRamp" ? "ftpRamp" : "standard";
 }
 
+/** `useLocalSearchParams` returns `string | string[] | undefined` for any param. */
+function resolveWorkoutId(raw: string | string[] | undefined): string | undefined {
+  return Array.isArray(raw) ? raw[0] : raw;
+}
+
+/**
+ * Resolves params and loads the picked workout's intervals, then hands off to
+ * the running session only once they have arrived.
+ *
+ * `useRideSession` seeds its ride reducer from a lazy `useReducer` initializer,
+ * which React runs exactly once at mount — so mounting the session before an
+ * async `loadRideIntervals` resolves would freeze the ride on `DEFAULT_WORKOUT`
+ * even after the real intervals load. Rendering `RideSession` only once the
+ * query has settled guarantees it always mounts with its final intervals.
+ */
 const RideScreen = () => {
-  const router = useRouter();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ mode?: string; workoutId?: string }>();
   const mode = resolveMode(params.mode);
   const isFtpRamp = mode === "ftpRamp";
+  const workoutId = resolveWorkoutId(params.workoutId);
 
-  const { data: loadedIntervals } = useQuery({
-    queryKey: ["rideIntervals", params.workoutId],
-    queryFn: () => loadRideIntervals(params.workoutId as string),
-    enabled: Boolean(params.workoutId),
+  const {
+    data: loadedIntervals,
+    isPending,
+    isError,
+  } = useQuery({
+    queryKey: ["rideIntervals", workoutId],
+    queryFn: () => loadRideIntervals(workoutId as string),
+    // ftpRamp ignores `intervals` entirely, so fetching for it would be wasted.
+    enabled: Boolean(workoutId) && !isFtpRamp,
   });
+
+  useEffect(() => {
+    if (isError) {
+      Alert.alert(
+        "Couldn't load that workout",
+        "Starting the ride with the default plan instead.",
+      );
+    }
+  }, [isError]);
+
+  const waitingForWorkout = Boolean(workoutId) && !isFtpRamp && isPending;
+
+  if (waitingForWorkout) {
+    return (
+      <View
+        style={[styles.page, styles.centered, { paddingTop: insets.top + 8 }]}
+      >
+        <ActivityIndicator testID="ride-loading-spinner" color={HUD.accent} />
+      </View>
+    );
+  }
+
+  return (
+    <RideSession
+      mode={mode}
+      isFtpRamp={isFtpRamp}
+      intervals={loadedIntervals ?? undefined}
+    />
+  );
+};
+
+type RideSessionProps = {
+  mode: RideMode;
+  isFtpRamp: boolean;
+  intervals: RideInterval[] | undefined;
+};
+
+const RideSession = ({ mode, isFtpRamp, intervals }: RideSessionProps) => {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
 
   const trainer = useTrainer();
   const {
@@ -78,7 +140,7 @@ const RideScreen = () => {
     releaseErg,
   } = trainer;
 
-  const session = useRideSession(lastTick, loadedIntervals ?? undefined, {
+  const session = useRideSession(lastTick, intervals, {
     mode,
   });
   const {
@@ -389,6 +451,10 @@ const styles = StyleSheet.create({
     backgroundColor: HUD.bg,
     paddingHorizontal: 12,
     paddingBottom: 12,
+  },
+  centered: {
+    alignItems: "center",
+    justifyContent: "center",
   },
   scroll: {
     paddingHorizontal: 18,
