@@ -98,7 +98,11 @@ export function DevicesPanel({ compact = false }: DevicesPanelProps) {
           <Text style={styles.connectedName}>{connectedDevice.name}</Text>
           <View style={styles.row}>
             <Pressable
-              style={[styles.button, styles.secondary]}
+              style={({ pressed }) => [
+                styles.button,
+                styles.secondary,
+                pressed && styles.secondaryPressed,
+              ]}
               onPress={() => disconnect()}
               accessibilityRole="button"
               accessibilityLabel="Disconnect"
@@ -110,7 +114,10 @@ export function DevicesPanel({ compact = false }: DevicesPanelProps) {
               accessibilityRole="button"
               accessibilityLabel="Forget"
               hitSlop={8}
-              style={styles.linkButton}
+              style={({ pressed }) => [
+                styles.linkButton,
+                pressed && styles.linkPressed,
+              ]}
             >
               <Text style={styles.linkText}>Forget</Text>
             </Pressable>
@@ -123,7 +130,11 @@ export function DevicesPanel({ compact = false }: DevicesPanelProps) {
       <View style={styles.row}>
         {status === 'scanning' ? (
           <Pressable
-            style={[styles.primaryButton, styles.secondary]}
+            style={({ pressed }) => [
+              styles.primaryButton,
+              styles.secondary,
+              pressed && styles.secondaryPressed,
+            ]}
             onPress={stopScan}
             accessibilityRole="button"
             accessibilityLabel="Stop scan"
@@ -132,7 +143,10 @@ export function DevicesPanel({ compact = false }: DevicesPanelProps) {
           </Pressable>
         ) : (
           <Pressable
-            style={styles.primaryButton}
+            style={({ pressed }) => [
+              styles.primaryButton,
+              pressed && styles.primaryButtonPressed,
+            ]}
             onPress={() => scan()}
             disabled={busy}
             accessibilityRole="button"
@@ -153,11 +167,18 @@ export function DevicesPanel({ compact = false }: DevicesPanelProps) {
             </Text>
           </View>
           <Pressable
-            style={[styles.connectButton, (busy || status === 'connected') && styles.disabled]}
+            style={({ pressed }) => [
+              styles.connectButton,
+              (busy || status === 'connected') && styles.disabled,
+              pressed &&
+                !(busy || status === 'connected') &&
+                styles.connectButtonPressed,
+            ]}
             onPress={() => connect(device.id, device.name)}
             disabled={busy || status === 'connected'}
             accessibilityRole="button"
             accessibilityLabel={`Connect ${device.name}`}
+            hitSlop={8}
           >
             <Text style={styles.connectButtonText}>Connect</Text>
           </Pressable>
@@ -249,6 +270,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 14,
   },
+  primaryButtonPressed: {
+    backgroundColor: HUD.accentBright,
+  },
   primaryButtonText: {
     fontSize: 16,
     fontWeight: '700',
@@ -260,6 +284,10 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255,255,255,0.10)',
     backgroundColor: 'rgba(255,255,255,0.05)',
   },
+  secondaryPressed: {
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderColor: 'rgba(255,255,255,0.15)',
+  },
   secondaryButtonText: {
     fontFamily: HUD_MONO,
     fontSize: 12,
@@ -270,6 +298,9 @@ const styles = StyleSheet.create({
   linkButton: {
     paddingVertical: 8,
     paddingHorizontal: 4,
+  },
+  linkPressed: {
+    opacity: 0.7,
   },
   linkText: {
     fontFamily: HUD_MONO,
@@ -283,6 +314,9 @@ const styles = StyleSheet.create({
     backgroundColor: HUD.accent,
     paddingHorizontal: 12,
     paddingVertical: 8,
+  },
+  connectButtonPressed: {
+    backgroundColor: HUD.accentBright,
   },
   connectButtonText: {
     fontFamily: HUD_MONO,
