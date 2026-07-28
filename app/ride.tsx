@@ -20,8 +20,8 @@ import { HudCard } from "@/components/ride/HudCard";
 import { PowerRing } from "@/components/ride/PowerRing";
 import { RideSummary } from "@/components/ride/RideSummary";
 import { HUD, HUD_MONO } from "@/constants/hud";
-import { SAMPLE_STALE_MS } from "@/game/rideClock";
 import { useFlavorToast } from "@/hooks/useFlavorToast";
+import { useFreshTick } from "@/hooks/useFreshTick";
 import { useRideBackgroundGapNotice } from "@/hooks/useRideBackgroundGapNotice";
 import { useRideKeepAwake } from "@/hooks/useRideKeepAwake";
 import { useRideSession, type RideMode } from "@/hooks/useRideSession";
@@ -202,18 +202,7 @@ const RideSession = ({ mode, isFtpRamp, intervals }: RideSessionProps) => {
     }
   }, [status, reconnect]);
 
-  // Trainers go quiet when the rider stops pedalling, so a reading is only
-  // shown while it is recent — a held-over number would read as still riding.
-  const lastSampleAt = useRef(0);
-  useEffect(() => {
-    if (lastTick) lastSampleAt.current = Date.now();
-  }, [lastTick]);
-  const fresh =
-    lastTick != null && Date.now() - lastSampleAt.current <= SAMPLE_STALE_MS;
-
-  const watts = fresh ? lastTick!.watts : 0;
-  const cadence = fresh ? lastTick!.cadence : undefined;
-  const speedKph = fresh ? lastTick!.speedKph : undefined;
+  const { watts, cadence, speedKph } = useFreshTick(lastTick);
 
   const landmarkTarget = landmark?.targetWatts ?? 0;
   const target = ergEnabled ? ergTarget : landmarkTarget;
