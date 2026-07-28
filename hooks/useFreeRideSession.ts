@@ -49,10 +49,20 @@ export function useFreeRideSession(
     queryKey: ['userProfile'],
     queryFn: getUserProfile,
   });
-  const ftp = profile?.ftp && profile.ftp > 0 ? profile.ftp : DEFAULT_FTP;
+  const liveFtp = profile?.ftp && profile.ftp > 0 ? profile.ftp : DEFAULT_FTP;
 
   // Frozen at first render, as the workout path freezes its own config: a late
   // profile fetch must not re-scale a burn total that is already accumulating.
+  // Held in a ref (not just the reducer's lazy initializer) so the same
+  // frozen number can also be what we report as `ftp` and pass as
+  // `ftpAtRide` — one seed, three consumers, matching `useRideSession`'s own
+  // "where it freezes, it reports what it froze" rule.
+  const seedFtpRef = useRef<number | null>(null);
+  if (seedFtpRef.current === null) {
+    seedFtpRef.current = liveFtp;
+  }
+  const ftp = seedFtpRef.current;
+
   const [state, dispatch] = useReducer(freeRideReducer, null, () =>
     initFreeRideState(defaultBudgetConfig(ftp)),
   );
@@ -81,13 +91,13 @@ export function useFreeRideSession(
   const commit = useCallback(async () => {
     setCommitStatus('saving');
     setCommitError(null);
-    const payload = buildFreeRideCommit(stateRef.current, {
-      rideId,
-      ftpAtRide: ftp,
-      endedAtMs: Date.now(),
-    });
 
     try {
+      const payload = buildFreeRideCommit(stateRef.current, {
+        rideId,
+        ftpAtRide: ftp,
+        endedAtMs: Date.now(),
+      });
       await commitRideRecords(payload);
       await commitRideOutcome(payload);
       setCommitStatus('saved');
