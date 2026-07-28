@@ -6,6 +6,7 @@ import {
   updateInterval,
 } from "@/workouts/edit";
 import { ride, seg, workout } from "@/workouts/testing/helpers";
+import type { RideInterval } from "@/workouts/types";
 
 const counter = () => {
   let n = 0;
@@ -65,6 +66,16 @@ describe("updateInterval", () => {
     const second = result.segments[1];
     if (second.kind !== "interval") throw new Error("expected an interval segment");
     expect(second.interval.duration).toBe(300);
+  });
+
+  it("deletes the key instead of setting it to undefined, so Firestore never sees it", () => {
+    const target: RideInterval = { ...ride(600, 50), targetRpm: 90 };
+    const result = updateInterval(workout([seg("s0", target)]), target.id, {
+      targetRpm: undefined,
+    });
+    const [only] = result.segments;
+    if (only.kind !== "interval") throw new Error("expected an interval segment");
+    expect("targetRpm" in only.interval).toBe(false);
   });
 });
 

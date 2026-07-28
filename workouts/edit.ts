@@ -32,13 +32,30 @@ export function addInterval(workout: Workout, newId: () => string): Workout {
   return { ...workout, segments: [...workout.segments, segment] };
 }
 
+/**
+ * Merge `patch` onto `target`, but DELETE keys whose patch value is
+ * explicitly `undefined` rather than spreading them in. `{ ...target,
+ * ...patch }` creates an own `key: undefined` property for a cleared
+ * optional field (e.g. RPM), and Firestore's `set()` rejects any payload
+ * that carries an own `undefined` value. Deleting keeps callers free to
+ * express "clear this field" as `{ field: undefined }` without knowing
+ * about the storage layer's constraints.
+ */
+function applyPatch<T extends object>(target: T, patch: Partial<T>): T {
+  const next: T = { ...target, ...patch };
+  for (const key of Object.keys(patch) as (keyof T)[]) {
+    if (patch[key] === undefined) delete next[key];
+  }
+  return next;
+}
+
 export function updateInterval(
   workout: Workout,
   intervalId: string,
   patch: Partial<RideInterval>
 ): Workout {
   const patchInterval = (interval: RideInterval): RideInterval =>
-    interval.id === intervalId ? { ...interval, ...patch } : interval;
+    interval.id === intervalId ? applyPatch(interval, patch) : interval;
 
   return {
     ...workout,

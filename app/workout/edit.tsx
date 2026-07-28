@@ -2,7 +2,16 @@ import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useEffect, useMemo, useState } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { formatDuration } from "@/components/WorkoutCard";
@@ -62,11 +71,12 @@ export default function WorkoutEditScreen() {
   const [dirty, setDirty] = useState(false);
 
   const sourceId = id ?? duplicateFrom;
+  const hasSource = Boolean(sourceId);
 
-  const { data: loaded } = useQuery({
+  const { data: loaded, isPending: sourceIsPending } = useQuery({
     queryKey: ["workout", sourceId],
     queryFn: () => resolveWorkout(sourceId as string),
-    enabled: Boolean(sourceId),
+    enabled: hasSource,
   });
 
   useEffect(() => {
@@ -106,18 +116,44 @@ export default function WorkoutEditScreen() {
   const errorFor = (segmentId: string) =>
     validation.errors.find((error) => error.path === segmentId)?.message;
 
+  const backChevron = (
+    <Pressable
+      onPress={goBack}
+      hitSlop={12}
+      accessibilityRole="button"
+      accessibilityLabel="Back"
+      testID="back"
+    >
+      <Ionicons name="chevron-back" size={22} color={HUD.muted} />
+    </Pressable>
+  );
+
+  if (hasSource && sourceIsPending) {
+    return (
+      <View style={[styles.page, { paddingTop: insets.top + 8 }]}>
+        <View style={styles.header}>{backChevron}</View>
+        <View style={styles.centered}>
+          <ActivityIndicator testID="workout-edit-spinner" color={HUD.accent} />
+        </View>
+      </View>
+    );
+  }
+
+  if (hasSource && !sourceIsPending && !loaded) {
+    return (
+      <View style={[styles.page, { paddingTop: insets.top + 8 }]}>
+        <View style={styles.header}>{backChevron}</View>
+        <View style={styles.centered}>
+          <Text style={styles.emptyText}>That workout no longer exists.</Text>
+        </View>
+      </View>
+    );
+  }
+
   return (
     <View style={[styles.page, { paddingTop: insets.top + 8 }]}>
       <View style={styles.header}>
-        <Pressable
-          onPress={goBack}
-          hitSlop={12}
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-          testID="back"
-        >
-          <Ionicons name="chevron-back" size={22} color={HUD.muted} />
-        </Pressable>
+        {backChevron}
         <TextInput
           testID="workout-name"
           style={styles.nameInput}
@@ -128,11 +164,9 @@ export default function WorkoutEditScreen() {
         />
       </View>
 
-      {intervals.length > 0 ? (
-        <View style={styles.chartWrap}>
-          <WorkoutProfileChart intervals={intervals} ftp={ftp} height={100} width={320} />
-        </View>
-      ) : null}
+      <View style={styles.chartWrap}>
+        <WorkoutProfileChart intervals={intervals} ftp={ftp} height={100} width={320} />
+      </View>
 
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
         {workout.segments.map((segment, index) => {
@@ -214,6 +248,7 @@ function IntervalRow({
       <View style={styles.rowMain}>
         <View style={styles.reorder}>
           <Pressable
+            testID={`move-up-${interval.id}`}
             onPress={() => onMove("up")}
             disabled={!canMoveUp}
             style={{ opacity: canMoveUp ? 1 : 0.25 }}
@@ -221,6 +256,7 @@ function IntervalRow({
             <Ionicons name="arrow-up" size={18} color={HUD.muted} />
           </Pressable>
           <Pressable
+            testID={`move-down-${interval.id}`}
             onPress={() => onMove("down")}
             disabled={!canMoveDown}
             style={{ opacity: canMoveDown ? 1 : 0.25 }}
@@ -284,6 +320,18 @@ const styles = StyleSheet.create({
   page: {
     flex: 1,
     backgroundColor: HUD.bg,
+  },
+  centered: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 16,
+    paddingHorizontal: 24,
+  },
+  emptyText: {
+    color: HUD.text,
+    textAlign: "center",
+    fontSize: 15,
   },
   header: {
     flexDirection: "row",

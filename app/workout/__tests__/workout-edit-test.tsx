@@ -211,6 +211,88 @@ describe("WorkoutEditScreen", () => {
     await flush();
   });
 
+  it("clearing RPM removes the key from the saved payload instead of writing undefined", async () => {
+    mockSaveUserWorkout.mockResolvedValue("id1");
+    const view = await renderScreen();
+
+    await waitFor(() => expect(view.getByTestId("workout-name")).toBeTruthy());
+    await fireEvent.press(view.getByTestId("add-interval"));
+    expect(view.getByTestId("interval-row-id2")).toBeTruthy();
+
+    await fireEvent.changeText(view.getByTestId("rpm-id2"), "90");
+    expect(view.getByTestId("rpm-id2").props.value).toBe("90");
+
+    await fireEvent.changeText(view.getByTestId("rpm-id2"), "");
+    expect(view.getByTestId("rpm-id2").props.value).toBe("");
+
+    await act(async () => {
+      await fireEvent.press(view.getByTestId("save-workout"));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(mockSaveUserWorkout).toHaveBeenCalledTimes(1);
+    const saved = mockSaveUserWorkout.mock.calls[0][0] as Workout;
+    const [segment] = saved.segments;
+    if (segment.kind !== "interval") throw new Error("expected an interval segment");
+    // A cleared field must be an absent key, not an own `undefined` value —
+    // Firestore's set() rejects any payload carrying the latter, and
+    // toBeUndefined() can't distinguish the two.
+    expect("targetRpm" in segment.interval).toBe(false);
+
+    await flush();
+  });
+
+  it("shows a loading state while resolving an existing workout, not the empty form", async () => {
+    mockParams = { id: "w1" };
+    mockResolveWorkout.mockReturnValue(new Promise(() => {}));
+
+    const view = await renderScreen();
+
+    await waitFor(() => expect(view.getByTestId("workout-edit-spinner")).toBeTruthy());
+    expect(view.queryByTestId("workout-name")).toBeNull();
+    expect(view.getByTestId("back")).toBeTruthy();
+
+    await flush();
+  });
+
+  it("shows a not-found state for a deleted workout and never lets a save through", async () => {
+    mockParams = { id: "gone" };
+    mockResolveWorkout.mockResolvedValue(null);
+
+    const view = await renderScreen();
+
+    await waitFor(() =>
+      expect(view.getByText("That workout no longer exists.")).toBeTruthy()
+    );
+    expect(view.queryByTestId("save-workout")).toBeNull();
+    expect(view.getByTestId("back")).toBeTruthy();
+
+    await flush();
+  });
+
+  it("moving the second row up swaps the two interval rows", async () => {
+    const view = await renderScreen();
+
+    await waitFor(() => expect(view.getByTestId("workout-name")).toBeTruthy());
+    await fireEvent.press(view.getByTestId("add-interval"));
+    await fireEvent.press(view.getByTestId("add-interval"));
+
+    await fireEvent.changeText(view.getByTestId("duration-id2"), "1:00");
+    await fireEvent.changeText(view.getByTestId("duration-id4"), "2:00");
+
+    await fireEvent.press(view.getByTestId("move-up-id4"));
+
+    const rows = view.getAllByTestId(/^interval-row-/);
+    expect(rows.map((row) => row.props.testID)).toEqual([
+      "interval-row-id4",
+      "interval-row-id2",
+    ]);
+    expect(view.getByTestId("duration-id4").props.value).toBe("2:00");
+    expect(view.getByTestId("duration-id2").props.value).toBe("1:00");
+
+    await flush();
+  });
+
   it("duplicateFrom loads a copy, not the original", async () => {
     mockParams = { duplicateFrom: "w1" };
     mockResolveWorkout.mockResolvedValue(existingWorkout);
