@@ -186,6 +186,18 @@ describe('commitRideOutcome', () => {
     const written = setCalls.find((c) => c.path.includes('rideOutcomes/ride-1'));
     expect(written?.data).toMatchObject({ endReason: 'abandoned' });
   });
+
+  it('writes the free ride flag through to the document', async () => {
+    await commitRideOutcome({
+      ...commit,
+      freeRide: true,
+      workoutName: 'Just Ride',
+    });
+
+    const written = setCalls.find((c) => c.path.includes('rideOutcomes/ride-1'));
+    expect(written!.data.freeRide).toBe(true);
+    expect(written!.data.workoutName).toBe('Just Ride');
+  });
 });
 
 describe('loadRecentOutcomes', () => {
