@@ -53,25 +53,33 @@ export default function RideDetailScreen() {
               label="Peak burn"
               value={`${Math.round(data.peakBurnJ)} J`}
             />
-            <Field label="Cracked" value={data.cracked ? 'Yes' : 'No'} />
-            <Field
-              label="Burn at crack"
-              value={
-                data.burnAtCrackJ == null
-                  ? '—'
-                  : `${Math.round(data.burnAtCrackJ)} J`
-              }
-            />
-            <Field
-              label="Crack at"
-              value={
-                data.crackAtElapsedSec == null
-                  ? '—'
-                  : `${data.crackAtElapsedSec}s`
-              }
-            />
+            {/* A free ride has no targets, so it can never have cracked and
+                its signature is a fixed sentinel — all four read as noise. */}
+            {data.freeRide ? null : (
+              <>
+                <Field label="Cracked" value={data.cracked ? 'Yes' : 'No'} />
+                <Field
+                  label="Burn at crack"
+                  value={
+                    data.burnAtCrackJ == null
+                      ? '—'
+                      : `${Math.round(data.burnAtCrackJ)} J`
+                  }
+                />
+                <Field
+                  label="Crack at"
+                  value={
+                    data.crackAtElapsedSec == null
+                      ? '—'
+                      : `${data.crackAtElapsedSec}s`
+                  }
+                />
+              </>
+            )}
             <Field label="Paused" value={`${data.pausedSec}s`} />
-            <Field label="Workout signature" value={data.workoutSignature} />
+            {data.freeRide ? null : (
+              <Field label="Workout signature" value={data.workoutSignature} />
+            )}
             <Field label="Ride ID" value={data.rideId} />
           </ScrollView>
         )}
