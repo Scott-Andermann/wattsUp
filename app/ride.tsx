@@ -1,4 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
+import { useQuery } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -22,6 +23,7 @@ import { useRideBackgroundGapNotice } from "@/hooks/useRideBackgroundGapNotice";
 import { useRideKeepAwake } from "@/hooks/useRideKeepAwake";
 import { useRideSession, type RideMode } from "@/hooks/useRideSession";
 import { useTrainer } from "@/hooks/useTrainer";
+import { loadRideIntervals } from "@/workouts/handoff";
 
 const TARGET_STEP_WATTS = 5;
 
@@ -49,9 +51,15 @@ function resolveMode(raw: string | string[] | undefined): RideMode {
 const RideScreen = () => {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<{ mode?: string }>();
+  const params = useLocalSearchParams<{ mode?: string; workoutId?: string }>();
   const mode = resolveMode(params.mode);
   const isFtpRamp = mode === "ftpRamp";
+
+  const { data: loadedIntervals } = useQuery({
+    queryKey: ["rideIntervals", params.workoutId],
+    queryFn: () => loadRideIntervals(params.workoutId as string),
+    enabled: Boolean(params.workoutId),
+  });
 
   const trainer = useTrainer();
   const {
@@ -70,7 +78,9 @@ const RideScreen = () => {
     releaseErg,
   } = trainer;
 
-  const session = useRideSession(lastTick, undefined, { mode });
+  const session = useRideSession(lastTick, loadedIntervals ?? undefined, {
+    mode,
+  });
   const {
     landmark,
     landmarkIndex,

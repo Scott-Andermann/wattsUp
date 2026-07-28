@@ -210,6 +210,24 @@ describe("WorkoutDetailScreen", () => {
     await flush();
   });
 
+  it("requests the ride with the opened workout's id", async () => {
+    mockParamId = "w1";
+    mockResolveWorkout.mockResolvedValue(ownWorkout);
+
+    const view = await renderScreen();
+
+    await waitFor(() => expect(view.getByText("My Ride")).toBeTruthy());
+
+    await act(async () => {
+      fireEvent.press(view.getByTestId("start-ride"));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(mockRequestRide).toHaveBeenCalledWith({ workoutId: ownWorkout.id });
+
+    await flush();
+  });
+
   it("starts a ride through the connect gate", async () => {
     mockParamId = "catalog:antelope";
     mockResolveWorkout.mockResolvedValue(catalogWorkout);
@@ -218,11 +236,13 @@ describe("WorkoutDetailScreen", () => {
 
     await waitFor(() => expect(view.getByText("Antelope")).toBeTruthy());
 
-    fireEvent.press(view.getByTestId("start-ride"));
+    await act(async () => {
+      fireEvent.press(view.getByTestId("start-ride"));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
 
     expect(mockRequestRide).toHaveBeenCalledWith({
-      id: "catalog:antelope",
-      type: "user",
+      workoutId: "catalog:antelope",
     });
     expect(mockPush).not.toHaveBeenCalled();
 

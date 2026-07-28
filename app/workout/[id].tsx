@@ -172,7 +172,7 @@ export default function WorkoutDetailScreen() {
         <Pressable
           testID="start-ride"
           style={styles.primaryButton}
-          onPress={() => requestRide({ id: workout.id, type: "user" })}
+          onPress={() => requestRide({ workoutId: workout.id })}
           accessibilityRole="button"
           accessibilityLabel="Start Ride"
           hitSlop={12}
