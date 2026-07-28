@@ -95,6 +95,7 @@ const commit: RideCommit = {
   crackAtElapsedSec: null,
   pausedSec: 0,
   elapsedSec: 1800,
+  distanceM: 12_345,
   endReason: 'completed',
   records: [{ patternKey: '4x120', bestAvgWatts: 320 }],
   countsAsCompletedRide: true,
@@ -197,6 +198,12 @@ describe('commitRideOutcome', () => {
     const written = setCalls.find((c) => c.path.includes('rideOutcomes/ride-1'));
     expect(written!.data.freeRide).toBe(true);
     expect(written!.data.workoutName).toBe('Just Ride');
+  });
+
+  it('persists the ride distance', async () => {
+    await commitRideOutcome(commit);
+    const call = setCalls.find((c) => c.path.includes('rideOutcomes'));
+    expect(call?.data.distanceM).toBe(12_345);
   });
 });
 

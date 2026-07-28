@@ -13,7 +13,12 @@ const NOW = 1_700_000_000_000;
 const start = (prs: Record<string, number> = {}): RideState =>
   startRide(STAGE_2X60, prs);
 
-const options = { rideId: "ride-1", ftpAtRide: FTP, endedAtMs: NOW };
+const options = {
+  rideId: "ride-1",
+  ftpAtRide: FTP,
+  endedAtMs: NOW,
+  distanceM: 12_345,
+};
 
 describe("buildRideCommit", () => {
   it("carries the workout signature and stored FTP", () => {
@@ -101,5 +106,11 @@ describe("buildRideCommit", () => {
     expect(twoBySixty).toHaveLength(1);
     expect(twoBySixty[0].bestAvgWatts).toBe(500);
     expect(commit.records).toHaveLength(2);
+  });
+
+  it("carries the distance the recorder measured", () => {
+    // Distance comes from the recorder, not the reducer: no game rule reads it.
+    const commit = buildRideCommit(ride(start(), 300, 300), options);
+    expect(commit.distanceM).toBe(12_345);
   });
 });

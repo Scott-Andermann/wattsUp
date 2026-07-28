@@ -13,7 +13,12 @@ import {
 
 const FTP = 250;
 const NOW = 1_700_000_000_000;
-const options = { rideId: "free-1", ftpAtRide: FTP, endedAtMs: NOW };
+const options = {
+  rideId: "free-1",
+  ftpAtRide: FTP,
+  endedAtMs: NOW,
+  distanceM: 8_400,
+};
 
 const ride = (watts: number, seconds: number): FreeRideState => {
   let state = initFreeRideState(defaultBudgetConfig(FTP));
@@ -88,5 +93,10 @@ describe("buildFreeRideCommit", () => {
     expect(commit.elapsedSec).toBe(120);
     expect(commit.pausedSec).toBe(600);
     expect(commit.countsAsCompletedRide).toBe(false);
+  });
+
+  it("carries the distance the recorder measured", () => {
+    const commit = buildFreeRideCommit(ride(200, 600), options);
+    expect(commit.distanceM).toBe(8_400);
   });
 });

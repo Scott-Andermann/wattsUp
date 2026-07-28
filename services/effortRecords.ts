@@ -29,6 +29,11 @@ export type StoredRideOutcome = RideOutcome & {
   workoutName?: string;
   /** Active ride time in seconds (excludes paused time). */
   elapsedSec: number;
+  /**
+   * Optional because rides recorded before the sample recorder existed have no
+   * distance at all. Always written for new rides.
+   */
+  distanceM?: number;
 };
 
 const MS_PER_DAY = 86_400_000;
@@ -118,6 +123,7 @@ export const commitRideOutcome = async (commit: RideCommit): Promise<void> => {
     crackAtElapsedSec: commit.crackAtElapsedSec,
     pausedSec: commit.pausedSec,
     elapsedSec: commit.elapsedSec,
+    distanceM: commit.distanceM,
     endReason: commit.endReason,
     freeRide: commit.freeRide,
   };

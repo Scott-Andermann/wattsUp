@@ -21,6 +21,8 @@ export interface RideCommit {
   pausedSec: number;
   /** Active ride time in seconds (excludes paused time). */
   elapsedSec: number;
+  /** Metres covered, integrated from trainer speed by the recorder. */
+  distanceM: number;
   endReason: "completed" | "abandoned";
   /** Only the results that beat their loaded record. */
   records: RideCommitRecord[];
@@ -34,6 +36,8 @@ export interface BuildRideCommitOptions {
   rideId: string;
   ftpAtRide: number;
   endedAtMs: number;
+  /** From the recorder's snapshot. No game rule reads it. */
+  distanceM: number;
 }
 
 /**
@@ -73,6 +77,7 @@ export function buildRideCommit(
     crackAtElapsedSec: state.crackAtElapsedSec,
     pausedSec: state.pausedSec,
     elapsedSec: state.elapsedSec,
+    distanceM: options.distanceM,
     endReason,
     records: Array.from(bestByPatternKey, ([patternKey, bestAvgWatts]) => ({
       patternKey,

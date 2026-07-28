@@ -36,6 +36,7 @@ export function buildFreeRideCommit(
     crackAtElapsedSec: null,
     pausedSec: state.pausedSec,
     elapsedSec: state.elapsedSec,
+    distanceM: options.distanceM,
     // A free ride the rider ends is finished, not abandoned.
     endReason: "completed",
     records: [],
