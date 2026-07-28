@@ -349,7 +349,11 @@ const RideSession = ({ mode, isFtpRamp, intervals }: RideSessionProps) => {
             </View>
           </View>
 
-          <PowerRing watts={watts} target={target} live={connected} />
+          <PowerRing
+            watts={watts}
+            scale={{ kind: "target", target }}
+            live={connected}
+          />
 
           <View style={styles.progressBlock}>
             <View style={styles.progressHeader}>
