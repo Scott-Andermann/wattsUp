@@ -133,18 +133,23 @@ describe("loadCatalog", () => {
   });
 
   it("offers at least two workouts for every filter chip", async () => {
-    const catalog = await loadCatalog();
+    // Scoped to authored workouts — the generated ramp has no segments, so
+    // its empty zone spread falls back to the first filterable zone and
+    // would silently satisfy that chip's "at least two" count on its own.
+    const authored = (await loadCatalog()).filter((w) => w.mode === undefined);
 
     for (const zone of FILTERABLE_ZONES) {
-      const matching = catalog.filter((w) => deriveMetadata(w, 250).primaryType === zone);
+      const matching = authored.filter((w) => deriveMetadata(w, 250).primaryType === zone);
       expect({ zone, count: matching.length >= 2 }).toEqual({ zone, count: true });
     }
   });
 
   it("spreads the catalog across short, medium and long rides", async () => {
-    const durations = (await loadCatalog()).map(
-      (w) => deriveMetadata(w, 250).totalDurationSec
-    );
+    // Scoped to authored workouts — the generated ramp's totalDurationSec is
+    // always 0 (no segments), which would make the "short ride" bound
+    // trivially true regardless of the authored catalog's actual spread.
+    const authored = (await loadCatalog()).filter((w) => w.mode === undefined);
+    const durations = authored.map((w) => deriveMetadata(w, 250).totalDurationSec);
     expect(Math.min(...durations)).toBeLessThanOrEqual(1800);
     expect(Math.max(...durations)).toBeGreaterThanOrEqual(5400);
   });

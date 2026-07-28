@@ -35,7 +35,7 @@ import {
 } from "@/workouts/edit";
 import { expandWorkout } from "@/workouts/expand";
 import { resolveWorkout } from "@/workouts/resolve";
-import type { RideInterval, Workout } from "@/workouts/types";
+import { isGeneratedWorkout, type RideInterval, type Workout } from "@/workouts/types";
 import { validateWorkout } from "@/workouts/validate";
 
 /** `useLocalSearchParams` returns `string | string[] | undefined` for any param. */
@@ -86,7 +86,11 @@ export default function WorkoutEditScreen() {
   });
 
   useEffect(() => {
-    if (!loaded) return;
+    // A generated workout (e.g. the FTP ramp) has no segments to edit and
+    // must never be duplicated, edited, or saved — the not-found branch
+    // below covers it for both `id` and `duplicateFrom`, so leave the
+    // builder's state alone here.
+    if (!loaded || isGeneratedWorkout(loaded)) return;
     setWorkout(duplicateFrom ? duplicateWorkout(loaded, currentUid(), newWorkoutId) : loaded);
   }, [loaded, duplicateFrom]);
 
@@ -145,7 +149,7 @@ export default function WorkoutEditScreen() {
     );
   }
 
-  if (hasSource && !sourceIsPending && !loaded) {
+  if (hasSource && !sourceIsPending && (!loaded || isGeneratedWorkout(loaded))) {
     return (
       <View style={[styles.page, { paddingTop: insets.top + 8 }]}>
         <View style={styles.header}>{backChevron}</View>

@@ -14,12 +14,14 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ExitPrompt } from "@/components/ride/ExitPrompt";
+import { FlavorToast } from "@/components/ride/FlavorToast";
 import { formatTime } from "@/components/ride/formatTime";
 import { HudCard } from "@/components/ride/HudCard";
 import { PowerRing } from "@/components/ride/PowerRing";
 import { RideSummary } from "@/components/ride/RideSummary";
 import { HUD, HUD_MONO } from "@/constants/hud";
 import { SAMPLE_STALE_MS } from "@/game/rideClock";
+import { useFlavorToast } from "@/hooks/useFlavorToast";
 import { useRideBackgroundGapNotice } from "@/hooks/useRideBackgroundGapNotice";
 import { useRideKeepAwake } from "@/hooks/useRideKeepAwake";
 import { useRideSession, type RideMode } from "@/hooks/useRideSession";
@@ -157,7 +159,20 @@ const RideSession = ({ mode, isFtpRamp, intervals }: RideSessionProps) => {
     pause,
     resume,
     end,
+    state,
   } = session;
+
+  const flavorsVersion =
+    !isFtpRamp &&
+    state.stage.landmarks.length > 0 &&
+    state.stage.landmarks.every((entry) => typeof entry.flavor === "string")
+      ? 1
+      : 0;
+  const flavorToastMessage = useFlavorToast(
+    landmarkIndex,
+    landmark?.flavor,
+    flavorsVersion,
+  );
 
   const connected = status === "connected";
   const reconnectAttempted = useRef(false);
@@ -432,6 +447,15 @@ const RideSession = ({ mode, isFtpRamp, intervals }: RideSessionProps) => {
         </ScrollView>
       </HudCard>
 
+      {flavorToastMessage ? (
+        <View
+          style={[styles.flavorToastSlot, { top: insets.top + 64 }]}
+          pointerEvents="box-none"
+        >
+          <FlavorToast message={flavorToastMessage} />
+        </View>
+      ) : null}
+
       {exitPromptOpen && !isFtpRamp ? (
         <ExitPrompt
           onExit={(reason) => {
@@ -451,6 +475,12 @@ const styles = StyleSheet.create({
     backgroundColor: HUD.bg,
     paddingHorizontal: 12,
     paddingBottom: 12,
+  },
+  flavorToastSlot: {
+    position: "absolute",
+    left: 24,
+    right: 24,
+    zIndex: 20,
   },
   centered: {
     alignItems: "center",

@@ -54,6 +54,16 @@ const antelope: Workout = {
   ],
 };
 
+/** Generated workout — no segments, so it has no real duration or zone. */
+const ftpRamp: Workout = {
+  id: "ftp-ramp",
+  name: "FTP Ramp Test",
+  description: "A steady ramp to find your FTP.",
+  source: "catalog",
+  segments: [],
+  mode: "ftpRamp",
+};
+
 let queryClient: QueryClient;
 
 /**
@@ -151,6 +161,30 @@ describe("WorkoutsScreen", () => {
       expect(view.getByText("Could not load your workouts. Tap to retry.")).toBeTruthy()
     );
     expect(view.queryByText("No workouts yet. Build one, or duplicate one from the library.")).toBeNull();
+
+    await flush();
+  });
+
+  it("keeps the generated FTP ramp visible under any zone chip", async () => {
+    mockLoadCatalog.mockResolvedValue([antelope, ftpRamp]);
+    mockListUserWorkouts.mockResolvedValue([]);
+
+    const view = await renderScreen();
+
+    await waitFor(() => expect(view.getByText("Antelope")).toBeTruthy());
+    expect(view.getByText("FTP Ramp Test")).toBeTruthy();
+
+    // The ramp has no segments, so it has no real zone at all. Deliberately
+    // NOT the endurance chip: an unguarded filter walks deriveMetadata over
+    // the ramp anyway, its empty zone spread falls back to
+    // FILTERABLE_ZONES[0] ("endurance"), and the ramp would happen to match
+    // that one chip even with the bug present. Tempo is a chip the ramp
+    // could never match either way, so it only stays visible if the filter
+    // special-cases generated workouts.
+    fireEvent.press(view.getByTestId("zone-chip-tempo"));
+
+    await waitFor(() => expect(view.queryByText("Antelope")).toBeNull());
+    expect(view.getByText("FTP Ramp Test")).toBeTruthy();
 
     await flush();
   });

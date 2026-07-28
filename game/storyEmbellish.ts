@@ -2,8 +2,12 @@ import type { Stage } from "@/game/types";
 
 /**
  * Supplies one flavor string per landmark, in order. The only impure seam in
- * `/game` — a real implementation would call an LLM. Deliberately injected so
- * this module stays testable and the app works with no provider at all.
+ * `/game`. Deliberately injected so this module stays testable and the app
+ * works with no provider at all.
+ *
+ * FUTURE: production should pass a provider that calls a backend proxy (LLM
+ * key server-side). See `stubFlavorProvider.ts` for the contract and notes.
+ * Never put API keys in the app binary.
  */
 export type FlavorProvider = (stage: Stage) => Promise<string[]>;
 

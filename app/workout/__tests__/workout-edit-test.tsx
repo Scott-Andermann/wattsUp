@@ -65,6 +65,16 @@ const existingWorkout: Workout = {
   ],
 };
 
+/** Generated workout — no segments, never editable/duplicable/saveable. */
+const ftpRamp: Workout = {
+  id: "ftp-ramp",
+  name: "FTP Ramp Test",
+  description: "A steady ramp to find your FTP.",
+  source: "catalog",
+  segments: [],
+  mode: "ftpRamp",
+};
+
 let queryClient: QueryClient;
 
 /**
@@ -266,6 +276,38 @@ describe("WorkoutEditScreen", () => {
     );
     expect(view.queryByTestId("save-workout")).toBeNull();
     expect(view.getByTestId("back")).toBeTruthy();
+
+    await flush();
+  });
+
+  it("shows a not-found state for a generated workout opened by id, and never lets a save through", async () => {
+    mockParams = { id: "ftp-ramp" };
+    mockResolveWorkout.mockResolvedValue(ftpRamp);
+
+    const view = await renderScreen();
+
+    await waitFor(() =>
+      expect(view.getByText("That workout no longer exists.")).toBeTruthy()
+    );
+    expect(view.queryByTestId("save-workout")).toBeNull();
+    expect(view.getByTestId("back")).toBeTruthy();
+    expect(mockSaveUserWorkout).not.toHaveBeenCalled();
+
+    await flush();
+  });
+
+  it("shows a not-found state for a generated workout opened via duplicateFrom, and never lets a save through", async () => {
+    mockParams = { duplicateFrom: "ftp-ramp" };
+    mockResolveWorkout.mockResolvedValue(ftpRamp);
+
+    const view = await renderScreen();
+
+    await waitFor(() =>
+      expect(view.getByText("That workout no longer exists.")).toBeTruthy()
+    );
+    expect(view.queryByTestId("save-workout")).toBeNull();
+    expect(view.getByTestId("back")).toBeTruthy();
+    expect(mockSaveUserWorkout).not.toHaveBeenCalled();
 
     await flush();
   });

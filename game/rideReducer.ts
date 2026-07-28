@@ -69,6 +69,7 @@ export interface RideState {
 export type RideAction =
   | { type: "tick"; watts: number; hr: number; dt: number }
   | { type: "loadPRs"; prs: Record<string, number> }
+  | { type: "applyFlavors"; flavors: string[] }
   | { type: "pause" }
   | { type: "resume" }
   | { type: "end"; reason: "abandoned" | "cracked" }
@@ -308,6 +309,25 @@ export function rideReducer(state: RideState, action: RideAction): RideState {
      */
     case "loadPRs":
       return { ...state, loadedPRs: action.prs };
+
+    /**
+     * Story flavor arrives off the critical path after `embellishStage`. Patch
+     * landmarks in place so the HUD/toast can read `landmark.flavor` without
+     * resetting ride progress.
+     */
+    case "applyFlavors": {
+      if (action.flavors.length !== state.stage.landmarks.length) return state;
+      return {
+        ...state,
+        stage: {
+          ...state.stage,
+          landmarks: state.stage.landmarks.map((landmark, index) => ({
+            ...landmark,
+            flavor: action.flavors[index],
+          })),
+        },
+      };
+    }
 
     case "pause":
       if (state.status === "ended" || state.paused) return state;

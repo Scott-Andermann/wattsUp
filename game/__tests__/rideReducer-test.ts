@@ -212,6 +212,30 @@ describe("rideReducer tick", () => {
     });
   });
 
+  describe("applyFlavors", () => {
+    it("maps flavor strings onto landmarks", () => {
+      const flavors = STAGE_2X60.landmarks.map((_, i) => `flavor-${i}`);
+      const state = rideReducer(start(), { type: "applyFlavors", flavors });
+      expect(state.stage.landmarks.map((l) => l.flavor)).toEqual(flavors);
+    });
+
+    it("does not mutate the previous stage landmarks", () => {
+      const before = start();
+      const flavors = STAGE_2X60.landmarks.map((_, i) => `flavor-${i}`);
+      rideReducer(before, { type: "applyFlavors", flavors });
+      expect(before.stage.landmarks[0].flavor).toBeUndefined();
+    });
+
+    it("no-ops when the flavor count mismatches landmarks", () => {
+      const before = start();
+      const state = rideReducer(before, {
+        type: "applyFlavors",
+        flavors: ["only-one"],
+      });
+      expect(state).toBe(before);
+    });
+  });
+
   describe("duplicate patternKey across a ride", () => {
     // Guard: confirm the fixture really produces the duplicate-key shape this
     // test relies on (2x60, then an unrelated 1x120, then a weaker 2x60)

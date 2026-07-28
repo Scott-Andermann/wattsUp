@@ -30,6 +30,8 @@ import {
   type RideTotals,
 } from '@/game/selectors';
 import { generateStage } from '@/game/storyGenerator';
+import { embellishStage } from '@/game/storyEmbellish';
+import { stubFlavorProvider } from '@/game/stubFlavorProvider';
 import type { Landmark, RideInterval } from '@/game/types';
 import {
   commitRideOutcome,
@@ -157,6 +159,29 @@ export function useRideSession(
   useEffect(() => {
     if (loadedPRs) dispatch({ type: 'loadPRs', prs: loadedPRs });
   }, [loadedPRs]);
+
+  // Story flavor is optional and never blocks the ride. Skip FTP ramp (protocol,
+  // not a story). Ignore stale results if the signature changes or we unmount.
+  useEffect(() => {
+    if (isFtpRamp) return;
+
+    let cancelled = false;
+    const signature = stage.workoutSignature;
+
+    void embellishStage(stage, stubFlavorProvider).then((embellished) => {
+      if (cancelled) return;
+      if (embellished.workoutSignature !== signature) return;
+
+      const flavors = embellished.landmarks.map((landmark) => landmark.flavor);
+      if (flavors.some((flavor) => typeof flavor !== 'string')) return;
+
+      dispatch({ type: 'applyFlavors', flavors: flavors as string[] });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isFtpRamp, stage]);
 
   const sampleRef = useRef<TimestampedSample | null>(null);
   useEffect(() => {

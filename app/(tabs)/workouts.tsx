@@ -17,7 +17,7 @@ import { getUserProfile } from "@/services/firestore";
 import { listUserWorkouts } from "@/services/workouts";
 import { loadCatalog } from "@/workouts/catalog";
 import { deriveMetadata } from "@/workouts/derive";
-import type { Workout } from "@/workouts/types";
+import { isGeneratedWorkout, type Workout } from "@/workouts/types";
 import { FILTERABLE_ZONES, type Zone } from "@/workouts/zones";
 
 const DURATION_FILTERS = [
@@ -62,6 +62,10 @@ export default function WorkoutsScreen() {
     const maxSec = DURATION_FILTERS[durationIndex].maxSec;
 
     return source.filter((workout) => {
+      // A generated workout has no segments and thus no real duration or
+      // zone to filter by — it always stays visible regardless of chip state.
+      if (isGeneratedWorkout(workout)) return true;
+
       const meta = deriveMetadata(workout, ftp);
       if (meta.totalDurationSec > maxSec) return false;
       return zone === null || meta.primaryType === zone;
