@@ -1,8 +1,8 @@
-import { getAuth } from '@react-native-firebase/auth';
 import firestore from '@react-native-firebase/firestore';
 
 import type { RideOutcome } from '@/game/capacity';
 import type { RideCommit } from '@/game/rideCommit';
+import { userDoc } from '@/services/userDoc';
 
 export interface EffortRecord {
   patternKey: string;
@@ -37,12 +37,6 @@ export type StoredRideOutcome = RideOutcome & {
 };
 
 const MS_PER_DAY = 86_400_000;
-
-const userDoc = () => {
-  const user = getAuth().currentUser;
-  if (!user) throw new Error('User not authenticated');
-  return firestore().collection('users').doc(user.uid);
-};
 
 /**
  * Load the rider's current bests for the effort structures this workout contains,
