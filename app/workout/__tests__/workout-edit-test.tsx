@@ -21,9 +21,16 @@ jest.mock("react-native-safe-area-context", () =>
 );
 
 const mockBack = jest.fn();
+const mockDismiss = jest.fn();
+const mockReplace = jest.fn();
 
 jest.mock("expo-router", () => ({
-  useRouter: () => ({ push: jest.fn(), back: mockBack }),
+  useRouter: () => ({
+    push: jest.fn(),
+    back: mockBack,
+    dismiss: mockDismiss,
+    replace: mockReplace,
+  }),
   useLocalSearchParams: () => mockParams,
 }));
 
@@ -98,6 +105,8 @@ function renderScreen() {
 
 beforeEach(() => {
   mockBack.mockReset();
+  mockDismiss.mockReset();
+  mockReplace.mockReset();
   mockResolveWorkout.mockReset();
   mockSaveUserWorkout.mockReset();
   mockCurrentUid.mockClear();
@@ -198,7 +207,13 @@ describe("WorkoutEditScreen", () => {
     expect(mockSaveUserWorkout).toHaveBeenCalledTimes(1);
     const saved = mockSaveUserWorkout.mock.calls[0][0] as Workout;
     expect(saved.segments).toHaveLength(1);
-    await waitFor(() => expect(mockBack).toHaveBeenCalled());
+    // Saving dismisses the edit modal and lands on the workout it just wrote,
+    // rather than going back to whatever happened to be underneath.
+    await waitFor(() => expect(mockDismiss).toHaveBeenCalled());
+    expect(mockReplace).toHaveBeenCalledWith({
+      pathname: "/workout/[id]",
+      params: { id: "id1" },
+    });
 
     await flush();
   });
