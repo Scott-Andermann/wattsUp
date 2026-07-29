@@ -76,7 +76,10 @@ const mockSession = (overrides: Record<string, unknown> = {}) => ({
 
 function renderScreen() {
   const client = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
+    // gcTime 0 as well as retry off: the default five-minute cache timer is a
+    // live handle, and with a client per render it keeps the jest worker alive
+    // long after the suite has finished.
+    defaultOptions: { queries: { retry: false, gcTime: 0 } },
   });
   return render(
     <QueryClientProvider client={client}>

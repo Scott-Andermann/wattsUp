@@ -33,7 +33,7 @@ import CourseDetailScreen from "@/app/course/[id]";
 
 function renderScreen() {
   const client = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
+    defaultOptions: { queries: { retry: false, gcTime: 0 } },
   });
   return render(
     <QueryClientProvider client={client}>
