@@ -1,6 +1,7 @@
 import {
   controlPayloadBase64,
   requestControl,
+  setSimulationParameters,
   setTargetPower,
   stopControl,
 } from '../ftmsControl';
@@ -27,5 +28,41 @@ describe('ftmsControl', () => {
     expect(controlPayloadBase64([0x05, 0xfa, 0x00])).toBe(
       Buffer.from([0x05, 0xfa, 0x00]).toString('base64'),
     );
+  });
+
+  it('builds setSimulationParameters as opcode 0x11', () => {
+    // wind 0 m/s; grade 6.5% -> 650 (0x028A); crr 0.004 -> 40; cw 0.4 -> 40
+    expect(
+      setSimulationParameters({
+        windSpeedMps: 0,
+        gradePct: 6.5,
+        crr: 0.004,
+        cw: 0.4,
+      }),
+    ).toEqual([0x11, 0x00, 0x00, 0x8a, 0x02, 0x28, 0x28]);
+  });
+
+  it('encodes a descent as a negative sint16 grade', () => {
+    // -4.5% -> -450 -> 0xFE3E little-endian
+    expect(
+      setSimulationParameters({
+        windSpeedMps: 0,
+        gradePct: -4.5,
+        crr: 0.004,
+        cw: 0.4,
+      }),
+    ).toEqual([0x11, 0x00, 0x00, 0x3e, 0xfe, 0x28, 0x28]);
+  });
+
+  it('clamps the uint8 coefficients rather than wrapping them', () => {
+    const bytes = setSimulationParameters({
+      windSpeedMps: 0,
+      gradePct: 0,
+      crr: 1,
+      cw: 100,
+    });
+
+    expect(bytes[5]).toBe(0xff);
+    expect(bytes[6]).toBe(0xff);
   });
 });

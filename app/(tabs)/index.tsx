@@ -118,6 +118,18 @@ export default function HomeScreen() {
               <Text style={styles.primaryButtonText}>Just Ride</Text>
             </Pressable>
 
+            <Pressable
+              onPress={() => router.push("/courses")}
+              accessibilityRole="button"
+              accessibilityLabel="Courses"
+              style={({ pressed }) => [
+                styles.primaryButton,
+                pressed && styles.primaryButtonPressed,
+              ]}
+            >
+              <Text style={styles.primaryButtonText}>Courses</Text>
+            </Pressable>
+
             <View
               style={styles.secondaryNav}
               accessibilityRole="toolbar"

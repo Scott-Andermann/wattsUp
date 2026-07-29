@@ -1,0 +1,116 @@
+import { render } from "@testing-library/react-native";
+import React from "react";
+
+import {
+  courseProfileGeometry,
+  CourseProfileChart,
+  markerX,
+} from "@/components/course/CourseProfileChart";
+import { gradeColor, GRADE_COLORS } from "@/constants/gradeColors";
+import { expandCourse } from "@/courses/expand";
+import type { Course } from "@/courses/types";
+
+const course: Course = {
+  id: "course:test",
+  name: "Test",
+  description: "",
+  archetype: "rolling",
+  segments: [
+    { id: "s0", name: "Flat", distanceM: 1000, gradePct: 0 },
+    { id: "s1", name: "Up", distanceM: 1000, gradePct: 5 },
+    { id: "s2", name: "Down", distanceM: 1000, gradePct: -5 },
+  ],
+};
+
+const segments = expandCourse(course);
+
+describe("gradeColor", () => {
+  it("separates descents, flats and climbs", () => {
+    expect(gradeColor(-4)).toBe(GRADE_COLORS.descent);
+    expect(gradeColor(0)).toBe(GRADE_COLORS.flat);
+    expect(gradeColor(3)).toBe(GRADE_COLORS.gentle);
+    expect(gradeColor(6)).toBe(GRADE_COLORS.steep);
+    expect(gradeColor(8)).toBe(GRADE_COLORS.wall);
+  });
+});
+
+describe("courseProfileGeometry", () => {
+  it("returns one band per segment", () => {
+    expect(courseProfileGeometry(segments, 300, 100).bands).toHaveLength(3);
+  });
+
+  it("spans the full width", () => {
+    const { bands } = courseProfileGeometry(segments, 300, 100);
+
+    expect(bands[0].x).toBe(0);
+    expect(bands[2].x + bands[2].width).toBeCloseTo(300, 5);
+  });
+
+  it("puts the high point at the top and the low point at the bottom", () => {
+    const { bands } = courseProfileGeometry(segments, 300, 100);
+
+    // Elevation runs 0 -> 0 -> 50 -> 0. The summit is the top of band 1's end.
+    expect(bands[1].yEnd).toBe(0);
+    expect(bands[0].yStart).toBe(100);
+  });
+
+  it("colours each band by its gradient", () => {
+    const { bands } = courseProfileGeometry(segments, 300, 100);
+
+    expect(bands[1].color).toBe(GRADE_COLORS.steep);
+    expect(bands[2].color).toBe(GRADE_COLORS.descent);
+  });
+
+  it("survives a dead-flat course without dividing by zero", () => {
+    const flat = expandCourse({
+      ...course,
+      segments: [{ id: "f0", name: "Flat", distanceM: 1000, gradePct: 0 }],
+    });
+
+    const { bands } = courseProfileGeometry(flat, 300, 100);
+
+    expect(bands).toHaveLength(1);
+    expect(Number.isFinite(bands[0].yStart)).toBe(true);
+  });
+
+  it("returns nothing for an empty course", () => {
+    expect(courseProfileGeometry([], 300, 100).bands).toEqual([]);
+  });
+});
+
+describe("markerX", () => {
+  it("maps distance onto the chart width", () => {
+    expect(markerX(0, 3000, 300)).toBe(0);
+    expect(markerX(1500, 3000, 300)).toBe(150);
+    expect(markerX(3000, 3000, 300)).toBe(300);
+  });
+
+  it("clamps beyond the finish", () => {
+    expect(markerX(9999, 3000, 300)).toBe(300);
+    expect(markerX(-10, 3000, 300)).toBe(0);
+  });
+
+  it("is zero for a zero-length course", () => {
+    expect(markerX(100, 0, 300)).toBe(0);
+  });
+});
+
+describe("CourseProfileChart", () => {
+  it("renders a band per segment", async () => {
+    const view = await render(<CourseProfileChart segments={segments} />);
+
+    expect(view.getByTestId("course-profile-chart")).toBeTruthy();
+    expect(view.getByTestId("profile-band-0")).toBeTruthy();
+    expect(view.getByTestId("profile-band-2")).toBeTruthy();
+  });
+
+  it("shows the rider marker only when a distance is given", async () => {
+    const without = await render(<CourseProfileChart segments={segments} />);
+    expect(without.queryByTestId("course-profile-marker")).toBeNull();
+
+    const with_ = await render(
+      <CourseProfileChart segments={segments} distanceM={1500} />,
+    );
+    expect(with_.getByTestId("course-profile-marker")).toBeTruthy();
+  });
+});

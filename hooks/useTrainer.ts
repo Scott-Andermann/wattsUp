@@ -32,6 +32,7 @@ export function useTrainer() {
   const [ergEnabled, setErgEnabledState] = useState(false);
   const [targetWatts, setTargetWattsState] = useState(150);
   const [ergError, setErgError] = useState<string | null>(null);
+  const [simError, setSimError] = useState<string | null>(null);
 
   useEffect(() => {
     const unsubStatus = SensorRegistry.subscribeStatus((next, err) => {
@@ -117,6 +118,27 @@ export function useTrainer() {
     [],
   );
 
+  const setSimGrade = useCallback(async (gradePct: number) => {
+    try {
+      await SensorRegistry.getTrainer().setSimGrade(gradePct);
+      setSimError(null);
+    } catch (e) {
+      setSimError(
+        e instanceof Error ? e.message : 'Simulation rejected by trainer',
+      );
+    }
+  }, []);
+
+  /** Release simulation when leaving a course ride; keep GATT connection. */
+  const releaseSim = useCallback(async () => {
+    try {
+      await SensorRegistry.getTrainer().releaseSim();
+    } catch {
+      // best-effort
+    }
+    setSimError(null);
+  }, []);
+
   /** Release ERG when leaving the ride screen; keep GATT connection. */
   const releaseErg = useCallback(async () => {
     if (!SensorRegistry.getTrainer().isErgEnabled) {
@@ -141,6 +163,7 @@ export function useTrainer() {
     ergEnabled,
     targetWatts,
     ergError,
+    simError,
     scan,
     stopScan,
     connect,
@@ -151,5 +174,7 @@ export function useTrainer() {
     setErgEnabled,
     setTargetWatts,
     releaseErg,
+    setSimGrade,
+    releaseSim,
   };
 }

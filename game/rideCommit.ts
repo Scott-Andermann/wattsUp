@@ -1,3 +1,4 @@
+import type { CourseResult } from "@/game/courseCommit";
 import type { RideState } from "@/game/rideReducer";
 
 export const DEFAULT_WORKOUT_NAME = "default ride";
@@ -30,6 +31,12 @@ export interface RideCommit {
   countsAsCompletedRide: boolean;
   /** True for an unstructured ride: no plan, no targets, no effort records. */
   freeRide: boolean;
+  /**
+   * Present only on a course ride. Optional for the same reason `distanceM`
+   * is optional on `StoredRideOutcome`: every ride written before courses
+   * existed has none.
+   */
+  courseResult?: CourseResult;
 }
 
 export interface BuildRideCommitOptions {
