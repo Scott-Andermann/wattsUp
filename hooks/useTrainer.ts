@@ -6,6 +6,7 @@ import { clampWatts } from '@/services/ble/TrainerDevice';
 import { SensorRegistry } from '@/services/sensors/SensorRegistry';
 import {
   loadLastErgTarget,
+  loadMockEnabled,
   saveLastErgTarget,
 } from '@/services/sensors/persistence';
 import type {
@@ -33,12 +34,16 @@ export function useTrainer() {
   const [targetWatts, setTargetWattsState] = useState(150);
   const [ergError, setErgError] = useState<string | null>(null);
   const [simError, setSimError] = useState<string | null>(null);
+  const [mockEnabled, setMockEnabledState] = useState(
+    SensorRegistry.isMockEnabled(),
+  );
 
   useEffect(() => {
     const unsubStatus = SensorRegistry.subscribeStatus((next, err) => {
       setStatus(next);
       setErrorMessage(err);
       setConnectedDevice(SensorRegistry.getConnectedDevice());
+      setMockEnabledState(SensorRegistry.isMockEnabled());
       if (next !== 'connected') {
         setErgEnabledState(false);
       }
@@ -50,6 +55,12 @@ export function useTrainer() {
       if (saved != null) {
         setTargetWattsState(clampWatts(saved));
         SensorRegistry.getTrainer().setTargetWatts(saved).catch(() => {});
+      }
+    });
+
+    loadMockEnabled().then((saved) => {
+      if (saved && !SensorRegistry.isMockEnabled()) {
+        SensorRegistry.setMockEnabled(true).catch(() => {});
       }
     });
 
@@ -88,6 +99,11 @@ export function useTrainer() {
 
   const reconnect = useCallback(async () => {
     return SensorRegistry.reconnectBurst();
+  }, []);
+
+  const setMockEnabled = useCallback(async (enabled: boolean) => {
+    await SensorRegistry.setMockEnabled(enabled);
+    setMockEnabledState(enabled);
   }, []);
 
   const setTargetWatts = useCallback(async (watts: number) => {
@@ -154,7 +170,7 @@ export function useTrainer() {
   }, []);
 
   return {
-    supported: isBleSupported(),
+    supported: isBleSupported() || mockEnabled,
     status,
     errorMessage,
     devices,
@@ -164,6 +180,8 @@ export function useTrainer() {
     targetWatts,
     ergError,
     simError,
+    mockEnabled,
+    setMockEnabled,
     scan,
     stopScan,
     connect,
