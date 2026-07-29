@@ -1,3 +1,5 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
 import type { IndoorBikeSample } from '../../ble/ftmsParse';
 import { MOCK_DEVICE_ID, MOCK_DEVICE_NAME } from '../MockTrainerDevice';
 import { SensorRegistry } from '../SensorRegistry';
@@ -110,5 +112,22 @@ describe('SensorRegistry mock mode', () => {
 
     await expect(SensorRegistry.reconnectBurst()).resolves.toBe(true);
     expect(SensorRegistry.getStatus()).toBe('connected');
+  });
+
+  it('surfaces a failed persistence write to the caller but keeps the swap queue usable afterwards', async () => {
+    const setItemSpy = jest
+      .spyOn(AsyncStorage, 'setItem')
+      .mockRejectedValueOnce(new Error('disk full'));
+
+    await expect(SensorRegistry.setMockEnabled(true)).rejects.toThrow(
+      'disk full',
+    );
+    expect(SensorRegistry.isMockEnabled()).toBe(false);
+
+    setItemSpy.mockRestore();
+
+    // The queue must not be permanently wedged by the prior rejection.
+    await SensorRegistry.setMockEnabled(true);
+    expect(SensorRegistry.isMockEnabled()).toBe(true);
   });
 });

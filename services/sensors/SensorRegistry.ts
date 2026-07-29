@@ -74,7 +74,9 @@ class SensorRegistryImpl {
    * they would both pass the no-op check and build two mocks.
    */
   setMockEnabled(enabled: boolean): Promise<void> {
-    this.mockSwap = this.mockSwap.then(() => this.applyMockEnabled(enabled));
+    this.mockSwap = this.mockSwap
+      .catch(() => {})
+      .then(() => this.applyMockEnabled(enabled));
     return this.mockSwap;
   }
 
@@ -98,13 +100,7 @@ class SensorRegistryImpl {
       this.trainer = mock;
       this.bindTrainerSample();
       await mock.connect(MOCK_DEVICE_ID);
-      this.connectedMeta = {
-        role: 'trainer',
-        deviceId: MOCK_DEVICE_ID,
-        name: MOCK_DEVICE_NAME,
-      };
-      this.bindTrainerDisconnect();
-      this.setStatus('connected');
+      this.markMockConnected();
       return;
     }
 
@@ -291,13 +287,7 @@ class SensorRegistryImpl {
   async autoConnectTrainer(): Promise<boolean> {
     if (this.mock) {
       await this.mock.connect(MOCK_DEVICE_ID);
-      this.connectedMeta = {
-        role: 'trainer',
-        deviceId: MOCK_DEVICE_ID,
-        name: MOCK_DEVICE_NAME,
-      };
-      this.bindTrainerDisconnect();
-      this.setStatus('connected');
+      this.markMockConnected();
       return true;
     }
 
@@ -357,6 +347,16 @@ class SensorRegistryImpl {
   /** Soft reconnect burst used mid-ride after a drop. */
   async reconnectBurst(): Promise<boolean> {
     return this.autoConnectTrainer();
+  }
+
+  private markMockConnected(): void {
+    this.connectedMeta = {
+      role: 'trainer',
+      deviceId: MOCK_DEVICE_ID,
+      name: MOCK_DEVICE_NAME,
+    };
+    this.bindTrainerDisconnect();
+    this.setStatus('connected');
   }
 
   private bindTrainerDisconnect(): void {
