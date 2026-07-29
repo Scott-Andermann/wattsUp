@@ -20,6 +20,7 @@ import type {
   ScannedDevice,
   SensorRole,
 } from './types';
+import type { SampleListener, Trainer } from './Trainer';
 
 type StatusListener = (status: ConnectionStatus, errorMessage?: string) => void;
 type DevicesListener = (devices: ScannedDevice[]) => void;
@@ -27,7 +28,7 @@ type DevicesListener = (devices: ScannedDevice[]) => void;
 const AUTO_CONNECT_TIMEOUT_MS = 12000;
 
 class SensorRegistryImpl {
-  private trainer = new TrainerDevice();
+  private trainer: Trainer = new TrainerDevice();
   private status: ConnectionStatus = 'idle';
   private errorMessage?: string;
   private scanned = new Map<string, ScannedDevice>();
@@ -36,8 +37,14 @@ class SensorRegistryImpl {
   private scanning = false;
   private connectedMeta: PersistedDevice | null = null;
   private unsubTrainerDisconnect: (() => void) | null = null;
+  private sampleListeners = new Set<SampleListener>();
+  private unsubTrainerSample: (() => void) | null = null;
 
-  getTrainer(): TrainerDevice {
+  constructor() {
+    this.bindTrainerSample();
+  }
+
+  getTrainer(): Trainer {
     return this.trainer;
   }
 
@@ -76,6 +83,16 @@ class SensorRegistryImpl {
     this.devicesListeners.add(listener);
     listener(this.getScannedDevices());
     return () => this.devicesListeners.delete(listener);
+  }
+
+  /**
+   * Subscribe to trainer samples through the registry rather than the device.
+   * The registry re-binds this on every trainer swap, so a subscriber taken
+   * out before mock mode is toggled keeps receiving samples afterwards.
+   */
+  onSample(listener: SampleListener): () => void {
+    this.sampleListeners.add(listener);
+    return () => this.sampleListeners.delete(listener);
   }
 
   /** HR role reserved for later — intentionally unsupported in v1. */
@@ -264,6 +281,15 @@ class SensorRegistryImpl {
     this.unsubTrainerDisconnect = this.trainer.onDisconnected(() => {
       this.connectedMeta = null;
       this.setStatus('disconnected', 'Trainer disconnected');
+    });
+  }
+
+  private bindTrainerSample(): void {
+    this.unsubTrainerSample?.();
+    this.unsubTrainerSample = this.trainer.onSample((sample) => {
+      for (const listener of this.sampleListeners) {
+        listener(sample);
+      }
     });
   }
 

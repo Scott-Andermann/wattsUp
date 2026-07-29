@@ -10,7 +10,6 @@ export type StopFeed = () => void;
  * Same `(onTick) => stop` seam the gamification simulated feed will use.
  */
 export function bleFeed(onTick: TickHandler): StopFeed {
-  const trainer = SensorRegistry.getTrainer();
   let lastMs = Date.now();
 
   const onSample = (sample: IndoorBikeSample) => {
@@ -30,5 +29,5 @@ export function bleFeed(onTick: TickHandler): StopFeed {
     });
   };
 
-  return trainer.onSample(onSample);
+  return SensorRegistry.onSample(onSample);
 }
