@@ -4,6 +4,7 @@ import {
   Platform,
   Pressable,
   StyleSheet,
+  Switch,
   Text,
   View,
 } from 'react-native';
@@ -50,11 +51,13 @@ export function DevicesPanel({ compact = false }: DevicesPanelProps) {
     errorMessage,
     devices,
     connectedDevice,
+    mockEnabled,
     scan,
     stopScan,
     connect,
     disconnect,
     forget,
+    setMockEnabled,
   } = useTrainer();
 
   useEffect(() => {
@@ -63,10 +66,31 @@ export function DevicesPanel({ compact = false }: DevicesPanelProps) {
     };
   }, [stopScan]);
 
+  // Dev-only. The row must be built before the unsupported-platform early
+  // return below, or it would be unreachable exactly where it is most useful.
+  const mockRow = __DEV__ ? (
+    <View style={styles.mockRow}>
+      <View style={styles.deviceInfo}>
+        <Text style={styles.deviceName}>Simulated trainer</Text>
+        <Text style={styles.meta}>Mocked data stream for debugging</Text>
+      </View>
+      <Switch
+        value={mockEnabled}
+        onValueChange={(value) => {
+          setMockEnabled(value);
+        }}
+        accessibilityLabel="Simulated trainer"
+        trackColor={{ false: '#3A3A3C', true: `${HUD.accent}55` }}
+        thumbColor={mockEnabled ? HUD.accent : '#f4f3f4'}
+      />
+    </View>
+  ) : null;
+
   if (!supported || Platform.OS === 'web') {
     return (
       <View style={styles.root}>
         {!compact ? <Text style={styles.title}>Devices</Text> : null}
+        {mockRow}
         <Text style={styles.hint}>
           Connect trainers on iOS or Android. Bluetooth LE is not available on
           web.
@@ -88,6 +112,8 @@ export function DevicesPanel({ compact = false }: DevicesPanelProps) {
           <Text style={styles.status}>{statusLabel(status)}</Text>
         </View>
       </View>
+
+      {mockRow}
 
       {errorMessage ? (
         <Text style={styles.error}>{errorMessage}</Text>
@@ -127,36 +153,38 @@ export function DevicesPanel({ compact = false }: DevicesPanelProps) {
         <Text style={styles.hint}>No trainer connected</Text>
       )}
 
-      <View style={styles.row}>
-        {status === 'scanning' ? (
-          <Pressable
-            style={({ pressed }) => [
-              styles.primaryButton,
-              styles.secondary,
-              pressed && styles.secondaryPressed,
-            ]}
-            onPress={stopScan}
-            accessibilityRole="button"
-            accessibilityLabel="Stop scan"
-          >
-            <Text style={styles.secondaryButtonText}>Stop scan</Text>
-          </Pressable>
-        ) : (
-          <Pressable
-            style={({ pressed }) => [
-              styles.primaryButton,
-              pressed && styles.primaryButtonPressed,
-            ]}
-            onPress={() => scan()}
-            disabled={busy}
-            accessibilityRole="button"
-            accessibilityLabel="Scan for trainers"
-          >
-            <Text style={styles.primaryButtonText}>Scan for trainers</Text>
-          </Pressable>
-        )}
-        {busy ? <ActivityIndicator color={HUD.accent} /> : null}
-      </View>
+      {mockEnabled ? null : (
+        <View style={styles.row}>
+          {status === 'scanning' ? (
+            <Pressable
+              style={({ pressed }) => [
+                styles.primaryButton,
+                styles.secondary,
+                pressed && styles.secondaryPressed,
+              ]}
+              onPress={stopScan}
+              accessibilityRole="button"
+              accessibilityLabel="Stop scan"
+            >
+              <Text style={styles.secondaryButtonText}>Stop scan</Text>
+            </Pressable>
+          ) : (
+            <Pressable
+              style={({ pressed }) => [
+                styles.primaryButton,
+                pressed && styles.primaryButtonPressed,
+              ]}
+              onPress={() => scan()}
+              disabled={busy}
+              accessibilityRole="button"
+              accessibilityLabel="Scan for trainers"
+            >
+              <Text style={styles.primaryButtonText}>Scan for trainers</Text>
+            </Pressable>
+          )}
+          {busy ? <ActivityIndicator color={HUD.accent} /> : null}
+        </View>
+      )}
 
       {devices.map((device) => (
         <View key={device.id} style={styles.deviceRow}>
@@ -249,6 +277,14 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
     color: HUD.text,
+  },
+  mockRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: HUD.hairline,
   },
   row: {
     flexDirection: 'row',

@@ -6,6 +6,7 @@ const mockStopScan = jest.fn();
 const mockConnect = jest.fn();
 const mockDisconnect = jest.fn();
 const mockForget = jest.fn();
+const mockSetMockEnabled = jest.fn();
 
 let mockTrainer: Record<string, unknown> = {};
 
@@ -27,6 +28,8 @@ function baseTrainer(overrides: Record<string, unknown> = {}) {
     connect: mockConnect,
     disconnect: mockDisconnect,
     forget: mockForget,
+    mockEnabled: false,
+    setMockEnabled: mockSetMockEnabled,
     ...overrides,
   };
 }
@@ -103,5 +106,37 @@ describe('DevicesPanel', () => {
     expect(
       view.getByText(/Bluetooth LE is not available on/),
     ).toBeTruthy();
+  });
+
+  it('renders the simulated trainer switch', async () => {
+    const { getByLabelText } = await render(<DevicesPanel />);
+    expect(getByLabelText('Simulated trainer')).toBeTruthy();
+  });
+
+  it('toggles the simulated trainer', async () => {
+    const { getByLabelText } = await render(<DevicesPanel />);
+    await fireEvent(getByLabelText('Simulated trainer'), 'valueChange', true);
+    expect(mockSetMockEnabled).toHaveBeenCalledWith(true);
+  });
+
+  it('offers the simulated trainer even where Bluetooth is unavailable', async () => {
+    mockTrainer = baseTrainer({ supported: false });
+    const { getByLabelText } = await render(<DevicesPanel />);
+    expect(getByLabelText('Simulated trainer')).toBeTruthy();
+  });
+
+  it('hides the scan control while the simulated trainer is on', async () => {
+    mockTrainer = baseTrainer({
+      mockEnabled: true,
+      status: 'connected',
+      connectedDevice: {
+        role: 'trainer',
+        deviceId: 'mock-trainer',
+        name: 'Mock Trainer',
+      },
+    });
+    const { queryByLabelText, getByText } = await render(<DevicesPanel />);
+    expect(queryByLabelText('Scan for trainers')).toBeNull();
+    expect(getByText('Mock Trainer')).toBeTruthy();
   });
 });
