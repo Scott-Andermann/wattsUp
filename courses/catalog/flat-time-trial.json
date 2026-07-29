@@ -1,0 +1,13 @@
+{
+  "slug": "flat-time-trial",
+  "name": "Flat Time Trial",
+  "description": "Twenty kilometres with nowhere to hide. The control against which the hilly ones can be felt.",
+  "archetype": "flat",
+  "segments": [
+    { "name": "Rollout", "m": 3000, "pct": 0 },
+    { "name": "Long straight", "m": 5000, "pct": 0.5 },
+    { "name": "Turnaround drag", "m": 4000, "pct": 1 },
+    { "name": "Return straight", "m": 5000, "pct": 0 },
+    { "name": "Run-in", "m": 3000, "pct": 0.5 }
+  ]
+}
