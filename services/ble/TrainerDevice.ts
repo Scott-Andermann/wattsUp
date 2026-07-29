@@ -1,8 +1,11 @@
 import type { Device, Subscription } from 'react-native-ble-plx';
 
+import { SIM_CRR, SIM_CW_KG_PER_M } from '@/game/coursePhysics';
+
 import {
   controlPayloadBase64,
   requestControl,
+  setSimulationParameters,
   setTargetPower,
   stopControl,
 } from './ftmsControl';
@@ -26,6 +29,7 @@ export class TrainerDevice {
   private sampleListeners = new Set<SampleListener>();
   private disconnectListeners = new Set<DisconnectListener>();
   private ergEnabled = false;
+  private simGradePct: number | null = null;
   private targetWatts = 150;
   private hasControl = false;
 
@@ -47,6 +51,10 @@ export class TrainerDevice {
 
   get currentTargetWatts(): number {
     return this.targetWatts;
+  }
+
+  get currentSimGradePct(): number | null {
+    return this.simGradePct;
   }
 
   onSample(listener: SampleListener): () => void {
@@ -107,6 +115,13 @@ export class TrainerDevice {
         // best-effort
       }
     }
+    if (this.simGradePct !== null) {
+      try {
+        await this.releaseSim();
+      } catch {
+        // best-effort
+      }
+    }
     const id = this.device?.id;
     this.cleanupConnection(false);
     if (id) {
@@ -146,6 +161,51 @@ export class TrainerDevice {
     this.hasControl = false;
   }
 
+  /**
+   * Put the trainer into simulation mode at `gradePct`.
+   *
+   * We do not read the Fitness Machine Feature characteristic (0x2ACC) to
+   * check that simulation is supported — we write and let a rejection surface
+   * as an error. Revisit if trainers turn up that reject 0x11: the feature
+   * bit is the principled gate, and reading it would let the UI say so before
+   * the ride starts rather than during it.
+   *
+   * ERG and simulation are mutually exclusive on the machine, so entering sim
+   * releases any ERG hold first.
+   */
+  async setSimGrade(gradePct: number): Promise<void> {
+    if (!this.device) {
+      throw new Error('Trainer not connected');
+    }
+    if (this.ergEnabled) {
+      await this.setErgEnabled(false);
+    }
+
+    await this.ensureControl();
+    await this.writeControl(
+      setSimulationParameters({
+        windSpeedMps: 0,
+        gradePct,
+        crr: SIM_CRR,
+        cw: SIM_CW_KG_PER_M,
+      }),
+    );
+    this.simGradePct = gradePct;
+  }
+
+  /** Release simulation on the way out of a course ride; keep GATT connected. */
+  async releaseSim(): Promise<void> {
+    if (this.simGradePct === null) return;
+
+    this.simGradePct = null;
+    try {
+      await this.writeControl(stopControl());
+    } catch {
+      // best-effort release
+    }
+    this.hasControl = false;
+  }
+
   private async ensureControl(): Promise<void> {
     if (this.hasControl) return;
     await this.writeControl(requestControl());
@@ -175,6 +235,7 @@ export class TrainerDevice {
     this.disconnectSub = null;
     this.device = null;
     this.ergEnabled = false;
+    this.simGradePct = null;
     this.hasControl = false;
     if (notify) {
       for (const listener of this.disconnectListeners) {
