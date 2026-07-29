@@ -16,13 +16,17 @@ import {
   FTMS_SERVICE_UUID,
   INDOOR_BIKE_DATA_UUID,
 } from './uuids';
+import type {
+  DisconnectListener,
+  SampleListener,
+  Trainer,
+} from '../sensors/Trainer';
 
-export type SampleListener = (sample: IndoorBikeSample) => void;
-export type DisconnectListener = (error?: Error) => void;
+export type { SampleListener, DisconnectListener };
 
 const DEFAULT_CONNECT_TIMEOUT_MS = 15000;
 
-export class TrainerDevice {
+export class TrainerDevice implements Trainer {
   private device: Device | null = null;
   private monitorSub: Subscription | null = null;
   private disconnectSub: Subscription | null = null;
