@@ -94,7 +94,7 @@ courses/
 game/
   coursePhysics.ts   pure: watts + grade + mass + dt + v -> v'
   courseTracker.ts   pure: distance -> segment, grade, elevation, lookahead
-  courseSplits.ts    pure: per-segment elapsed time and average watts
+  courseSplits.ts    pure: per-instance elapsed time and average watts
   courseReducer.ts   free-ride state + distance, speed, splits; ends on distance
   courseCommit.ts    finished state -> RideCommit + CourseResult
 
@@ -136,8 +136,24 @@ export interface Course {
 ```
 
 `expand.ts` turns `laps` into a flat list with cumulative start distances,
-directly parallel to how `workouts/expand.ts` expands a `RepeatBlock`. Segment
-ids are suffixed per lap so splits stay distinguishable.
+directly parallel to how `workouts/expand.ts` expands a `RepeatBlock`:
+
+```ts
+export interface ExpandedSegment {
+  /** The authored segment's id. Identical on every lap — this is the PR key. */
+  segmentId: string;
+  /** Which pass over the segment list this is. 0 for a course without laps. */
+  lap: number;
+  name: string;
+  startDistanceM: number;
+  distanceM: number;
+  gradePct: number;
+}
+```
+
+Two identities, deliberately separate. `lap` distinguishes instances so the
+splits table can show lap 1 against lap 8; `segmentId` is stable across laps so
+records do not fragment. Nothing suffixes an id.
 
 ### Starter catalog
 
@@ -221,7 +237,8 @@ ERG.
   gradePct, elevationGainM, remainingM, next: { segment, distanceToM } }`.
   Feeds the physics input and every HUD readout, including the lookahead.
 - **`courseSplits.ts`** — accumulates elapsed seconds and average watts per
-  segment as the index advances.
+  segment *instance* as the index advances, so each lap of a crit is its own
+  row.
 - **`courseReducer.ts`** — free-ride state (effort budget, matches, paused, max
   watts) plus `distanceM`, `speedMps`, `splits`. Ends itself when `distanceM >=
   totalDistanceM`.
@@ -265,12 +282,16 @@ interface CourseResult {
   elevationGainM: number;
   splits: {
     segmentId: string;
+    lap: number;
     name: string;
     elapsedSec: number;
     avgWatts: number;
   }[];
 }
 ```
+
+Splits are one row per *instance* — a crit records 8 rows for the same
+`segmentId`, one per lap.
 
 Written as a single optional `courseResult` field on the existing
 `rideOutcomes/{rideId}` document — optional because every ride written before
@@ -282,12 +303,25 @@ holding `bestFinishTimeSec`, a `bestSegmentSec` map keyed by segment id, the
 winning `rideId` and an `achievedAt` server timestamp — one read and one write
 per ride, mirroring `commitRideRecords` in `services/effortRecords.ts`.
 
-Segment ids in `bestSegmentSec` are the per-lap suffixed ids from `expand.ts`,
-so lap 3 of a crit competes against lap 3 of a previous attempt rather than
-against lap 1.
+`bestSegmentSec` is keyed by the authored `segmentId`, so a segment PR is
+independent of where in the ride it happened. A crit lap's fastest ascent of
+The Wall competes against every other ascent of The Wall — lap 8 of tonight
+against lap 1 of last week — rather than fragmenting into eight separate
+records that are each contested once per ride.
+
+This is the same reasoning that keeps `archetype` out of `patternKey` in
+`game/effortSets.ts`: a record is about the effort, not about where it sat in
+the plan.
+
+The consequence for `courseCommit`: a ride produces several instances of one
+segment, so it folds them by `segmentId` and takes its own fastest before
+comparing against the stored best. One candidate per segment per ride.
 
 A DNF saves its splits but is never PR-eligible — neither the finish time nor
-the segment bests are considered.
+the segment bests are considered. Segments the rider *did* complete before
+abandoning are still not eligible; a single rule is easier to explain than a
+partial one, and a DNF's early segments are ridden under different pacing than
+a full attempt.
 
 ## Navigation and HUD
 
@@ -338,8 +372,10 @@ Following the existing split:
 - **Pure modules** get direct unit tests: `coursePhysics` (including a
   regression fixture — known watts, weight and grade producing an expected
   steady-state speed), `courseTracker` (segment boundaries, lookahead across a
-  lap seam, elevation accumulation), `courseSplits`, `expand`, `derive`,
-  `courseCommit`, `courseReducer`.
+  lap seam, elevation accumulation), `courseSplits`, `expand` (stable
+  `segmentId` across laps, incrementing `lap`), `derive`, `courseCommit`
+  (folding several instances of one segment down to the ride's fastest before
+  comparing against the stored best), `courseReducer`.
 - **`ftmsControl`** gets byte-level encoding tests for `0x11`, matching the
   existing `services/ble/__tests__/ftmsControl-test.ts` — including negative
   grade, which exercises the sint16 two's-complement path.
