@@ -1,0 +1,14 @@
+{
+  "slug": "alpine-climb",
+  "name": "Alpine Climb",
+  "description": "Four kilometres to get organised, then eleven that never let up. Pace it or pay for it.",
+  "archetype": "climb",
+  "segments": [
+    { "name": "Valley road", "m": 4000, "pct": 0.5 },
+    { "name": "Hairpins", "m": 2500, "pct": 6 },
+    { "name": "The gallery", "m": 2000, "pct": 7 },
+    { "name": "Open slope", "m": 2500, "pct": 6.5 },
+    { "name": "Steep section", "m": 1500, "pct": 8 },
+    { "name": "Final ramps", "m": 2500, "pct": 5.5 }
+  ]
+}
