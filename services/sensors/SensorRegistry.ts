@@ -10,9 +10,15 @@ import {
 import { TrainerDevice } from '../ble/TrainerDevice';
 import { FTMS_SERVICE_UUID } from '../ble/uuids';
 import {
+  MOCK_DEVICE_ID,
+  MOCK_DEVICE_NAME,
+  MockTrainerDevice,
+} from './MockTrainerDevice';
+import {
   clearLastDevice,
   loadLastDevice,
   saveLastDevice,
+  saveMockEnabled,
 } from './persistence';
 import type {
   ConnectionStatus,
@@ -39,6 +45,8 @@ class SensorRegistryImpl {
   private unsubTrainerDisconnect: (() => void) | null = null;
   private sampleListeners = new Set<SampleListener>();
   private unsubTrainerSample: (() => void) | null = null;
+  private mock: MockTrainerDevice | null = null;
+  private mockSwap: Promise<void> = Promise.resolve();
 
   constructor() {
     this.bindTrainerSample();
@@ -46,6 +54,65 @@ class SensorRegistryImpl {
 
   getTrainer(): Trainer {
     return this.trainer;
+  }
+
+  isMockEnabled(): boolean {
+    return this.mock !== null;
+  }
+
+  getMockTrainer(): MockTrainerDevice | null {
+    return this.mock;
+  }
+
+  /**
+   * Swap the simulated trainer in or out. Enabling presents the mock as an
+   * already-connected trainer so the start-ride gate and every ride screen
+   * behave exactly as they do with real hardware.
+   *
+   * Swaps are serialized: every `useTrainer` instance restores the persisted
+   * flag on mount, so two concurrent enables are normal, and without this
+   * they would both pass the no-op check and build two mocks.
+   */
+  setMockEnabled(enabled: boolean): Promise<void> {
+    this.mockSwap = this.mockSwap.then(() => this.applyMockEnabled(enabled));
+    return this.mockSwap;
+  }
+
+  private async applyMockEnabled(enabled: boolean): Promise<void> {
+    if (enabled === this.isMockEnabled()) return;
+
+    this.stopScan();
+    this.unsubTrainerDisconnect?.();
+    this.unsubTrainerDisconnect = null;
+    try {
+      await this.trainer.disconnect();
+    } catch {
+      // best-effort
+    }
+
+    await saveMockEnabled(enabled);
+
+    if (enabled) {
+      const mock = new MockTrainerDevice();
+      this.mock = mock;
+      this.trainer = mock;
+      this.bindTrainerSample();
+      await mock.connect(MOCK_DEVICE_ID);
+      this.connectedMeta = {
+        role: 'trainer',
+        deviceId: MOCK_DEVICE_ID,
+        name: MOCK_DEVICE_NAME,
+      };
+      this.bindTrainerDisconnect();
+      this.setStatus('connected');
+      return;
+    }
+
+    this.mock = null;
+    this.trainer = new TrainerDevice();
+    this.bindTrainerSample();
+    this.connectedMeta = null;
+    this.setStatus('idle');
   }
 
   getStatus(): ConnectionStatus {
@@ -199,6 +266,10 @@ class SensorRegistryImpl {
   }
 
   async disconnect(): Promise<void> {
+    if (this.mock) {
+      await this.setMockEnabled(false);
+      return;
+    }
     this.stopScan();
     this.unsubTrainerDisconnect?.();
     this.unsubTrainerDisconnect = null;
@@ -218,6 +289,18 @@ class SensorRegistryImpl {
    * Does not clear persistence on failure.
    */
   async autoConnectTrainer(): Promise<boolean> {
+    if (this.mock) {
+      await this.mock.connect(MOCK_DEVICE_ID);
+      this.connectedMeta = {
+        role: 'trainer',
+        deviceId: MOCK_DEVICE_ID,
+        name: MOCK_DEVICE_NAME,
+      };
+      this.bindTrainerDisconnect();
+      this.setStatus('connected');
+      return true;
+    }
+
     if (!isBleSupported()) {
       return false;
     }
