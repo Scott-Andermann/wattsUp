@@ -1,0 +1,14 @@
+{
+  "slug": "the-crit",
+  "name": "The Crit",
+  "description": "Eight laps with a short wall on every one. Recover on the descent or don't recover at all.",
+  "archetype": "crit",
+  "laps": 8,
+  "segments": [
+    { "name": "Start straight", "m": 700, "pct": 0 },
+    { "name": "The pitch", "m": 250, "pct": 8 },
+    { "name": "Back straight", "m": 550, "pct": 0 },
+    { "name": "Descent", "m": 400, "pct": -5 },
+    { "name": "Finish straight", "m": 500, "pct": 0.5 }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "slug": "rolling-road-race",
+  "name": "Rolling Road Race",
+  "description": "Two laps of a lumpy circuit. Nothing long enough to settle into, nothing flat enough to rest on.",
+  "archetype": "rolling",
+  "laps": 2,
+  "segments": [
+    { "name": "Neutral start", "m": 1500, "pct": 0 },
+    { "name": "First rise", "m": 900, "pct": 3 },
+    { "name": "Over the top", "m": 600, "pct": -2 },
+    { "name": "Valley run", "m": 1500, "pct": 1 },
+    { "name": "Church hill", "m": 1200, "pct": 5 },
+    { "name": "Long descent", "m": 1400, "pct": -4 },
+    { "name": "Crosswind flat", "m": 1500, "pct": 0 },
+    { "name": "The wall", "m": 700, "pct": 6 },
+    { "name": "Ridge road", "m": 1000, "pct": -1 },
+    { "name": "Long drag", "m": 1500, "pct": 2 },
+    { "name": "Last descent", "m": 1200, "pct": -3 },
+    { "name": "Run-in", "m": 1000, "pct": 0 }
+  ]
+}
