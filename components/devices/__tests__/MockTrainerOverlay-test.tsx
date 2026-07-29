@@ -56,6 +56,17 @@ describe('MockTrainerOverlay', () => {
     expect(mockSetBiasWatts).toHaveBeenCalledWith(-5);
   });
 
+  it('accumulates the bias step onto the current value rather than replacing it', async () => {
+    // Seeded away from 0 so a bug that calls setBiasWatts(step) instead of
+    // setBiasWatts(biasWatts + step) can't hide behind 0 + step === step.
+    mockState = baseState({ biasWatts: 30 });
+    const { getByLabelText } = await render(<MockTrainerOverlay />);
+    await fireEvent.press(getByLabelText('Simulated trainer controls'));
+
+    await fireEvent.press(getByLabelText('Bias up 25 watts'));
+    expect(mockSetBiasWatts).toHaveBeenCalledWith(55);
+  });
+
   it('shows the current bias', async () => {
     mockState = baseState({ biasWatts: 30 });
     const { getByLabelText, getByText } = await render(<MockTrainerOverlay />);
