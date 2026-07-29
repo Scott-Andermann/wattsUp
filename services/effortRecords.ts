@@ -1,6 +1,7 @@
 import firestore from '@react-native-firebase/firestore';
 
 import type { RideOutcome } from '@/game/capacity';
+import type { CourseResult } from '@/game/courseCommit';
 import type { RideCommit } from '@/game/rideCommit';
 import { userDoc } from '@/services/userDoc';
 
@@ -34,6 +35,8 @@ export type StoredRideOutcome = RideOutcome & {
    * distance at all. Always written for new rides.
    */
   distanceM?: number;
+  /** Present only on a course ride. */
+  courseResult?: CourseResult;
 };
 
 const MS_PER_DAY = 86_400_000;
@@ -121,6 +124,10 @@ export const commitRideOutcome = async (commit: RideCommit): Promise<void> => {
     endReason: commit.endReason,
     freeRide: commit.freeRide,
   };
+
+  if (commit.courseResult) {
+    payload.courseResult = commit.courseResult;
+  }
 
   await userDoc()
     .collection('rideOutcomes')
