@@ -4,6 +4,7 @@ import type { PersistedDevice, SensorRole } from './types';
 
 const LAST_DEVICE_KEY = '@wattsup_last_sensor_device';
 const LAST_ERG_TARGET_KEY = '@wattsup_last_erg_target';
+const MOCK_TRAINER_KEY = '@wattsup_mock_trainer';
 
 export async function loadLastDevice(
   role: SensorRole = 'trainer',
@@ -40,4 +41,16 @@ export async function loadLastErgTarget(): Promise<number | null> {
 
 export async function saveLastErgTarget(watts: number): Promise<void> {
   await AsyncStorage.setItem(LAST_ERG_TARGET_KEY, String(watts));
+}
+
+export async function loadMockEnabled(): Promise<boolean> {
+  try {
+    return (await AsyncStorage.getItem(MOCK_TRAINER_KEY)) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export async function saveMockEnabled(enabled: boolean): Promise<void> {
+  await AsyncStorage.setItem(MOCK_TRAINER_KEY, enabled ? '1' : '0');
 }
