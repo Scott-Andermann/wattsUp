@@ -5,7 +5,7 @@
   "archetype": "crit",
   "laps": 8,
   "segments": [
-    { "name": "Start straight", "m": 700, "pct": 0 },
+    { "name": "Start straight", "m": 800, "pct": -0.3125 },
     { "name": "The pitch", "m": 250, "pct": 8 },
     { "name": "Back straight", "m": 550, "pct": 0 },
     { "name": "Descent", "m": 400, "pct": -5 },

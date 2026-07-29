@@ -15,7 +15,7 @@
     { "name": "The wall", "m": 700, "pct": 6 },
     { "name": "Ridge road", "m": 1000, "pct": -1 },
     { "name": "Long drag", "m": 1500, "pct": 2 },
-    { "name": "Last descent", "m": 1200, "pct": -3 },
+    { "name": "Last descent", "m": 1920, "pct": -5 },
     { "name": "Run-in", "m": 1000, "pct": 0 }
   ]
 }

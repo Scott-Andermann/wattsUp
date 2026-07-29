@@ -7,7 +7,7 @@
     { "name": "Rollout", "m": 3000, "pct": 0 },
     { "name": "Long straight", "m": 5000, "pct": 0.5 },
     { "name": "Turnaround drag", "m": 4000, "pct": 1 },
-    { "name": "Return straight", "m": 5000, "pct": 0 },
+    { "name": "Return straight", "m": 5000, "pct": -0.5 },
     { "name": "Run-in", "m": 3000, "pct": 0.5 }
   ]
 }
