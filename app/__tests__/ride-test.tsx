@@ -50,6 +50,15 @@ jest.mock("@/hooks/useTrainer", () => ({
   }),
 }));
 
+// The mock-trainer overlay's hook subscribes to the real SensorRegistry,
+// which pulls in AsyncStorage-backed persistence that isn't safe to load
+// under Jest without an explicit mock. This screen doesn't exercise the
+// simulated trainer, so short-circuit it the same way the overlay itself
+// would report when mock mode is off.
+jest.mock("@/hooks/useMockTrainer", () => ({
+  useMockTrainer: () => ({ enabled: false }),
+}));
+
 jest.mock("@/workouts/handoff", () => ({
   loadRideIntervals: (id: string) => mockLoadRideIntervals(id),
 }));

@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { MockTrainerOverlay } from '@/components/devices/MockTrainerOverlay';
 import { ConfirmExit } from '@/components/ride/ConfirmExit';
 import { formatTime } from '@/components/ride/formatTime';
 import { FreeRideSummary } from '@/components/ride/FreeRideSummary';
@@ -134,6 +135,8 @@ const FreeRideScreen = () => {
           </View>
 
           <Text style={styles.title}>Just Ride</Text>
+
+          <MockTrainerOverlay />
 
           {gapNoticeVisible ? (
             <RecordingGapBanner onDismiss={dismissGapNotice} />

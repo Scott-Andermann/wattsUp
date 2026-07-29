@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CourseProfileChart } from "@/components/course/CourseProfileChart";
 import { CourseSummary } from "@/components/course/CourseSummary";
+import { MockTrainerOverlay } from "@/components/devices/MockTrainerOverlay";
 import { ConfirmExit } from "@/components/ride/ConfirmExit";
 import { formatTime } from "@/components/ride/formatTime";
 import { HudCard } from "@/components/ride/HudCard";
@@ -182,6 +183,8 @@ const CourseRideHud = ({ course }: { course: Course }) => {
           </View>
 
           <Text style={styles.title}>{course.name}</Text>
+
+          <MockTrainerOverlay />
 
           {gapNoticeVisible ? (
             <RecordingGapBanner onDismiss={dismissGapNotice} />

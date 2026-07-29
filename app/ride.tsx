@@ -13,6 +13,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { MockTrainerOverlay } from "@/components/devices/MockTrainerOverlay";
 import { ExitPrompt } from "@/components/ride/ExitPrompt";
 import { FlavorToast } from "@/components/ride/FlavorToast";
 import { formatTime } from "@/components/ride/formatTime";
@@ -298,6 +299,8 @@ const RideSession = ({ mode, isFtpRamp, intervals }: RideSessionProps) => {
                   ? (landmark?.name ?? "FTP Ramp")
                   : (landmark?.name ?? "Ride complete")}
               </Text>
+
+              <MockTrainerOverlay />
             </View>
 
             <View style={styles.intervalBadge}>
