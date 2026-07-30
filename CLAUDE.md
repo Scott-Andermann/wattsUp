@@ -50,7 +50,7 @@ in `workouts/zones.ts`, but say so rather than splitting silently.
 **Test-driven, without exception. Every new file gets a test first.** Red, green, refactor,
 one behavior at a time. Type-only files are the sole exemption — there is nothing to assert.
 
-- Colocated as `__tests__/<name>-test.ts(x)`.
+- Colocated as `__tests__/<name>.test.ts(x)`.
 - Factories in `game/testing/helpers.ts` and `workouts/testing/helpers.ts` — use them.
 - Bugfixes: fix and test in one pass. No separate red checkpoint.
 - Never claim a change works without running `npm test` and `npm run typecheck` first.
