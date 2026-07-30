@@ -8,7 +8,7 @@ import {
 } from "@/components/course/CourseProfileChart";
 import { gradeColor, GRADE_COLORS } from "@/constants/gradeColors";
 import { expandCourse } from "@/courses/expand";
-import type { Course } from "@/courses/types";
+import type { Course } from "@/utilities/types";
 
 const course: Course = {
   id: "course:test",

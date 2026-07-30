@@ -1,4 +1,4 @@
-import type { RideInterval } from "@/workouts/types";
+import type { RideInterval } from "@/utilities/types";
 
 /**
  * Coerce a legacy-shaped interval to the current null contract. Docs saved

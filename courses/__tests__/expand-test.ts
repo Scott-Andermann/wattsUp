@@ -1,5 +1,5 @@
 import { expandCourse } from "@/courses/expand";
-import type { Course } from "@/courses/types";
+import type { Course } from "@/utilities/types";
 
 const lap: Course = {
   id: "course:test",

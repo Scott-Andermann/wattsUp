@@ -4,9 +4,9 @@ import {
   MAX_AUTHORED_GRADE_PCT,
   normalizeAuthoredCourse,
   validateCourse,
-  type AuthoredCourse,
 } from "@/courses/catalog";
 import { deriveCourseMetadata } from "@/courses/derive";
+import type { AuthoredCourse } from "@/courses/types";
 
 const authored: AuthoredCourse = {
   slug: "test-course",

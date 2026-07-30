@@ -1,8 +1,5 @@
-import type {
-  BuildRideCommitOptions,
-  FreeRideState,
-  RideCommit,
-} from "@/game/types";
+import type { BuildRideCommitOptions } from "@/game/types";
+import type { FreeRideState, RideCommit } from "@/utilities/types";
 
 /** What History shows as the row's primary label. */
 export const FREE_RIDE_NAME = "Just Ride";

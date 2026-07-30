@@ -2,7 +2,7 @@ import { notifyManager, QueryClient, QueryClientProvider } from "@tanstack/react
 import { act, render, waitFor } from "@testing-library/react-native";
 import React from "react";
 
-import type { RideInterval } from "@/workouts/types";
+import type { RideInterval } from "@/utilities/types";
 
 // React Query batches subscriber notifications via a scheduled macrotask by
 // default, which can land outside any act() scope in tests and flakes a

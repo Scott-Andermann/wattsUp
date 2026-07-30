@@ -1,8 +1,8 @@
 import { getAuth } from '@react-native-firebase/auth';
 import firestore from '@react-native-firebase/firestore';
 
+import type { Workout, WorkoutSegment } from '@/utilities/types';
 import { normalizeInterval } from '@/workouts/normalize';
-import type { Workout, WorkoutSegment } from '@/workouts/types';
 
 const workoutsCollection = () => {
   const user = getAuth().currentUser;

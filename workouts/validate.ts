@@ -1,6 +1,6 @@
+import type { RideInterval, Workout } from "@/utilities/types";
 import { expandWorkout } from "@/workouts/expand";
 import { isGeneratedWorkout } from "@/workouts/types";
-import type { RideInterval, Workout } from "@/workouts/types";
 
 export const MAX_NAME_LEN = 60;
 export const MIN_INTERVAL_SEC = 5;

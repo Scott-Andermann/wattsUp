@@ -1,8 +1,5 @@
-import type {
-  BuildRideCommitOptions,
-  RideCommit,
-  RideState,
-} from "@/game/types";
+import type { BuildRideCommitOptions } from "@/game/types";
+import type { RideCommit, RideState } from "@/utilities/types";
 
 export const DEFAULT_WORKOUT_NAME = "default ride";
 

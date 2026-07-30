@@ -1,5 +1,5 @@
 import { deriveCourseMetadata } from "@/courses/derive";
-import type { Course } from "@/courses/types";
+import type { Course } from "@/utilities/types";
 
 const rolling: Course = {
   id: "course:test",

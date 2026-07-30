@@ -4,7 +4,7 @@ import {
   rideReducer,
 } from "@/game/rideReducer";
 import { generateStage } from "@/game/storyGenerator";
-import type { RideInterval, RideState, Stage } from "@/game/types";
+import type { RideInterval, RideState, Stage } from "@/utilities/types";
 
 /** The FTP every fixture is built against. */
 export const FTP = 250;

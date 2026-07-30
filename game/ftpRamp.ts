@@ -4,7 +4,7 @@ import type {
   RideInterval,
   RideState,
   Stage,
-} from '@/game/types';
+} from '@/utilities/types';
 
 /** Stable catalog / deep-link id for the FTP ramp test. */
 export const FTP_RAMP_WORKOUT_ID = 'ftp-ramp';

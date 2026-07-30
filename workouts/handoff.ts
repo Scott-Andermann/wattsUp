@@ -1,6 +1,6 @@
+import type { RideInterval } from "@/utilities/types";
 import { expandWorkout } from "@/workouts/expand";
 import { resolveWorkout } from "@/workouts/resolve";
-import type { RideInterval } from "@/workouts/types";
 
 /**
  * Collapse each ramp to its mean target.

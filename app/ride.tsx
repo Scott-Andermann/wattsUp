@@ -32,7 +32,7 @@ import { useRideKeepAwake } from "@/hooks/useRideKeepAwake";
 import { useRideSession, type RideMode } from "@/hooks/useRideSession";
 import { useTrainer } from "@/hooks/useTrainer";
 import { loadRideIntervals } from "@/workouts/handoff";
-import type { RideInterval } from "@/workouts/types";
+import type { RideInterval } from "@/utilities/types";
 
 const TARGET_STEP_WATTS = 5;
 

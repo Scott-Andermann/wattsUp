@@ -2,7 +2,7 @@ import { render } from "@testing-library/react-native";
 import React from "react";
 
 import { formatDuration, WorkoutCard } from "@/components/WorkoutCard";
-import type { Workout } from "@/workouts/types";
+import type { Workout } from "@/utilities/types";
 
 const workout: Workout = {
   id: "catalog:antelope",

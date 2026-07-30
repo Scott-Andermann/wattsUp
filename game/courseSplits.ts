@@ -1,5 +1,4 @@
-import type { ExpandedSegment } from "@/courses/types";
-import type { CourseSplit } from "@/game/types";
+import type { CourseSplit, ExpandedSegment } from "@/utilities/types";
 
 export function initSplits(segments: ExpandedSegment[]): CourseSplit[] {
   return segments.map((segment) => ({

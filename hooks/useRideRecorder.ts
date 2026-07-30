@@ -1,8 +1,8 @@
 import { useRef } from 'react';
 
 import { createRideRecorder, type RideRecorder } from '@/game/rideRecorder';
-import type { RideRecording } from '@/game/types';
 import { saveRideSamples } from '@/services/rideSamples';
+import type { RideRecording } from '@/utilities/types';
 
 /**
  * Lazy rather than useRef(createRideRecorder(Date.now())).current — that form

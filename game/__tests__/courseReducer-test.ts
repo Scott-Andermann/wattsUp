@@ -1,12 +1,11 @@
 import { expandCourse } from "@/courses/expand";
-import type { Course } from "@/courses/types";
 import {
   courseRideAvgWatts,
   courseRideReducer,
   initCourseRideState,
 } from "@/game/courseReducer";
 import { defaultBudgetConfig } from "@/game/effortBudget";
-import type { CourseRideState } from "@/game/types";
+import type { Course, CourseRideState } from "@/utilities/types";
 
 const shortCourse: Course = {
   id: "course:test",

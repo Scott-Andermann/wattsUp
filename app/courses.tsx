@@ -17,7 +17,7 @@ import { HUD, HUD_MONO } from "@/constants/hud";
 import { loadCourseCatalog } from "@/courses/catalog";
 import { deriveCourseMetadata, formatKm } from "@/courses/derive";
 import { expandCourse } from "@/courses/expand";
-import type { Course } from "@/courses/types";
+import type { Course } from "@/utilities/types";
 
 const CoursesScreen = () => {
   const router = useRouter();

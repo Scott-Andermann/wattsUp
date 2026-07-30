@@ -1,11 +1,7 @@
 import { splitAvgWatts } from "@/game/courseSplits";
 import { trackPosition } from "@/game/courseTracker";
-import type {
-  BuildRideCommitOptions,
-  CourseResult,
-  CourseRideState,
-  RideCommit,
-} from "@/game/types";
+import type { BuildRideCommitOptions } from "@/game/types";
+import type { CourseResult, CourseRideState, RideCommit } from "@/utilities/types";
 
 /** Distinguishes a course outcome from a workout signature in one namespace. */
 export const COURSE_SIGNATURE_PREFIX = "course:";

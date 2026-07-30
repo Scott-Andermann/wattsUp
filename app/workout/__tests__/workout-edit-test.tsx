@@ -2,7 +2,7 @@ import { notifyManager, QueryClient, QueryClientProvider } from "@tanstack/react
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import React from "react";
 import { getUserProfile } from "@/services/firestore";
-import type { Workout } from "@/workouts/types";
+import type { Workout } from "@/utilities/types";
 import WorkoutEditScreen from "../edit";
 
 

@@ -3,11 +3,10 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { WorkoutProfileChart } from "@/components/WorkoutProfileChart";
 import { HUD, HUD_MONO } from "@/constants/hud";
+import type { Workout, Zone } from "@/utilities/types";
 import { deriveMetadata } from "@/workouts/derive";
 import { expandWorkout } from "@/workouts/expand";
 import { isGeneratedWorkout } from "@/workouts/types";
-import type { Workout } from "@/workouts/types";
-import type { Zone } from "@/workouts/zones";
 
 export const ZONE_LABELS: Record<Zone, string> = {
   recovery: "Recovery",

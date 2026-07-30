@@ -8,7 +8,7 @@
  * what that tick carries.
  */
 
-import type { ResolvedTick } from "@/game/types";
+import type { ResolvedTick } from "@/utilities/types";
 
 /** A sample older than this reads as "not pedalling", not as "still at 240W". */
 export const SAMPLE_STALE_MS = 4000;

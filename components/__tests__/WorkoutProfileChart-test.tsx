@@ -2,7 +2,7 @@ import { render } from "@testing-library/react-native";
 import React from "react";
 
 import { profileBlocks, WorkoutProfileChart } from "@/components/WorkoutProfileChart";
-import type { RideInterval } from "@/workouts/types";
+import type { RideInterval } from "@/utilities/types";
 
 const pct = (id: string, duration: number, powerValue: number, powerEndValue?: number): RideInterval => ({
   id,

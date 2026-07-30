@@ -1,4 +1,4 @@
-import type { RideInterval, Workout, WorkoutSegment } from "@/workouts/types";
+import type { RideInterval, Workout, WorkoutSegment } from "@/utilities/types";
 
 /** The FTP every fixture is built against. */
 export const FTP = 250;

@@ -1,5 +1,4 @@
 import { expandCourse } from "@/courses/expand";
-import type { Course } from "@/courses/types";
 import {
   buildCourseCommit,
   courseRecordCandidates,
@@ -10,7 +9,7 @@ import {
   initCourseRideState,
 } from "@/game/courseReducer";
 import { defaultBudgetConfig } from "@/game/effortBudget";
-import type { CourseRideState } from "@/game/types";
+import type { Course, CourseRideState } from "@/utilities/types";
 
 const crit: Course = {
   id: "course:test",

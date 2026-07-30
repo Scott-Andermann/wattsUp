@@ -1,5 +1,6 @@
 import { AUTHORED_COURSES } from "@/courses/catalog/index";
-import type { Course, CourseArchetype } from "@/courses/types";
+import type { AuthoredCourse } from "@/courses/types";
+import type { Course } from "@/utilities/types";
 
 export const COURSE_ID_PREFIX = "course:";
 
@@ -11,22 +12,6 @@ export const COURSE_ID_PREFIX = "course:";
  * on a 34x28. Raise this only alongside a difficulty setting.
  */
 export const MAX_AUTHORED_GRADE_PCT = 8;
-
-/** The compact form catalog JSON is authored in: metres and percent. */
-export interface AuthoredCourseSegment {
-  name: string;
-  m: number;
-  pct: number;
-}
-
-export interface AuthoredCourse {
-  slug: string;
-  name: string;
-  description: string;
-  archetype: CourseArchetype;
-  laps?: number;
-  segments: AuthoredCourseSegment[];
-}
 
 export function normalizeAuthoredCourse(authored: AuthoredCourse): Course {
   return {

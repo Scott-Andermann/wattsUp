@@ -32,10 +32,10 @@ jest.mock("@/services/firestore", () => ({
   getUserProfile: jest.fn().mockResolvedValue({ ftp: 400, weight: 70 }),
 }));
 
-import type { Course } from "@/courses/types";
 import { BIKE_MASS_KG } from "@/game/coursePhysics";
 import { useCourseSession } from "@/hooks/useCourseSession";
 import type { SensorTick } from "@/services/sensors/types";
+import type { Course } from "@/utilities/types";
 
 const course: Course = {
   id: "course:test",

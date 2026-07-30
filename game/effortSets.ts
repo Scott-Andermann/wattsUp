@@ -1,5 +1,5 @@
 import { bucketDuration } from "@/game/durationBuckets";
-import type { EffortSet, Landmark, LandmarkArchetype } from "@/game/types";
+import type { EffortSet, Landmark, LandmarkArchetype } from "@/utilities/types";
 
 /**
  * Group consecutive work landmarks of equal bucketed duration into effort sets,

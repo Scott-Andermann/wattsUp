@@ -1,8 +1,4 @@
-import type {
-  ResolvedTick,
-  RideRecording,
-  RideSample,
-} from "@/game/types";
+import type { ResolvedTick, RideRecording, RideSample } from "@/utilities/types";
 
 export interface RideRecorder {
   record(tick: ResolvedTick, dt: number, atMs: number): void;

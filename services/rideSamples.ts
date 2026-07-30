@@ -1,7 +1,7 @@
 import firestore from '@react-native-firebase/firestore';
 
-import type { RideRecording, RideSample } from '@/game/types';
 import { userDoc } from '@/services/userDoc';
+import type { RideRecording, RideSample } from '@/utilities/types';
 
 /**
  * One hour of 1Hz riding per chunk document.

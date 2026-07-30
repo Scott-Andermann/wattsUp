@@ -6,7 +6,7 @@ import {
   MIN_COUNTED_FREE_RIDE_SEC,
 } from "@/game/freeRideCommit";
 import { freeRideReducer, initFreeRideState } from "@/game/freeRideReducer";
-import type { FreeRideState } from "@/game/types";
+import type { FreeRideState } from "@/utilities/types";
 
 const FTP = 250;
 const NOW = 1_700_000_000_000;

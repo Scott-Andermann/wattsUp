@@ -26,8 +26,8 @@ jest.mock("@/services/firestore", () => ({
 
 import { getUserProfile } from "@/services/firestore";
 import { listUserWorkouts } from "@/services/workouts";
+import type { Workout } from "@/utilities/types";
 import { loadCatalog } from "@/workouts/catalog";
-import type { Workout } from "@/workouts/types";
 
 import WorkoutsScreen from "../workouts";
 

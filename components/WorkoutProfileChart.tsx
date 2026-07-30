@@ -2,9 +2,9 @@ import React, { useMemo } from "react";
 import Svg, { Polygon } from "react-native-svg";
 
 import { ZONE_COLORS } from "@/constants/zoneColors";
+import type { RideInterval, Zone } from "@/utilities/types";
 import { resolveWatts } from "@/workouts/expand";
-import type { RideInterval } from "@/workouts/types";
-import { classifyZone, type Zone } from "@/workouts/zones";
+import { classifyZone } from "@/workouts/zones";
 
 /** Headroom above the workout's peak target so the tallest bar is not flush. */
 const PEAK_HEADROOM = 1.05;

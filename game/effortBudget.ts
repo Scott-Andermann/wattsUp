@@ -1,4 +1,4 @@
-import type { EffortBudgetConfig, EffortBudgetState } from "@/game/types";
+import type { EffortBudgetConfig, EffortBudgetState } from "@/utilities/types";
 
 export const DEFAULT_REGEN_FACTOR = 0.35;
 

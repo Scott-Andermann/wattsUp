@@ -1,6 +1,6 @@
 import type { FlavorProvider } from "@/game/storyEmbellish";
 import { mulberry32, seedFromSignature } from "@/game/storySignature";
-import type { LandmarkArchetype, Stage } from "@/game/types";
+import type { LandmarkArchetype, Stage } from "@/utilities/types";
 
 /**
  * FUTURE — LLM / backend proxy integration

@@ -3,7 +3,7 @@ import {
   MIN_MEANINGFUL_CRACK_BURN_J,
   selectCapacityBracket,
 } from "@/game/capacity";
-import type { RideOutcome } from "@/game/types";
+import type { RideOutcome } from "@/utilities/types";
 
 const NOW = 1_700_000_000_000;
 const DAY = 86_400_000;

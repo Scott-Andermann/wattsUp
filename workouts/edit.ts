@@ -1,4 +1,4 @@
-import type { RideInterval, Workout, WorkoutSegment } from "@/workouts/types";
+import type { RideInterval, Workout, WorkoutSegment } from "@/utilities/types";
 
 /** Defaults for a freshly added interval: five minutes of endurance riding. */
 export const DEFAULT_INTERVAL_SEC = 300;

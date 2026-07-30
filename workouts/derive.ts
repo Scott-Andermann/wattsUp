@@ -1,11 +1,10 @@
+import type { Workout, Zone } from "@/utilities/types";
 import { expandWorkout, resolveWatts } from "@/workouts/expand";
-import type { Workout } from "@/workouts/types";
 import {
   classifyZone,
   emptyZoneSeconds,
   FILTERABLE_ZONES,
   PRIMARY_TYPE_MIN_SEC,
-  type Zone,
 } from "@/workouts/zones";
 
 /** Rolling window used by the normalized power algorithm, in seconds. */

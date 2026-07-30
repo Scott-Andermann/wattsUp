@@ -17,7 +17,7 @@ import {
   initRideState,
   rideReducer,
 } from '@/game/rideReducer';
-import type { RideState } from '@/game/types';
+import type { RideState } from '@/utilities/types';
 
 function tick(state: RideState, watts: number, dt = 1): RideState {
   return rideReducer(state, { type: 'tick', watts, hr: 0, dt });

@@ -1,0 +1,436 @@
+/**
+ * Domain types shared across more than one top-level directory. No logic.
+ *
+ * A type lives here once `app/`, `components/`, `constants/`, `game/`,
+ * `hooks/`, `services/` or `workouts/` read it from outside its home
+ * directory, plus anything such a type structurally contains — a state shape
+ * and its field types have to travel together, or this file would import back
+ * from the directory it was extracted from and create a cycle.
+ *
+ * Types read by exactly one directory stay in that directory's own `types.ts`.
+ */
+
+// ---------------------------------------------------------------------------
+// Workout model: the authored form and its expansion
+// ---------------------------------------------------------------------------
+
+export type PowerType = "watts" | "percent";
+
+/** The flat, expanded unit of a workout. */
+export interface RideInterval {
+  id: string;
+  duration: number; // seconds
+  powerValue: number; // start power
+  powerEndValue: number | null; // present => linear ramp from powerValue to this value
+  powerType: PowerType;
+  targetRpm: number | null;
+}
+
+/** A repeated group. Holds intervals only — repeat blocks never nest. */
+export interface RepeatBlock {
+  kind: "repeat";
+  id: string;
+  reps: number;
+  children: RideInterval[];
+}
+
+export interface IntervalSegment {
+  kind: "interval";
+  id: string;
+  interval: RideInterval;
+}
+
+export type WorkoutSegment = IntervalSegment | RepeatBlock;
+
+/** The authored form. This is what is stored; the flat list is derived. */
+export interface Workout {
+  id: string;
+  name: string;
+  description: string;
+  segments: WorkoutSegment[];
+  source: "catalog" | "user";
+  authorUid?: string;
+  createdAt?: unknown; // Firestore timestamp
+  updatedAt?: unknown;
+  /**
+   * Set when the workout's intervals are generated at ride time rather than
+   * authored. A generated workout has no `segments`, no profile, and no
+   * derived metadata — the ride screen builds its intervals from the rider's
+   * own numbers when the ride starts.
+   */
+  mode?: "ftpRamp";
+}
+
+/**
+ * Intensity bands, ascending. The vocabulary the whole app classifies effort
+ * in: `workouts/zones.ts` owns the thresholds and the classifier, the Library
+ * filters on it, and the profile chart and card colour by it.
+ */
+export type Zone =
+  | "recovery"
+  | "endurance"
+  | "tempo"
+  | "sweetSpot"
+  | "threshold"
+  | "vo2max"
+  | "anaerobic";
+
+// ---------------------------------------------------------------------------
+// Story: the workout as a narrated stage
+// ---------------------------------------------------------------------------
+
+export type LandmarkArchetype =
+  | "warmup"
+  | "climb"
+  | "sprint"
+  | "tempo"
+  | "recovery"
+  | "cooldown";
+
+/** One interval rendered as a story beat. */
+export interface Landmark {
+  index: number;
+  name: string;
+  archetype: LandmarkArchetype;
+  durationSec: number;
+  targetWatts: number;
+  isWork: boolean;
+  flavor?: string;
+}
+
+export interface Stage {
+  workoutSignature: string;
+  theme: string;
+  landmarks: Landmark[];
+  totalDurationSec: number;
+}
+
+/**
+ * A run of consecutive equal-duration work efforts, e.g. 4x2min.
+ * `archetype` is metadata only and is deliberately NOT part of `patternKey`,
+ * so "best 4x2min" stays unified across climb and sprint variants.
+ */
+export interface EffortSet {
+  patternKey: string;
+  reps: number;
+  durationSec: number;
+  landmarkIndices: number[];
+  archetype: LandmarkArchetype;
+}
+
+// ---------------------------------------------------------------------------
+// Effort budget: the match-burning model every ride kind shares
+// ---------------------------------------------------------------------------
+
+export interface EffortBudgetConfig {
+  /** Burn accrues above this, regen below it. Defaults to FTP at ride time. */
+  thresholdWatts: number;
+  /** 0..1 scaling of below-threshold recovery. */
+  regenFactor: number;
+  /** Display unit: burnedJ / joulesPerMatch gives whole "matches". */
+  joulesPerMatch: number;
+}
+
+export interface EffortBudgetState {
+  /** Running total, floored at 0. Deliberately has no ceiling. */
+  burnedJ: number;
+  /** High-water mark, so a deep dig survives a later recovery. */
+  peakBurnedJ: number;
+}
+
+// ---------------------------------------------------------------------------
+// Crack detection
+// ---------------------------------------------------------------------------
+
+export interface CrackConfig {
+  /** How far under target counts as a shortfall, as a fraction of target. */
+  shortfallPct: number;
+  /** Consecutive shortfall seconds required before the ride latches as cracked. */
+  sustainedSec: number;
+}
+
+// ---------------------------------------------------------------------------
+// Workout ride state
+// ---------------------------------------------------------------------------
+
+export interface LandmarkAccumulator {
+  /** Watt-seconds. Divide by weightedSec for a time-weighted average. */
+  wattSum: number;
+  weightedSec: number;
+  maxWatts: number;
+  timeInZoneSec: number;
+  elapsedSec: number;
+}
+
+export interface SetAccumulator {
+  wattSum: number;
+  weightedSec: number;
+  completedReps: number;
+}
+
+export interface EffortSetResult {
+  patternKey: string;
+  avgWatts: number;
+  isNewPR: boolean;
+}
+
+export interface RideConfig {
+  budget: EffortBudgetConfig;
+  crack: CrackConfig;
+  /** Fraction of target counted as "in zone" for time-in-zone accounting. */
+  zoneTolerance: number;
+}
+
+export interface RideState {
+  stage: Stage;
+  effortSets: EffortSet[];
+  /** landmark index -> effort set index, or -1 when the landmark is not part of a set. */
+  landmarkToSet: number[];
+  loadedPRs: Record<string, number>;
+  config: RideConfig;
+  elapsedSec: number;
+  currentLandmarkIndex: number;
+  landmarkProgressSec: number;
+  perLandmark: LandmarkAccumulator[];
+  perSet: SetAccumulator[];
+  setResults: EffortSetResult[];
+  effort: EffortBudgetState;
+  shortfallSec: number;
+  paused: boolean;
+  pausedSec: number;
+  cracked: boolean;
+  burnAtCrackJ: number | null;
+  crackAtElapsedSec: number | null;
+  status: "active" | "ended";
+  endReason: "completed" | "abandoned" | null;
+}
+
+// ---------------------------------------------------------------------------
+// Free ride state
+// ---------------------------------------------------------------------------
+
+/**
+ * A ride with no plan. Deliberately much smaller than `RideState`: with no
+ * targets there is nothing for landmarks, zone accounting, the shortfall
+ * detector or effort sets to measure against, so none of them exist here.
+ */
+export interface FreeRideState {
+  config: EffortBudgetConfig;
+  /** Riding seconds. Paused time is tracked separately and never counted here. */
+  elapsedSec: number;
+  pausedSec: number;
+  /** Watt-seconds. Divide by elapsedSec for a time-weighted average. */
+  wattSum: number;
+  maxWatts: number;
+  effort: EffortBudgetState;
+  paused: boolean;
+  status: "active" | "ended";
+}
+
+// ---------------------------------------------------------------------------
+// Course model: the authored terrain and its expansion
+// ---------------------------------------------------------------------------
+
+export type CourseArchetype = "climb" | "rolling" | "crit" | "flat";
+
+/** One authored stretch of road at a constant gradient. */
+export interface CourseSegment {
+  id: string;
+  name: string; // "The Wall", "False flat"
+  distanceM: number;
+  /** Percentage: 6.5 means 6.5%. Descents are negative. */
+  gradePct: number;
+}
+
+export interface Course {
+  id: string;
+  name: string;
+  description: string;
+  archetype: CourseArchetype;
+  segments: CourseSegment[];
+  /** The segment list repeats this many times. Absent means one pass. */
+  laps?: number;
+}
+
+/**
+ * One traversal of one authored segment, placed on the course.
+ *
+ * Two identities, deliberately separate. `lap` distinguishes instances so the
+ * splits table can show lap 1 against lap 8; `segmentId` is stable across laps
+ * so records do not fragment — a record is about the effort, not about where
+ * in the ride it sat. Nothing suffixes an id.
+ */
+export interface ExpandedSegment {
+  segmentId: string;
+  lap: number;
+  name: string;
+  startDistanceM: number;
+  distanceM: number;
+  gradePct: number;
+}
+
+// ---------------------------------------------------------------------------
+// Course ride state
+// ---------------------------------------------------------------------------
+
+/**
+ * One traversal of one segment, as ridden.
+ *
+ * Keyed by instance, not by authored segment: a crit records eight rows for
+ * the same `segmentId`, one per lap, so the summary can show lap 1 against
+ * lap 8. Folding those down to one record per segment is `courseCommit`'s job,
+ * not this module's.
+ */
+export interface CourseSplit {
+  segmentId: string;
+  lap: number;
+  name: string;
+  elapsedSec: number;
+  /** Watt-seconds. Divide by elapsedSec for a time-weighted average. */
+  wattSum: number;
+}
+
+/**
+ * A ride over terrain. The free-ride state plus a position: with no power
+ * targets there is still nothing for landmarks, zone accounting, the shortfall
+ * detector or effort sets to measure against, so none of them exist here
+ * either.
+ */
+export interface CourseRideState {
+  config: EffortBudgetConfig;
+  segments: ExpandedSegment[];
+  totalDistanceM: number;
+  /** Rider plus bike. Frozen for the whole ride. */
+  massKg: number;
+  /** Riding seconds. Paused time is tracked separately and never counted here. */
+  elapsedSec: number;
+  pausedSec: number;
+  /** Watt-seconds. Divide by elapsedSec for a time-weighted average. */
+  wattSum: number;
+  maxWatts: number;
+  effort: EffortBudgetState;
+  distanceM: number;
+  speedMps: number;
+  segmentIndex: number;
+  splits: CourseSplit[];
+  paused: boolean;
+  status: "active" | "ended";
+  endReason: "completed" | "abandoned" | null;
+}
+
+// ---------------------------------------------------------------------------
+// Commit payloads: what `services/` persists
+// ---------------------------------------------------------------------------
+
+export interface CourseSplitResult {
+  segmentId: string;
+  lap: number;
+  name: string;
+  elapsedSec: number;
+  avgWatts: number;
+}
+
+export interface CourseResult {
+  courseId: string;
+  /** False for a DNF. */
+  completed: boolean;
+  finishTimeSec: number | null;
+  elevationGainM: number;
+  /** One row per segment instance, so a crit shows every lap separately. */
+  splits: CourseSplitResult[];
+}
+
+export interface RideCommitRecord {
+  patternKey: string;
+  bestAvgWatts: number;
+}
+
+export interface RideCommit {
+  rideId: string;
+  workoutSignature: string;
+  workoutName: string;
+  endedAtMs: number;
+  ftpAtRide: number;
+  totalBurnJ: number;
+  peakBurnJ: number;
+  cracked: boolean;
+  burnAtCrackJ: number | null;
+  crackAtElapsedSec: number | null;
+  pausedSec: number;
+  /** Active ride time in seconds (excludes paused time). */
+  elapsedSec: number;
+  /** Metres covered, integrated from trainer speed by the recorder. */
+  distanceM: number;
+  endReason: "completed" | "abandoned";
+  /** Only the results that beat their loaded record. */
+  records: RideCommitRecord[];
+  /** Whether this ride counts toward the rider's ride tally. */
+  countsAsCompletedRide: boolean;
+  /** True for an unstructured ride: no plan, no targets, no effort records. */
+  freeRide: boolean;
+  /**
+   * Present only on a course ride. Optional for the same reason `distanceM`
+   * is optional on `StoredRideOutcome`: every ride written before courses
+   * existed has none.
+   */
+  courseResult?: CourseResult;
+}
+
+// ---------------------------------------------------------------------------
+// Ride clock and recording
+// ---------------------------------------------------------------------------
+
+/** A reading after the staleness rule has been applied to it. */
+export interface ResolvedTick {
+  watts: number;
+  cadence: number | null;
+  speedKph: number | null;
+  hr: number | null;
+  /** False once the last sample aged out — the rider stopped or the link dropped. */
+  fresh: boolean;
+}
+
+/**
+ * One second of a ride, as recorded.
+ *
+ * `null` means the sensor did not report that channel — distinct from zero,
+ * which means it reported nothing happening.
+ */
+export interface RideSample {
+  /** Offset from the recording's startedAtMs. Wall clock, so a pause is a gap. */
+  tMs: number;
+  watts: number;
+  cadence: number | null;
+  speedKph: number | null;
+  hr: number | null;
+  /** Cumulative metres at this sample. */
+  distanceM: number;
+}
+
+export interface RideRecording {
+  startedAtMs: number;
+  samples: RideSample[];
+  distanceM: number;
+}
+
+// ---------------------------------------------------------------------------
+// Capacity model
+// ---------------------------------------------------------------------------
+
+/** One ride's contribution to the capacity model. */
+export interface RideOutcome {
+  rideId: string;
+  endedAtMs: number;
+  ftpAtRide: number;
+  totalBurnJ: number;
+  cracked: boolean;
+  burnAtCrackJ: number | null;
+  endReason: "completed" | "abandoned";
+  /**
+   * Optional so documents written before free ride existed still count.
+   * Free rides are excluded entirely: with no target there is no shortfall to
+   * detect, so `cracked` is structurally false even for a ride the rider blew
+   * up on — which would inflate the survived-burn lower bound.
+   */
+  freeRide?: boolean;
+}

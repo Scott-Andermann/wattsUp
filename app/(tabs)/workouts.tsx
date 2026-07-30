@@ -15,10 +15,11 @@ import { WorkoutCard, ZONE_LABELS } from "@/components/WorkoutCard";
 import { HUD, HUD_MONO } from "@/constants/hud";
 import { getUserProfile } from "@/services/firestore";
 import { listUserWorkouts } from "@/services/workouts";
+import type { Workout, Zone } from "@/utilities/types";
 import { loadCatalog } from "@/workouts/catalog";
 import { deriveMetadata } from "@/workouts/derive";
-import { isGeneratedWorkout, type Workout } from "@/workouts/types";
-import { FILTERABLE_ZONES, type Zone } from "@/workouts/zones";
+import { isGeneratedWorkout } from "@/workouts/types";
+import { FILTERABLE_ZONES } from "@/workouts/zones";
 
 const DURATION_FILTERS = [
   { label: "Any", maxSec: Infinity },

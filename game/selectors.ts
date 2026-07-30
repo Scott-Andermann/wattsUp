@@ -1,5 +1,5 @@
 import { toMatches } from "@/game/effortBudget";
-import type { EffortSetResult, Landmark, RideState } from "@/game/types";
+import type { EffortSetResult, Landmark, RideState } from "@/utilities/types";
 
 export function selectCurrentLandmark(state: RideState): Landmark | null {
   return state.stage.landmarks[state.currentLandmarkIndex] ?? null;

@@ -1,6 +1,6 @@
 import { getUserWorkout } from "@/services/workouts";
+import type { Workout } from "@/utilities/types";
 import { CATALOG_ID_PREFIX, loadCatalog } from "@/workouts/catalog";
-import type { Workout } from "@/workouts/types";
 
 export const isCatalogId = (id: string): boolean => id.startsWith(CATALOG_ID_PREFIX);
 

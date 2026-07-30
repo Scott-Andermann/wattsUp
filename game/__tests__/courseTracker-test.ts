@@ -1,6 +1,6 @@
 import { expandCourse } from "@/courses/expand";
-import type { Course, ExpandedSegment } from "@/courses/types";
 import { courseTotalDistanceM, trackPosition } from "@/game/courseTracker";
+import type { Course, ExpandedSegment } from "@/utilities/types";
 
 const crit: Course = {
   id: "course:test",

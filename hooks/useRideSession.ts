@@ -30,7 +30,7 @@ import type {
   Landmark,
   RideInterval,
   RideState,
-} from '@/game/types';
+} from '@/utilities/types';
 import { useRideClock } from '@/hooks/useRideClock';
 import { saveSamplesQuietly, useRideRecorder } from '@/hooks/useRideRecorder';
 import {

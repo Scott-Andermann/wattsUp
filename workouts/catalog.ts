@@ -1,6 +1,6 @@
+import type { RideInterval, Workout, WorkoutSegment } from "@/utilities/types";
 import { AUTHORED_WORKOUTS } from "@/workouts/catalog/index";
 import { ftpRampWorkout } from "@/workouts/ftpRampWorkout";
-import type { RideInterval, Workout, WorkoutSegment } from "@/workouts/types";
 import { validateWorkout } from "@/workouts/validate";
 
 /**

@@ -1,5 +1,5 @@
+import type { RideInterval } from "@/utilities/types";
 import { repeat, ride, seg, workout } from "@/workouts/testing/helpers";
-import type { RideInterval } from "@/workouts/types";
 import { MAX_NAME_LEN, validateWorkout } from "@/workouts/validate";
 
 const valid = () => workout([seg("s0", ride(600, 60)), repeat("s1", 3, [ride(120, 100)])]);

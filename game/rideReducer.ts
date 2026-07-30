@@ -11,7 +11,7 @@ import type {
   RideConfig,
   RideState,
   Stage,
-} from "@/game/types";
+} from "@/utilities/types";
 
 export type RideAction =
   | { type: "tick"; watts: number; hr: number; dt: number }

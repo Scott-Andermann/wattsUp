@@ -1,5 +1,5 @@
 import { detectEffortSets } from "@/game/effortSets";
-import type { Landmark, LandmarkArchetype } from "@/game/types";
+import type { Landmark, LandmarkArchetype } from "@/utilities/types";
 
 let nextIndex = 0;
 beforeEach(() => {

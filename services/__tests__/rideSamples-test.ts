@@ -71,13 +71,13 @@ jest.mock('@react-native-firebase/auth', () => ({
 
 import mockFirestoreDefault from '@react-native-firebase/firestore';
 
-import type { RideRecording, RideSample } from '@/game/types';
 import {
   loadRideSamples,
   RIDE_SAMPLES_SCHEMA_VERSION,
   SAMPLES_PER_CHUNK,
   saveRideSamples,
 } from '@/services/rideSamples';
+import type { RideRecording, RideSample } from '@/utilities/types';
 
 const state: any = (mockFirestoreDefault as any).__state;
 const docs: Map<string, any> = state.docs;

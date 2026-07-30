@@ -1,4 +1,4 @@
-import type { RideOutcome } from "@/game/types";
+import type { RideOutcome } from "@/utilities/types";
 
 export interface CapacityEstimate {
   /** Highest burn survived without cracking. Null until any such ride exists. */

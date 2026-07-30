@@ -6,7 +6,7 @@ import {
   newWorkoutId,
   saveUserWorkout,
 } from '@/services/workouts';
-import type { Workout } from '@/workouts/types';
+import type { Workout } from '@/utilities/types';
 
 // Typed with two params (not inferred from a zero-arg impl) so
 // `mockSet.mock.calls[0][0]` below indexes a real tuple element instead of

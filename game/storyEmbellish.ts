@@ -1,4 +1,4 @@
-import type { Stage } from "@/game/types";
+import type { Stage } from "@/utilities/types";
 
 /**
  * Supplies one flavor string per landmark, in order. The only impure seam in

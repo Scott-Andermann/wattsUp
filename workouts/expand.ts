@@ -1,4 +1,4 @@
-import type { RideInterval, Workout } from "@/workouts/types";
+import type { RideInterval, Workout } from "@/utilities/types";
 
 /**
  * Flatten the authored form into the interval list every consumer reads.

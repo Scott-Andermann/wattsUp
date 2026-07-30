@@ -4,13 +4,13 @@ import {
   seedFromSignature,
   storySignature,
 } from "@/game/storySignature";
-import {
-  isWorkArchetype,
-  type Landmark,
-  type LandmarkArchetype,
-  type RideInterval,
-  type Stage,
-} from "@/game/types";
+import { isWorkArchetype } from "@/game/types";
+import type {
+  Landmark,
+  LandmarkArchetype,
+  RideInterval,
+  Stage,
+} from "@/utilities/types";
 
 /** Supra-threshold efforts at or under this duration read as sprints. */
 export const SPRINT_MAX_SEC = 120;

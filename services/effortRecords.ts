@@ -1,7 +1,7 @@
 import firestore from '@react-native-firebase/firestore';
 
-import type { CourseResult, RideCommit, RideOutcome } from '@/game/types';
 import { userDoc } from '@/services/userDoc';
+import type { CourseResult, RideCommit, RideOutcome } from '@/utilities/types';
 
 export interface EffortRecord {
   patternKey: string;

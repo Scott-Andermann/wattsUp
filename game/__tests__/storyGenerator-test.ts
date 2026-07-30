@@ -1,6 +1,6 @@
 import { FTP, interval } from "@/game/testing/helpers";
 import { classifyArchetypes, generateStage } from "@/game/storyGenerator";
-import type { RideInterval } from "@/game/types";
+import type { RideInterval } from "@/utilities/types";
 
 // warmup 10min @150, 4 x (2min @325 / 2min @125), cooldown 5min @125
 const classicWorkout: RideInterval[] = [

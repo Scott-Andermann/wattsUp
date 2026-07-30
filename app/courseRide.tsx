@@ -27,12 +27,12 @@ import { HUD, HUD_MONO } from "@/constants/hud";
 import { findCourse, loadCourseCatalog } from "@/courses/catalog";
 import { formatKm as km } from "@/courses/derive";
 import { expandCourse } from "@/courses/expand";
-import type { Course } from "@/courses/types";
 import { useCourseSession } from "@/hooks/useCourseSession";
 import { useFreshTick } from "@/hooks/useFreshTick";
 import { useRideBackgroundGapNotice } from "@/hooks/useRideBackgroundGapNotice";
 import { useRideKeepAwake } from "@/hooks/useRideKeepAwake";
 import { useTrainer } from "@/hooks/useTrainer";
+import type { Course } from "@/utilities/types";
 
 /**
  * A ride over terrain. Same clock, same effort budget and same chrome as the

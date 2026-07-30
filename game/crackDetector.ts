@@ -1,4 +1,4 @@
-import type { CrackConfig } from "@/game/types";
+import type { CrackConfig } from "@/utilities/types";
 
 /** Guesses pending real-ride tuning — exported so they are easy to change. */
 export const DEFAULT_CRACK_CONFIG: CrackConfig = {

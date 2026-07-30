@@ -1,5 +1,5 @@
 import { bucketDuration } from "@/game/durationBuckets";
-import type { RideInterval } from "@/game/types";
+import type { RideInterval } from "@/utilities/types";
 
 /** Resolve an interval's power target to absolute watts. */
 export function resolveTargetWatts(interval: RideInterval, ftp: number): number {

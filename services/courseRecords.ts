@@ -1,8 +1,8 @@
 import firestore from '@react-native-firebase/firestore';
 
 import { courseRecordCandidates } from '@/game/courseCommit';
-import type { CourseResult } from '@/game/types';
 import { userDoc } from '@/services/userDoc';
+import type { CourseResult } from '@/utilities/types';
 
 /**
  * One document per course. Segment bests live inside it rather than as their

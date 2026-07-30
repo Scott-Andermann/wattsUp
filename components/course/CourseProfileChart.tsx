@@ -3,8 +3,8 @@ import Svg, { Circle, Polygon } from "react-native-svg";
 
 import { gradeColor } from "@/constants/gradeColors";
 import { HUD } from "@/constants/hud";
-import type { ExpandedSegment } from "@/courses/types";
 import { courseTotalDistanceM } from "@/game/courseTracker";
+import type { ExpandedSegment } from "@/utilities/types";
 
 /** One segment drawn as a sloped block, in SVG coordinates (y from the top). */
 export interface ProfileBand {

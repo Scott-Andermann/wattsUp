@@ -1,6 +1,6 @@
 import type { RideAction } from "@/game/rideReducer";
 import { mulberry32 } from "@/game/storySignature";
-import type { Landmark, Stage } from "@/game/types";
+import type { Landmark, Stage } from "@/utilities/types";
 
 export interface SimulationOptions {
   /** Peak random deviation from target, in watts. */

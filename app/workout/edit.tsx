@@ -19,6 +19,7 @@ import { WorkoutProfileChart } from "@/components/WorkoutProfileChart";
 import { HUD, HUD_MONO } from "@/constants/hud";
 import { getUserProfile } from "@/services/firestore";
 import { currentUid, newWorkoutId, saveUserWorkout } from "@/services/workouts";
+import type { RideInterval, Workout } from "@/utilities/types";
 import { deriveMetadata } from "@/workouts/derive";
 import { duplicateWorkout } from "@/workouts/duplicate";
 import {
@@ -35,7 +36,7 @@ import {
 } from "@/workouts/edit";
 import { expandWorkout } from "@/workouts/expand";
 import { resolveWorkout } from "@/workouts/resolve";
-import { isGeneratedWorkout, type RideInterval, type Workout } from "@/workouts/types";
+import { isGeneratedWorkout } from "@/workouts/types";
 import { validateWorkout } from "@/workouts/validate";
 
 /** `useLocalSearchParams` returns `string | string[] | undefined` for any param. */

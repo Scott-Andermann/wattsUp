@@ -1,3 +1,4 @@
+import type { RideInterval } from "@/utilities/types";
 import {
   addInterval,
   addIntervalToBlock,
@@ -11,7 +12,6 @@ import {
   updateRepeat,
 } from "@/workouts/edit";
 import { ride, repeat, seg, workout } from "@/workouts/testing/helpers";
-import type { RideInterval } from "@/workouts/types";
 
 const counter = () => {
   let n = 0;

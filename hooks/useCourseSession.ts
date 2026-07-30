@@ -9,7 +9,6 @@ import {
 } from 'react';
 
 import { expandCourse } from '@/courses/expand';
-import type { Course } from '@/courses/types';
 import { buildCourseCommit } from '@/game/courseCommit';
 import {
   advanceVirtualSpeed,
@@ -24,7 +23,6 @@ import {
 import { trackPosition, type CoursePosition } from '@/game/courseTracker';
 import { DEFAULT_FTP } from '@/game/defaultWorkout';
 import { defaultBudgetConfig, toMatches } from '@/game/effortBudget';
-import type { CourseRideState } from '@/game/types';
 import { useRideClock } from '@/hooks/useRideClock';
 import { saveSamplesQuietly, useRideRecorder } from '@/hooks/useRideRecorder';
 import type { CommitStatus } from '@/hooks/useRideSession';
@@ -35,6 +33,7 @@ import {
 import { commitRideOutcome, commitRideRecords } from '@/services/effortRecords';
 import { getUserProfile } from '@/services/firestore';
 import type { SensorTick } from '@/services/sensors/types';
+import type { Course, CourseRideState } from '@/utilities/types';
 
 /**
  * Belt-and-braces floor on control-point writes. Grade only changes at segment

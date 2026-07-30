@@ -1,5 +1,5 @@
 import { initBudget, updateBudget } from "@/game/effortBudget";
-import type { EffortBudgetConfig, FreeRideState } from "@/game/types";
+import type { EffortBudgetConfig, FreeRideState } from "@/utilities/types";
 
 export type FreeRideAction =
   | { type: "tick"; watts: number; dt: number }

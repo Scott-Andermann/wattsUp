@@ -1,5 +1,5 @@
 import { expandCourse } from "@/courses/expand";
-import type { Course, ExpandedSegment } from "@/courses/types";
+import type { Course, ExpandedSegment } from "@/utilities/types";
 
 export interface CourseMetadata {
   totalDistanceM: number;

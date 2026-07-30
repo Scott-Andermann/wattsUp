@@ -1,4 +1,4 @@
-import type { RideCommit } from '@/game/types';
+import type { RideCommit } from '@/utilities/types';
 
 // The firestore mock is built entirely inside the jest.mock factory so it has no
 // out-of-scope references. babel-plugin-jest-hoist hoists jest.mock() calls above

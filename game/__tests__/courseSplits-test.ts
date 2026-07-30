@@ -1,6 +1,6 @@
 import { expandCourse } from "@/courses/expand";
-import type { Course } from "@/courses/types";
 import { creditSplit, initSplits, splitAvgWatts } from "@/game/courseSplits";
+import type { Course } from "@/utilities/types";
 
 const crit: Course = {
   id: "course:test",

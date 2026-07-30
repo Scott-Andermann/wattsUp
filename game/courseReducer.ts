@@ -1,9 +1,12 @@
-import type { ExpandedSegment } from "@/courses/types";
 import { advanceVirtualSpeed } from "@/game/coursePhysics";
 import { creditSplit, initSplits } from "@/game/courseSplits";
 import { courseTotalDistanceM, trackPosition } from "@/game/courseTracker";
 import { initBudget, updateBudget } from "@/game/effortBudget";
-import type { CourseRideState, EffortBudgetConfig } from "@/game/types";
+import type {
+  CourseRideState,
+  EffortBudgetConfig,
+  ExpandedSegment,
+} from "@/utilities/types";
 
 export type CourseRideAction =
   | { type: "tick"; watts: number; dt: number }

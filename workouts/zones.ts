@@ -1,11 +1,4 @@
-export type Zone =
-  | "recovery"
-  | "endurance"
-  | "tempo"
-  | "sweetSpot"
-  | "threshold"
-  | "vo2max"
-  | "anaerobic";
+import type { Zone } from "@/utilities/types";
 
 /** Inclusive upper bound of each zone, in % of FTP. Ordered ascending. */
 export const ZONE_UPPER_PCT: readonly { zone: Zone; maxPct: number }[] = [

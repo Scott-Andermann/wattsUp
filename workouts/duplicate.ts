@@ -1,4 +1,4 @@
-import type { RideInterval, Workout, WorkoutSegment } from "@/workouts/types";
+import type { RideInterval, Workout, WorkoutSegment } from "@/utilities/types";
 import { MAX_NAME_LEN } from "@/workouts/validate";
 
 const COPY_SUFFIX = " (copy)";

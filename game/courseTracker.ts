@@ -1,5 +1,5 @@
 import { segmentRiseM } from "@/courses/derive";
-import type { ExpandedSegment } from "@/courses/types";
+import type { ExpandedSegment } from "@/utilities/types";
 
 /** Where the rider is, and what is coming. */
 export interface CoursePosition {

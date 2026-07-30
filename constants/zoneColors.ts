@@ -1,4 +1,4 @@
-import type { Zone } from "@/workouts/zones";
+import type { Zone } from "@/utilities/types";
 
 /**
  * Zone fill colours for the profile chart, cool to hot as intensity rises.

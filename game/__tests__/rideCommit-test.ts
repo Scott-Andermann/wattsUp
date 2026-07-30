@@ -7,7 +7,7 @@ import {
 } from "@/game/testing/helpers";
 import { buildRideCommit } from "@/game/rideCommit";
 import { rideReducer } from "@/game/rideReducer";
-import type { RideState } from "@/game/types";
+import type { RideState } from "@/utilities/types";
 
 const NOW = 1_700_000_000_000;
 

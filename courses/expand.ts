@@ -1,4 +1,4 @@
-import type { Course, ExpandedSegment } from "@/courses/types";
+import type { Course, ExpandedSegment } from "@/utilities/types";
 
 /**
  * Flatten the authored form into the segment list every consumer reads,

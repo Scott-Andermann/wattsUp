@@ -1,4 +1,4 @@
-import type { RideInterval } from "@/game/types";
+import type { RideInterval } from "@/utilities/types";
 
 /**
  * The plan a ride falls back to until the Build screen hands one over.

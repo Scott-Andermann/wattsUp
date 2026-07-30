@@ -1,37 +1,26 @@
-export type CourseArchetype = "climb" | "rolling" | "crit" | "flat";
+/**
+ * Types read only inside `courses/`. No logic.
+ *
+ * The course model the rest of the app also reads — `Course`, `CourseSegment`,
+ * `CourseArchetype`, `ExpandedSegment` — lives in `utilities/types.ts`. What
+ * stays here is the authoring format the catalog JSON is written in, which
+ * nothing outside this directory has any reason to know about.
+ */
 
-/** One authored stretch of road at a constant gradient. */
-export interface CourseSegment {
-  id: string;
-  name: string; // "The Wall", "False flat"
-  distanceM: number;
-  /** Percentage: 6.5 means 6.5%. Descents are negative. */
-  gradePct: number;
+import type { CourseArchetype } from "@/utilities/types";
+
+/** The compact form catalog JSON is authored in: metres and percent. */
+export interface AuthoredCourseSegment {
+  name: string;
+  m: number;
+  pct: number;
 }
 
-export interface Course {
-  id: string;
+export interface AuthoredCourse {
+  slug: string;
   name: string;
   description: string;
   archetype: CourseArchetype;
-  segments: CourseSegment[];
-  /** The segment list repeats this many times. Absent means one pass. */
   laps?: number;
-}
-
-/**
- * One traversal of one authored segment, placed on the course.
- *
- * Two identities, deliberately separate. `lap` distinguishes instances so the
- * splits table can show lap 1 against lap 8; `segmentId` is stable across laps
- * so records do not fragment — a record is about the effort, not about where
- * in the ride it sat. Nothing suffixes an id.
- */
-export interface ExpandedSegment {
-  segmentId: string;
-  lap: number;
-  name: string;
-  startDistanceM: number;
-  distanceM: number;
-  gradePct: number;
+  segments: AuthoredCourseSegment[];
 }

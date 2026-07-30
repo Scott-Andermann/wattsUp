@@ -3,7 +3,7 @@ import flatTimeTrial from "./flat-time-trial.json";
 import rollingRoadRace from "./rolling-road-race.json";
 import theCrit from "./the-crit.json";
 
-import type { AuthoredCourse } from "@/courses/catalog";
+import type { AuthoredCourse } from "@/courses/types";
 
 export const AUTHORED_COURSES: AuthoredCourse[] = [
   rollingRoadRace,

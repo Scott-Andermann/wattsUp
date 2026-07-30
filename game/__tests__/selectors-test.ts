@@ -1,6 +1,6 @@
 import { FTP, ride, STAGE_2X60, startRide } from "@/game/testing/helpers";
 import { rideReducer } from "@/game/rideReducer";
-import type { RideState } from "@/game/types";
+import type { RideState } from "@/utilities/types";
 import {
   selectCracked,
   selectCurrentLandmark,

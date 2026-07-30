@@ -4,7 +4,7 @@ import {
   freeRideReducer,
   initFreeRideState,
 } from "@/game/freeRideReducer";
-import type { FreeRideState } from "@/game/types";
+import type { FreeRideState } from "@/utilities/types";
 
 const FTP = 250;
 
