@@ -82,10 +82,14 @@ export function RideSummary({ session, onDone }: Props) {
       </View>
 
       <View style={styles.grid}>
-        <HudTile label="Total time" value={formatTime(elapsedSec)} />
-        <HudTile label="Avg power" value={`${totals.avgWatts}`} unit="W" />
-        <HudTile label="Max power" value={`${totals.maxWatts}`} unit="W" />
-        <HudTile label="Matches" value={`${matchesBurned}`} />
+        <View style={{flexDirection: 'row', gap: 12}}>
+          <HudTile label="Total time" value={formatTime(elapsedSec)} width="grid" />
+          <HudTile label="Avg power" value={`${totals.avgWatts}`} unit="W" width="grid" />
+        </View>
+        <View style={{flexDirection: 'row', gap: 12}}>
+          <HudTile label="Max power" value={`${totals.maxWatts}`} unit="W" width="grid" />
+          <HudTile label="Matches" value={`${matchesBurned}`} width="grid" />
+        </View>
       </View>
 
       <View style={styles.block}>
@@ -217,14 +221,18 @@ function FtpRampSummary({
       ) : null}
 
       <View style={styles.grid}>
-        <HudTile label="Total time" value={formatTime(elapsedSec)} />
-        <HudTile
-          label="Peak 1-min"
-          value={peak != null ? `${peak}` : '--'}
-          unit={peak != null ? 'W' : undefined}
-        />
-        <HudTile label="Avg power" value={`${totals.avgWatts}`} unit="W" />
-        <HudTile label="Max power" value={`${totals.maxWatts}`} unit="W" />
+        <View style={{flexDirection: 'row', gap: 12}}>
+          <HudTile label="Total time" value={formatTime(elapsedSec)} />
+          <HudTile
+            label="Peak 1-min"
+            value={peak != null ? `${peak}` : '--'}
+            unit={peak != null ? 'W' : undefined}
+            />
+        </View>
+        <View style={{flexDirection: 'row', gap: 12}}>
+          <HudTile label="Avg power" value={`${totals.avgWatts}`} unit="W" />
+          <HudTile label="Max power" value={`${totals.maxWatts}`} unit="W" />
+        </View>
       </View>
 
       <View style={styles.footer}>
@@ -376,7 +384,7 @@ const styles = StyleSheet.create({
     color: HUD.over,
   },
   grid: {
-    flexDirection: 'row',
+    flexDirection: 'column',
     flexWrap: 'wrap',
     gap: 12,
   },
