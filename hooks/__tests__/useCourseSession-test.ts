@@ -34,8 +34,7 @@ jest.mock("@/services/firestore", () => ({
 
 import { BIKE_MASS_KG } from "@/game/coursePhysics";
 import { useCourseSession } from "@/hooks/useCourseSession";
-import type { SensorTick } from "@/services/sensors/types";
-import type { Course } from "@/utilities/types";
+import type { Course, SensorTick } from "@/utilities/types";
 
 const course: Course = {
   id: "course:test",

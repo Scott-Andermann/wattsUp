@@ -1,7 +1,7 @@
 import { renderHook } from "@testing-library/react-native";
 
 import { useFreshTick } from "@/hooks/useFreshTick";
-import type { SensorTick } from "@/services/sensors/types";
+import type { SensorTick } from "@/utilities/types";
 
 const sample = (watts: number): SensorTick =>
   ({ watts, cadence: 88, speedKph: 31.5 }) as SensorTick;

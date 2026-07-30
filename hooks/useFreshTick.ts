@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 
 import { resolveTickSample } from "@/game/rideClock";
-import type { SensorTick } from "@/services/sensors/types";
+import type { SensorTick } from "@/utilities/types";
 
 export interface FreshTick {
   watts: number;

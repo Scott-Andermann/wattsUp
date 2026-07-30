@@ -30,6 +30,7 @@ import type {
   Landmark,
   RideInterval,
   RideState,
+  SensorTick,
 } from '@/utilities/types';
 import { useRideClock } from '@/hooks/useRideClock';
 import { saveSamplesQuietly, useRideRecorder } from '@/hooks/useRideRecorder';
@@ -40,7 +41,6 @@ import {
 } from '@/services/effortRecords';
 import { getUserProfile } from '@/services/firestore';
 import { saveFtpResult } from '@/services/ftp';
-import type { SensorTick } from '@/services/sensors/types';
 
 /**
  * Why the rider stopped early. Their stated reason outranks the detector: "I

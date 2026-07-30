@@ -5,8 +5,7 @@ import {
   resolveTickSample,
   type TimestampedSample,
 } from "@/game/rideClock";
-import type { SensorTick } from "@/services/sensors/types";
-import type { ResolvedTick } from "@/utilities/types";
+import type { ResolvedTick, SensorTick } from "@/utilities/types";
 
 const TICK_INTERVAL_MS = 1000;
 

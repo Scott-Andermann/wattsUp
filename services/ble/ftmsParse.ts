@@ -3,11 +3,7 @@
  * @see Bluetooth SIG Fitness Machine Service 1.0
  */
 
-export interface IndoorBikeSample {
-  watts?: number;
-  cadenceRpm?: number;
-  speedKph?: number;
-}
+import type { IndoorBikeSample } from '@/services/types';
 
 const FLAG_MORE_DATA = 1 << 0;
 const FLAG_AVERAGE_SPEED = 1 << 1;

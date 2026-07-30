@@ -26,7 +26,7 @@ jest.mock("@/services/firestore", () => ({
 
 import { DEFAULT_FTP } from "@/game/defaultWorkout";
 import { useFreeRideSession } from "@/hooks/useFreeRideSession";
-import type { SensorTick } from "@/services/sensors/types";
+import type { SensorTick } from "@/utilities/types";
 
 const tick = (watts: number): SensorTick => ({ watts }) as SensorTick;
 

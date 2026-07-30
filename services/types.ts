@@ -1,4 +1,22 @@
-import type { IndoorBikeSample } from '../ble/ftmsParse';
+/**
+ * Types read across more than one `services/` subdirectory. No logic.
+ *
+ * These are the trainer-transport contracts `ble/` and `sensors/` both speak:
+ * the raw FTMS sample, the listener signatures, and the `Trainer` interface the
+ * real BLE device and the mock both implement. They live at the `services/`
+ * root because neither subdirectory owns them.
+ *
+ * Types the rest of the app also reads — `SensorTick`, `ConnectionStatus`,
+ * `PersistedDevice`, `ScannedDevice`, `SensorRole`, `UserProfile` and the
+ * persisted-document shapes — live in `utilities/types.ts`.
+ */
+
+/** One decoded FTMS Indoor Bike Data notification. */
+export interface IndoorBikeSample {
+  watts?: number;
+  cadenceRpm?: number;
+  speedKph?: number;
+}
 
 export type SampleListener = (sample: IndoorBikeSample) => void;
 export type DisconnectListener = (error?: Error) => void;

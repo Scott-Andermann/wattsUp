@@ -1,7 +1,12 @@
 import firestore from '@react-native-firebase/firestore';
 
 import { userDoc } from '@/services/userDoc';
-import type { CourseResult, RideCommit, RideOutcome } from '@/utilities/types';
+import type {
+  CourseResult,
+  RideCommit,
+  RideOutcome,
+  StoredRideOutcome,
+} from '@/utilities/types';
 
 export interface EffortRecord {
   patternKey: string;
@@ -9,33 +14,6 @@ export interface EffortRecord {
   achievedAt?: any;
   rideId: string;
 }
-
-/**
- * The shape actually persisted to a `rideOutcomes` document: `RideOutcome`
- * plus the extra fields this collection carries that the capacity model
- * (`RideOutcome`) does not need. Written by `commitRideOutcome` and read back
- * (widened down to `RideOutcome`) by `loadRecentOutcomes`. Typing both ends
- * against this one contract means a field added to `RideOutcome` fails to
- * compile here instead of silently feeding `undefined` into
- * `estimateCapacity`, where an untyped `undefined` can turn a `Math.max`/
- * `Math.min` into `NaN` and defeat every `!== null` guard in that module.
- */
-export type StoredRideOutcome = RideOutcome & {
-  workoutSignature: string;
-  peakBurnJ: number;
-  crackAtElapsedSec: number | null;
-  pausedSec: number;
-  workoutName?: string;
-  /** Active ride time in seconds (excludes paused time). */
-  elapsedSec: number;
-  /**
-   * Optional because rides recorded before the sample recorder existed have no
-   * distance at all. Always written for new rides.
-   */
-  distanceM?: number;
-  /** Present only on a course ride. */
-  courseResult?: CourseResult;
-};
 
 const MS_PER_DAY = 86_400_000;
 

@@ -1,4 +1,4 @@
-import type { IndoorBikeSample } from '../../ble/ftmsParse';
+import type { IndoorBikeSample } from '@/services/types';
 import {
   MOCK_DEVICE_ID,
   MOCK_DEVICE_NAME,

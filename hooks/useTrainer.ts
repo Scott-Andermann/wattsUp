@@ -14,7 +14,7 @@ import type {
   PersistedDevice,
   ScannedDevice,
   SensorTick,
-} from '@/services/sensors/types';
+} from '@/utilities/types';
 
 export function useTrainer() {
   const [status, setStatus] = useState<ConnectionStatus>(

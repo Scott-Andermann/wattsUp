@@ -1,7 +1,7 @@
 import { act, renderHook } from "@testing-library/react-native";
 
 import { useRideClock } from "@/hooks/useRideClock";
-import type { SensorTick } from "@/services/sensors/types";
+import type { SensorTick } from "@/utilities/types";
 
 const tick = (watts: number): SensorTick => ({ watts }) as SensorTick;
 

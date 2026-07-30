@@ -12,10 +12,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/ThemedText';
 import { ThemedView } from '@/components/ThemedView';
-import {
-  loadRideOutcomes,
-  type StoredRideOutcome,
-} from '@/services/effortRecords';
+import { loadRideOutcomes } from '@/services/effortRecords';
+import type { StoredRideOutcome } from '@/utilities/types';
 
 function formatEndedAt(ms: number): string {
   return new Date(ms).toLocaleString(undefined, {

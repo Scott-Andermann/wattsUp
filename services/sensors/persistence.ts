@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import type { PersistedDevice, SensorRole } from './types';
+import type { PersistedDevice, SensorRole } from '@/utilities/types';
 
 const LAST_DEVICE_KEY = '@wattsup_last_sensor_device';
 const LAST_ERG_TARGET_KEY = '@wattsup_last_erg_target';

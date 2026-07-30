@@ -5,8 +5,12 @@ import {
 } from '@/game/coursePhysics';
 import { mulberry32 } from '@/game/storySignature';
 
-import type { IndoorBikeSample } from '../ble/ftmsParse';
-import type { DisconnectListener, SampleListener, Trainer } from './Trainer';
+import type {
+  DisconnectListener,
+  IndoorBikeSample,
+  SampleListener,
+  Trainer,
+} from '@/services/types';
 
 export const MOCK_DEVICE_ID = 'mock-trainer';
 export const MOCK_DEVICE_NAME = 'Mock Trainer';

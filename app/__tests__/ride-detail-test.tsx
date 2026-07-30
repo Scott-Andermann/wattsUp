@@ -2,7 +2,7 @@ import { render } from "@testing-library/react-native";
 import React from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-import type { StoredRideOutcome } from "@/services/effortRecords";
+import type { StoredRideOutcome } from "@/utilities/types";
 
 const mockLoadRideOutcome = jest.fn();
 

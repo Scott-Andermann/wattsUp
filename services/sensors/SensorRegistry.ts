@@ -20,13 +20,13 @@ import {
   saveLastDevice,
   saveMockEnabled,
 } from './persistence';
+import type { SampleListener, Trainer } from '@/services/types';
 import type {
   ConnectionStatus,
   PersistedDevice,
   ScannedDevice,
   SensorRole,
-} from './types';
-import type { SampleListener, Trainer } from './Trainer';
+} from '@/utilities/types';
 
 type StatusListener = (status: ConnectionStatus, errorMessage?: string) => void;
 type DevicesListener = (devices: ScannedDevice[]) => void;
@@ -397,5 +397,3 @@ function delay(ms: number): Promise<void> {
 }
 
 export const SensorRegistry = new SensorRegistryImpl();
-
-export type { SensorRole };

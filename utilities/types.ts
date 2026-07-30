@@ -340,6 +340,14 @@ export interface CourseResult {
   splits: CourseSplitResult[];
 }
 
+/** What the summary screen badges. */
+export interface CourseRecordDelta {
+  finishTimeIsPR: boolean;
+  previousFinishTimeSec: number | null;
+  /** Authored segment ids this ride improved on. */
+  segmentPRs: string[];
+}
+
 export interface RideCommitRecord {
   patternKey: string;
   bestAvgWatts: number;
@@ -374,6 +382,44 @@ export interface RideCommit {
    * existed has none.
    */
   courseResult?: CourseResult;
+}
+
+// ---------------------------------------------------------------------------
+// Sensors and devices
+// ---------------------------------------------------------------------------
+
+export type SensorRole = "trainer" | "heartRate";
+
+export type ConnectionStatus =
+  | "idle"
+  | "scanning"
+  | "connecting"
+  | "connected"
+  | "disconnected"
+  | "error"
+  | "bluetoothOff"
+  | "permissionDenied";
+
+export interface PersistedDevice {
+  role: SensorRole;
+  deviceId: string;
+  name: string;
+}
+
+export interface ScannedDevice {
+  id: string;
+  name: string;
+  rssi: number | null;
+}
+
+/** Tick shape shared with the future gamification feed seam. */
+export interface SensorTick {
+  watts: number;
+  cadence?: number;
+  /** Instantaneous speed, only sent when the machine clears the More Data flag. */
+  speedKph?: number;
+  hr?: number;
+  dt: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -433,4 +479,47 @@ export interface RideOutcome {
    * up on — which would inflate the survived-burn lower bound.
    */
   freeRide?: boolean;
+}
+
+/**
+ * The shape actually persisted to a `rideOutcomes` document: `RideOutcome`
+ * plus the extra fields this collection carries that the capacity model
+ * (`RideOutcome`) does not need. Written by `commitRideOutcome` and read back
+ * (widened down to `RideOutcome`) by `loadRecentOutcomes`. Typing both ends
+ * against this one contract means a field added to `RideOutcome` fails to
+ * compile here instead of silently feeding `undefined` into
+ * `estimateCapacity`, where an untyped `undefined` can turn a `Math.max`/
+ * `Math.min` into `NaN` and defeat every `!== null` guard in that module.
+ */
+export type StoredRideOutcome = RideOutcome & {
+  workoutSignature: string;
+  peakBurnJ: number;
+  crackAtElapsedSec: number | null;
+  pausedSec: number;
+  workoutName?: string;
+  /** Active ride time in seconds (excludes paused time). */
+  elapsedSec: number;
+  /**
+   * Optional because rides recorded before the sample recorder existed have no
+   * distance at all. Always written for new rides.
+   */
+  distanceM?: number;
+  /** Present only on a course ride. */
+  courseResult?: CourseResult;
+};
+
+// ---------------------------------------------------------------------------
+// Rider profile
+// ---------------------------------------------------------------------------
+
+export interface UserProfile {
+  name?: string;
+  age?: number;
+  weight?: number;
+  height?: number;
+  ftp?: number;
+  /** ISO timestamp of the last in-app FTP ramp completion. */
+  ftpTestCompletedAt?: string;
+  updatedAt?: any;
+  rides?: number;
 }

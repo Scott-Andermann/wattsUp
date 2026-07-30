@@ -9,20 +9,19 @@ import {
   setTargetPower,
   stopControl,
 } from './ftmsControl';
-import { parseIndoorBikeData, type IndoorBikeSample } from './ftmsParse';
+import { parseIndoorBikeData } from './ftmsParse';
+import type {
+  DisconnectListener,
+  IndoorBikeSample,
+  SampleListener,
+  Trainer,
+} from '@/services/types';
 import { getBleManager } from './BleManagerProvider';
 import {
   FITNESS_MACHINE_CONTROL_POINT_UUID,
   FTMS_SERVICE_UUID,
   INDOOR_BIKE_DATA_UUID,
 } from './uuids';
-import type {
-  DisconnectListener,
-  SampleListener,
-  Trainer,
-} from '../sensors/Trainer';
-
-export type { SampleListener, DisconnectListener };
 
 const DEFAULT_CONNECT_TIMEOUT_MS = 15000;
 

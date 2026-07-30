@@ -1,5 +1,5 @@
-import type { IndoorBikeSample } from './ftmsParse';
-import type { SensorTick } from '../sensors/types';
+import type { IndoorBikeSample } from '@/services/types';
+import type { SensorTick } from '@/utilities/types';
 import { SensorRegistry } from '../sensors/SensorRegistry';
 
 export type TickHandler = (tick: SensorTick) => void;

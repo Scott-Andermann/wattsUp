@@ -2,7 +2,7 @@ import firestore from '@react-native-firebase/firestore';
 
 import { courseRecordCandidates } from '@/game/courseCommit';
 import { userDoc } from '@/services/userDoc';
-import type { CourseResult } from '@/utilities/types';
+import type { CourseRecordDelta, CourseResult } from '@/utilities/types';
 
 /**
  * One document per course. Segment bests live inside it rather than as their
@@ -17,14 +17,6 @@ export interface CourseRecord {
   /** The ride that set the finish-time record. */
   rideId: string;
   achievedAt?: any;
-}
-
-/** What the summary screen badges. */
-export interface CourseRecordDelta {
-  finishTimeIsPR: boolean;
-  previousFinishTimeSec: number | null;
-  /** Authored segment ids this ride improved on. */
-  segmentPRs: string[];
 }
 
 const EMPTY_DELTA: CourseRecordDelta = {
