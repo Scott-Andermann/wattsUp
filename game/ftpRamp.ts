@@ -1,5 +1,10 @@
-import type { Landmark, RideInterval, Stage } from '@/game/types';
-import type { LandmarkAccumulator, RideState } from '@/game/rideReducer';
+import type {
+  Landmark,
+  LandmarkAccumulator,
+  RideInterval,
+  RideState,
+  Stage,
+} from '@/game/types';
 
 /** Stable catalog / deep-link id for the FTP ramp test. */
 export const FTP_RAMP_WORKOUT_ID = 'ftp-ramp';

@@ -3,8 +3,8 @@ import {
   freeRideAvgWatts,
   freeRideReducer,
   initFreeRideState,
-  type FreeRideState,
 } from "@/game/freeRideReducer";
+import type { FreeRideState } from "@/game/types";
 
 const FTP = 250;
 

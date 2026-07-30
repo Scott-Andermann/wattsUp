@@ -21,10 +21,10 @@ import {
   courseRideReducer,
   initCourseRideState,
 } from '@/game/courseReducer';
-import type { CourseRideState } from '@/game/courseReducer';
 import { trackPosition, type CoursePosition } from '@/game/courseTracker';
 import { DEFAULT_FTP } from '@/game/defaultWorkout';
 import { defaultBudgetConfig, toMatches } from '@/game/effortBudget';
+import type { CourseRideState } from '@/game/types';
 import { useRideClock } from '@/hooks/useRideClock';
 import { saveSamplesQuietly, useRideRecorder } from '@/hooks/useRideRecorder';
 import type { CommitStatus } from '@/hooks/useRideSession';

@@ -2,69 +2,16 @@ import {
   advanceShortfall,
   DEFAULT_CRACK_CONFIG,
   hasLatched,
-  type CrackConfig,
 } from "@/game/crackDetector";
-import {
-  defaultBudgetConfig,
-  initBudget,
-  updateBudget,
-  type EffortBudgetConfig,
-  type EffortBudgetState,
-} from "@/game/effortBudget";
+import { defaultBudgetConfig, initBudget, updateBudget } from "@/game/effortBudget";
 import { detectEffortSets } from "@/game/effortSets";
-import type { EffortSet, Landmark, Stage } from "@/game/types";
-
-export interface LandmarkAccumulator {
-  /** Watt-seconds. Divide by weightedSec for a time-weighted average. */
-  wattSum: number;
-  weightedSec: number;
-  maxWatts: number;
-  timeInZoneSec: number;
-  elapsedSec: number;
-}
-
-export interface SetAccumulator {
-  wattSum: number;
-  weightedSec: number;
-  completedReps: number;
-}
-
-export interface EffortSetResult {
-  patternKey: string;
-  avgWatts: number;
-  isNewPR: boolean;
-}
-
-export interface RideConfig {
-  budget: EffortBudgetConfig;
-  crack: CrackConfig;
-  /** Fraction of target counted as "in zone" for time-in-zone accounting. */
-  zoneTolerance: number;
-}
-
-export interface RideState {
-  stage: Stage;
-  effortSets: EffortSet[];
-  /** landmark index -> effort set index, or -1 when the landmark is not part of a set. */
-  landmarkToSet: number[];
-  loadedPRs: Record<string, number>;
-  config: RideConfig;
-  elapsedSec: number;
-  currentLandmarkIndex: number;
-  landmarkProgressSec: number;
-  perLandmark: LandmarkAccumulator[];
-  perSet: SetAccumulator[];
-  setResults: EffortSetResult[];
-  effort: EffortBudgetState;
-  shortfallSec: number;
-  paused: boolean;
-  pausedSec: number;
-  cracked: boolean;
-  burnAtCrackJ: number | null;
-  crackAtElapsedSec: number | null;
-  status: "active" | "ended";
-  endReason: "completed" | "abandoned" | null;
-}
+import type {
+  EffortSetResult,
+  Landmark,
+  RideConfig,
+  RideState,
+  Stage,
+} from "@/game/types";
 
 export type RideAction =
   | { type: "tick"; watts: number; hr: number; dt: number }

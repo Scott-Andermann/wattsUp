@@ -1,5 +1,6 @@
 import { ride, STAGE_1X300, startRide } from "@/game/testing/helpers";
-import { rideReducer, type RideState } from "@/game/rideReducer";
+import { rideReducer } from "@/game/rideReducer";
+import type { RideState } from "@/game/types";
 
 // STAGE_1X300 is warmup 60s@150, work 300s@350, cooldown 60s@150.
 const start = (): RideState => startRide(STAGE_1X300);

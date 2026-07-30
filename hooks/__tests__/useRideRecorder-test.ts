@@ -6,7 +6,7 @@ jest.mock("@/services/rideSamples", () => ({
   saveRideSamples: (...args: unknown[]) => mockSaveRideSamples(...args),
 }));
 
-import type { RideRecording } from "@/game/rideRecorder";
+import type { RideRecording } from "@/game/types";
 import { saveSamplesQuietly, useRideRecorder } from "@/hooks/useRideRecorder";
 
 const recording: RideRecording = {

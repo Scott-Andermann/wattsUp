@@ -8,9 +8,9 @@ import {
 import {
   courseRideReducer,
   initCourseRideState,
-  type CourseRideState,
 } from "@/game/courseReducer";
 import { defaultBudgetConfig } from "@/game/effortBudget";
+import type { CourseRideState } from "@/game/types";
 
 const crit: Course = {
   id: "course:test",

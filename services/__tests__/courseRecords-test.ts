@@ -1,4 +1,4 @@
-import type { CourseResult } from '@/game/courseCommit';
+import type { CourseResult } from '@/game/types';
 
 jest.mock('@react-native-firebase/firestore', () => {
   const state = {

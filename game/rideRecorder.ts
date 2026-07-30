@@ -1,27 +1,8 @@
-import type { ResolvedTick } from "@/game/rideClock";
-
-/**
- * One second of a ride, as recorded.
- *
- * `null` means the sensor did not report that channel — distinct from zero,
- * which means it reported nothing happening.
- */
-export interface RideSample {
-  /** Offset from the recording's startedAtMs. Wall clock, so a pause is a gap. */
-  tMs: number;
-  watts: number;
-  cadence: number | null;
-  speedKph: number | null;
-  hr: number | null;
-  /** Cumulative metres at this sample. */
-  distanceM: number;
-}
-
-export interface RideRecording {
-  startedAtMs: number;
-  samples: RideSample[];
-  distanceM: number;
-}
+import type {
+  ResolvedTick,
+  RideRecording,
+  RideSample,
+} from "@/game/types";
 
 export interface RideRecorder {
   record(tick: ResolvedTick, dt: number, atMs: number): void;

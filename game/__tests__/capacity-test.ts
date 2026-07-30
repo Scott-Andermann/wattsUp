@@ -2,8 +2,8 @@ import {
   estimateCapacity,
   MIN_MEANINGFUL_CRACK_BURN_J,
   selectCapacityBracket,
-  type RideOutcome,
 } from "@/game/capacity";
+import type { RideOutcome } from "@/game/types";
 
 const NOW = 1_700_000_000_000;
 const DAY = 86_400_000;

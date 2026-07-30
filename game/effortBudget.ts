@@ -1,18 +1,4 @@
-export interface EffortBudgetConfig {
-  /** Burn accrues above this, regen below it. Defaults to FTP at ride time. */
-  thresholdWatts: number;
-  /** 0..1 scaling of below-threshold recovery. */
-  regenFactor: number;
-  /** Display unit: burnedJ / joulesPerMatch gives whole "matches". */
-  joulesPerMatch: number;
-}
-
-export interface EffortBudgetState {
-  /** Running total, floored at 0. Deliberately has no ceiling. */
-  burnedJ: number;
-  /** High-water mark, so a deep dig survives a later recovery. */
-  peakBurnedJ: number;
-}
+import type { EffortBudgetConfig, EffortBudgetState } from "@/game/types";
 
 export const DEFAULT_REGEN_FACTOR = 0.35;
 

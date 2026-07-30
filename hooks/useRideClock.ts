@@ -3,9 +3,9 @@ import { useEffect, useRef } from "react";
 import {
   resolveTickDt,
   resolveTickSample,
-  type ResolvedTick,
   type TimestampedSample,
 } from "@/game/rideClock";
+import type { ResolvedTick } from "@/game/types";
 import type { SensorTick } from "@/services/sensors/types";
 
 const TICK_INTERVAL_MS = 1000;

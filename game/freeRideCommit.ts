@@ -1,5 +1,8 @@
-import type { FreeRideState } from "@/game/freeRideReducer";
-import type { BuildRideCommitOptions, RideCommit } from "@/game/rideCommit";
+import type {
+  BuildRideCommitOptions,
+  FreeRideState,
+  RideCommit,
+} from "@/game/types";
 
 /** What History shows as the row's primary label. */
 export const FREE_RIDE_NAME = "Just Ride";

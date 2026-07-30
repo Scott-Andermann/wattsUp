@@ -1,31 +1,17 @@
-import type { CourseRideState } from "@/game/courseReducer";
 import { splitAvgWatts } from "@/game/courseSplits";
 import { trackPosition } from "@/game/courseTracker";
-import type { BuildRideCommitOptions, RideCommit } from "@/game/rideCommit";
+import type {
+  BuildRideCommitOptions,
+  CourseResult,
+  CourseRideState,
+  RideCommit,
+} from "@/game/types";
 
 /** Distinguishes a course outcome from a workout signature in one namespace. */
 export const COURSE_SIGNATURE_PREFIX = "course:";
 
 /** Riding seconds a course ride must reach before it counts toward the tally. */
 export const MIN_COUNTED_COURSE_RIDE_SEC = 300;
-
-export interface CourseSplitResult {
-  segmentId: string;
-  lap: number;
-  name: string;
-  elapsedSec: number;
-  avgWatts: number;
-}
-
-export interface CourseResult {
-  courseId: string;
-  /** False for a DNF. */
-  completed: boolean;
-  finishTimeSec: number | null;
-  elevationGainM: number;
-  /** One row per segment instance, so a crit shows every lap separately. */
-  splits: CourseSplitResult[];
-}
 
 export interface CourseRecordCandidates {
   finishTimeSec: number | null;

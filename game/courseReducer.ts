@@ -1,45 +1,9 @@
 import type { ExpandedSegment } from "@/courses/types";
 import { advanceVirtualSpeed } from "@/game/coursePhysics";
-import {
-  creditSplit,
-  initSplits,
-  type CourseSplit,
-} from "@/game/courseSplits";
+import { creditSplit, initSplits } from "@/game/courseSplits";
 import { courseTotalDistanceM, trackPosition } from "@/game/courseTracker";
-import {
-  initBudget,
-  updateBudget,
-  type EffortBudgetConfig,
-  type EffortBudgetState,
-} from "@/game/effortBudget";
-
-/**
- * A ride over terrain. The free-ride state plus a position: with no power
- * targets there is still nothing for landmarks, zone accounting, the shortfall
- * detector or effort sets to measure against, so none of them exist here
- * either.
- */
-export interface CourseRideState {
-  config: EffortBudgetConfig;
-  segments: ExpandedSegment[];
-  totalDistanceM: number;
-  /** Rider plus bike. Frozen for the whole ride. */
-  massKg: number;
-  /** Riding seconds. Paused time is tracked separately and never counted here. */
-  elapsedSec: number;
-  pausedSec: number;
-  /** Watt-seconds. Divide by elapsedSec for a time-weighted average. */
-  wattSum: number;
-  maxWatts: number;
-  effort: EffortBudgetState;
-  distanceM: number;
-  speedMps: number;
-  segmentIndex: number;
-  splits: CourseSplit[];
-  paused: boolean;
-  status: "active" | "ended";
-  endReason: "completed" | "abandoned" | null;
-}
+import { initBudget, updateBudget } from "@/game/effortBudget";
+import type { CourseRideState, EffortBudgetConfig } from "@/game/types";
 
 export type CourseRideAction =
   | { type: "tick"; watts: number; dt: number }

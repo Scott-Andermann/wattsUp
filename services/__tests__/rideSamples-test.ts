@@ -71,7 +71,7 @@ jest.mock('@react-native-firebase/auth', () => ({
 
 import mockFirestoreDefault from '@react-native-firebase/firestore';
 
-import type { RideRecording, RideSample } from '@/game/rideRecorder';
+import type { RideRecording, RideSample } from '@/game/types';
 import {
   loadRideSamples,
   RIDE_SAMPLES_SCHEMA_VERSION,

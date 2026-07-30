@@ -8,8 +8,8 @@ import {
   freeRideAvgWatts,
   freeRideReducer,
   initFreeRideState,
-  type FreeRideState,
 } from '@/game/freeRideReducer';
+import type { FreeRideState } from '@/game/types';
 import { useRideClock } from '@/hooks/useRideClock';
 import { saveSamplesQuietly, useRideRecorder } from '@/hooks/useRideRecorder';
 import type { CommitStatus } from '@/hooks/useRideSession';

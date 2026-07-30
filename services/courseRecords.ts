@@ -1,9 +1,7 @@
 import firestore from '@react-native-firebase/firestore';
 
-import {
-  courseRecordCandidates,
-  type CourseResult,
-} from '@/game/courseCommit';
+import { courseRecordCandidates } from '@/game/courseCommit';
+import type { CourseResult } from '@/game/types';
 import { userDoc } from '@/services/userDoc';
 
 /**

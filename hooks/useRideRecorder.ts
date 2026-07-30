@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 
-import { createRideRecorder, type RideRecorder, type RideRecording } from '@/game/rideRecorder';
+import { createRideRecorder, type RideRecorder } from '@/game/rideRecorder';
+import type { RideRecording } from '@/game/types';
 import { saveRideSamples } from '@/services/rideSamples';
 
 /**

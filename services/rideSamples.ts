@@ -1,6 +1,6 @@
 import firestore from '@react-native-firebase/firestore';
 
-import type { RideRecording, RideSample } from '@/game/rideRecorder';
+import type { RideRecording, RideSample } from '@/game/types';
 import { userDoc } from '@/services/userDoc';
 
 /**

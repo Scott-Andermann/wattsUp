@@ -1,20 +1,4 @@
-/** One ride's contribution to the capacity model. */
-export interface RideOutcome {
-  rideId: string;
-  endedAtMs: number;
-  ftpAtRide: number;
-  totalBurnJ: number;
-  cracked: boolean;
-  burnAtCrackJ: number | null;
-  endReason: "completed" | "abandoned";
-  /**
-   * Optional so documents written before free ride existed still count.
-   * Free rides are excluded entirely: with no target there is no shortfall to
-   * detect, so `cracked` is structurally false even for a ride the rider blew
-   * up on — which would inflate the survived-burn lower bound.
-   */
-  freeRide?: boolean;
-}
+import type { RideOutcome } from "@/game/types";
 
 export interface CapacityEstimate {
   /** Highest burn survived without cracking. Null until any such ride exists. */

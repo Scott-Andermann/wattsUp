@@ -13,8 +13,6 @@ import {
   defaultRideConfig,
   initRideState,
   rideReducer,
-  type EffortSetResult,
-  type RideState,
 } from '@/game/rideReducer';
 import {
   selectCurrentLandmark,
@@ -27,7 +25,12 @@ import {
 import { generateStage } from '@/game/storyGenerator';
 import { embellishStage } from '@/game/storyEmbellish';
 import { stubFlavorProvider } from '@/game/stubFlavorProvider';
-import type { Landmark, RideInterval } from '@/game/types';
+import type {
+  EffortSetResult,
+  Landmark,
+  RideInterval,
+  RideState,
+} from '@/game/types';
 import { useRideClock } from '@/hooks/useRideClock';
 import { saveSamplesQuietly, useRideRecorder } from '@/hooks/useRideRecorder';
 import {

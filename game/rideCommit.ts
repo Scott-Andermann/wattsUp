@@ -1,51 +1,10 @@
-import type { CourseResult } from "@/game/courseCommit";
-import type { RideState } from "@/game/rideReducer";
+import type {
+  BuildRideCommitOptions,
+  RideCommit,
+  RideState,
+} from "@/game/types";
 
 export const DEFAULT_WORKOUT_NAME = "default ride";
-
-export interface RideCommitRecord {
-  patternKey: string;
-  bestAvgWatts: number;
-}
-
-export interface RideCommit {
-  rideId: string;
-  workoutSignature: string;
-  workoutName: string;
-  endedAtMs: number;
-  ftpAtRide: number;
-  totalBurnJ: number;
-  peakBurnJ: number;
-  cracked: boolean;
-  burnAtCrackJ: number | null;
-  crackAtElapsedSec: number | null;
-  pausedSec: number;
-  /** Active ride time in seconds (excludes paused time). */
-  elapsedSec: number;
-  /** Metres covered, integrated from trainer speed by the recorder. */
-  distanceM: number;
-  endReason: "completed" | "abandoned";
-  /** Only the results that beat their loaded record. */
-  records: RideCommitRecord[];
-  /** Whether this ride counts toward the rider's ride tally. */
-  countsAsCompletedRide: boolean;
-  /** True for an unstructured ride: no plan, no targets, no effort records. */
-  freeRide: boolean;
-  /**
-   * Present only on a course ride. Optional for the same reason `distanceM`
-   * is optional on `StoredRideOutcome`: every ride written before courses
-   * existed has none.
-   */
-  courseResult?: CourseResult;
-}
-
-export interface BuildRideCommitOptions {
-  rideId: string;
-  ftpAtRide: number;
-  endedAtMs: number;
-  /** From the recorder's snapshot. No game rule reads it. */
-  distanceM: number;
-}
 
 /**
  * Flatten a finished ride into the plain payload the persistence layer writes,

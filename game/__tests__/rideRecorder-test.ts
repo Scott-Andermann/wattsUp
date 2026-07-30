@@ -1,5 +1,5 @@
-import type { ResolvedTick } from "@/game/rideClock";
 import { createRideRecorder } from "@/game/rideRecorder";
+import type { ResolvedTick } from "@/game/types";
 
 const START = 1_700_000_000_000;
 

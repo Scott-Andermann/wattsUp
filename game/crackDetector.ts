@@ -1,9 +1,4 @@
-export interface CrackConfig {
-  /** How far under target counts as a shortfall, as a fraction of target. */
-  shortfallPct: number;
-  /** Consecutive shortfall seconds required before the ride latches as cracked. */
-  sustainedSec: number;
-}
+import type { CrackConfig } from "@/game/types";
 
 /** Guesses pending real-ride tuning — exported so they are easy to change. */
 export const DEFAULT_CRACK_CONFIG: CrackConfig = {

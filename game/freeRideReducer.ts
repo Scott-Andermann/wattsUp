@@ -1,27 +1,5 @@
-import {
-  initBudget,
-  updateBudget,
-  type EffortBudgetConfig,
-  type EffortBudgetState,
-} from "@/game/effortBudget";
-
-/**
- * A ride with no plan. Deliberately much smaller than `RideState`: with no
- * targets there is nothing for landmarks, zone accounting, the shortfall
- * detector or effort sets to measure against, so none of them exist here.
- */
-export interface FreeRideState {
-  config: EffortBudgetConfig;
-  /** Riding seconds. Paused time is tracked separately and never counted here. */
-  elapsedSec: number;
-  pausedSec: number;
-  /** Watt-seconds. Divide by elapsedSec for a time-weighted average. */
-  wattSum: number;
-  maxWatts: number;
-  effort: EffortBudgetState;
-  paused: boolean;
-  status: "active" | "ended";
-}
+import { initBudget, updateBudget } from "@/game/effortBudget";
+import type { EffortBudgetConfig, FreeRideState } from "@/game/types";
 
 export type FreeRideAction =
   | { type: "tick"; watts: number; dt: number }

@@ -8,6 +8,8 @@
  * what that tick carries.
  */
 
+import type { ResolvedTick } from "@/game/types";
+
 /** A sample older than this reads as "not pedalling", not as "still at 240W". */
 export const SAMPLE_STALE_MS = 4000;
 
@@ -27,16 +29,6 @@ export interface TimestampedSample {
   speedKph?: number;
   hr?: number;
   atMs: number;
-}
-
-/** A reading after the staleness rule has been applied to it. */
-export interface ResolvedTick {
-  watts: number;
-  cadence: number | null;
-  speedKph: number | null;
-  hr: number | null;
-  /** False once the last sample aged out — the rider stopped or the link dropped. */
-  fresh: boolean;
 }
 
 const STALE: ResolvedTick = {
