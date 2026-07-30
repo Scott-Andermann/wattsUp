@@ -47,8 +47,7 @@ in `workouts/zones.ts`, but say so rather than splitting silently.
 
 ## Tests
 
-**Test-driven, without exception. Every new file gets a test first.** Red, green, refactor,
-one behavior at a time. Type-only files are the sole exemption — there is nothing to assert.
+**Use the test driven development skill, no exceptions**
 
 - Colocated as `__tests__/<name>.test.ts(x)`.
 - Factories in `game/testing/helpers.ts` and `workouts/testing/helpers.ts` — use them.

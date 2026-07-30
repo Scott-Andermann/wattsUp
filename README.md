@@ -6,7 +6,7 @@ and rides it two ways:
 - **Power workouts** — a sequence of intervals with watt targets computed from your FTP.
   The app writes each target to the trainer over ERG and grades how well you held it.
 - **Courses** — a distance-and-grade route. The app writes gradient to the trainer as
-  simulation grade, and your speed comes from watts, grade and rider mass.
+  simulation grade, and your speed comes from watts, grade and rider mass (currently hardcoded at 75kg).
 - **Just Ride** — a free ride with no targets, for warmups and unstructured sessions.
 
 Rides are recorded, scored and saved: burn and matches spent, whether you cracked, per-effort
@@ -32,13 +32,20 @@ npm install
 ```
 
 Then build and launch the development build on a device or simulator:
+Prefer to run on device to have BLE capability. Plug in device and include device flag when building.
 
 ```bash
 npx expo run:ios
 ```
+```bash
+npx expo run:ios --device
+```
 
 ```bash
 npx expo run:android
+```
+```bash
+npx expo run:android --device
 ```
 
 Once the dev build is installed, day-to-day work only needs the bundler:
@@ -49,7 +56,7 @@ npm start
 
 **This project cannot run in Expo Go.** It depends on native modules — `react-native-ble-plx`
 and Firebase — that Expo Go cannot load. A development build is required, always. Rebuild
-natively (`npx expo run:ios` / `run:android`) after changing BLE code, native dependencies or
+natively (`npx expo run:ios` / `run:android`) after changing native dependencies or
 `app.json`; a Metro reload is not enough for those.
 
 ## Kickr / Bluetooth
@@ -68,7 +75,7 @@ ride screens open and the real plumbing still runs — status transitions, recon
 simulation-grade writes. During a ride, an on-screen overlay lets you bias watts up or down,
 coast, and drop power to force the interesting cases.
 
-This is the way to work on the ride screens on the iOS Simulator, where BLE is unavailable.
+This is the way to work on the ride screens on the iOS Simulator or Android Emulator, where BLE is unavailable.
 It is `__DEV__`-only and ships to nobody.
 
 ## Checks
@@ -95,7 +102,7 @@ npm run lint
 | `game/` | pure ride logic — physics, scoring, reducers |
 | `workouts/`, `courses/` | domain models and catalogs |
 | `services/` | BLE, Firestore, AsyncStorage |
-| `utilities/`, `constants/` | shared types, colours, HUD sizing |
+| `utilities/`, `constants/` | shared types, colors, HUD sizing |
 | `docs/superpowers/` | design specs and implementation plans |
 
 `CLAUDE.md` holds the conventions coding agents follow in this repo — layering rules, type
