@@ -1,3 +1,4 @@
+/* eslint-disable react/no-children-prop */
 import { ThemedText } from "@/components/ThemedText";
 import { ThemedView } from "@/components/ThemedView";
 import { IconSymbol } from "@/components/ui/IconSymbol";

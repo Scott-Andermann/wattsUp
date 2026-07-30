@@ -1,62 +1,103 @@
-# Welcome to your Expo app 👋
+# wattsUp
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+An indoor cycling app for iOS and Android. It connects to a Bluetooth FTMS smart trainer
+and rides it two ways:
 
-## Kickr / Bluetooth
+- **Power workouts** — a sequence of intervals with watt targets computed from your FTP.
+  The app writes each target to the trainer over ERG and grades how well you held it.
+- **Courses** — a distance-and-grade route. The app writes gradient to the trainer as
+  simulation grade, and your speed comes from watts, grade and rider mass.
+- **Just Ride** — a free ride with no targets, for warmups and unstructured sessions.
 
-Trainer connection uses `react-native-ble-plx` (FTMS). After pulling BLE changes, rebuild the native app — Expo Go is not enough:
+Rides are recorded, scored and saved: burn and matches spent, whether you cracked, per-effort
+personal records, and the raw sample stream. Accounts and ride history live in Firebase.
+
+Built with Expo (expo-router), React Native, `react-native-ble-plx` and Firebase.
+
+## Prerequisites
+
+- Node.js 20+ and npm
+- **iOS:** Xcode with the iOS platform installed, plus CocoaPods
+- **Android:** Android Studio with an SDK and a device or emulator configured
+- A Bluetooth FTMS trainer (Wahoo Kickr, etc.) to ride for real — see
+  [Riding without hardware](#riding-without-hardware) if you don't have one to hand
+
+Firebase config (`GoogleService-Info.plist`, `google-services.json`) is committed, so there
+is no credential setup step.
+
+## Setup
+
+```bash
+npm install
+```
+
+Then build and launch the development build on a device or simulator:
 
 ```bash
 npx expo run:ios
-# or
+```
+
+```bash
 npx expo run:android
 ```
 
-Pair under **Settings → Devices**. On Ride, toggle ERG and set a manual target. See `docs/superpowers/specs/2026-07-26-kickr-ble-design.md` for the manual test checklist.
-
-## Get started
-
-1. Install dependencies
-
-   ```bash
-   npm install
-   ```
-
-2. Start the app
-
-   ```bash
-   npx expo start --dev-client
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+Once the dev build is installed, day-to-day work only needs the bundler:
 
 ```bash
-npm run reset-project
+npm start
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+**This project cannot run in Expo Go.** It depends on native modules — `react-native-ble-plx`
+and Firebase — that Expo Go cannot load. A development build is required, always. Rebuild
+natively (`npx expo run:ios` / `run:android`) after changing BLE code, native dependencies or
+`app.json`; a Metro reload is not enough for those.
 
-## Learn more
+## Kickr / Bluetooth
 
-To learn more about developing your project with Expo, look at the following resources:
+Trainer connection uses `react-native-ble-plx` (FTMS). Pair under **Settings → Devices**. On
+Ride, toggle ERG and set a manual target. See
+`docs/superpowers/specs/2026-07-26-kickr-ble-design.md` for the manual test checklist.
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+Bluetooth LE does not exist on the iOS Simulator, so a real trainer means a real device.
 
-## Join the community
+## Riding without hardware
 
-Join our community of developers creating universal apps.
+In development builds only, **Settings → Devices → Simulated trainer** swaps a synthetic
+sample stream into the sensor registry. It presents itself as a connected trainer, so the
+ride screens open and the real plumbing still runs — status transitions, reconnects, ERG and
+simulation-grade writes. During a ride, an on-screen overlay lets you bias watts up or down,
+coast, and drop power to force the interesting cases.
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+This is the way to work on the ride screens on the iOS Simulator, where BLE is unavailable.
+It is `__DEV__`-only and ships to nobody.
+
+## Checks
+
+```bash
+npm test
+```
+
+```bash
+npm run typecheck
+```
+
+```bash
+npm run lint
+```
+
+## Layout
+
+| Directory | Holds |
+|---|---|
+| `app/` | expo-router screens |
+| `components/` | presentation |
+| `hooks/` | React glue between screens and logic |
+| `game/` | pure ride logic — physics, scoring, reducers |
+| `workouts/`, `courses/` | domain models and catalogs |
+| `services/` | BLE, Firestore, AsyncStorage |
+| `utilities/`, `constants/` | shared types, colours, HUD sizing |
+| `docs/superpowers/` | design specs and implementation plans |
+
+`CLAUDE.md` holds the conventions coding agents follow in this repo — layering rules, type
+placement, testing policy and the domain glossary. Worth a read if you want the reasoning
+behind the structure above.

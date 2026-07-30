@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useFonts } from 'expo-font';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import 'react-native-reanimated';
 
 const queryClient = new QueryClient();
@@ -22,15 +22,15 @@ export default function RootLayout() {
   const [initializing, setInitializing] = useState(true);
   const [user, setUser] = useState();
 
-  function handleAuthStateChanged(user: any) {
+  const handleAuthStateChanged = useCallback((user: any) => {
     setUser(user);
     if (initializing) setInitializing(false);
-  }
+  }, [initializing]);
 
   useEffect(() => {
     const subscriber = onAuthStateChanged(getAuth(), handleAuthStateChanged);
     return subscriber;
-  }, []);
+  }, [handleAuthStateChanged]);
 
   useEffect(() => {
     if (initializing || !loaded) return;
@@ -44,7 +44,7 @@ export default function RootLayout() {
       // Redirect to the home page if authenticated
       router.replace('/(tabs)');
     }
-  }, [user, initializing, segments, loaded]);
+  }, [user, initializing, segments, loaded, router]);
 
   if (initializing || !loaded) return null;
 

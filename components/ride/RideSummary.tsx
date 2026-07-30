@@ -2,10 +2,10 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { formatTime } from '@/components/ride/formatTime';
-import { Stat } from '@/components/ride/SummaryStats';
 import { HUD, HUD_MONO } from '@/constants/hud';
 import { formatPatternKey } from '@/game/effortSets';
 import type { RideSession } from '@/hooks/useRideSession';
+import { HudTile } from './HudTile';
 
 type Props = {
   session: RideSession;
@@ -82,10 +82,10 @@ export function RideSummary({ session, onDone }: Props) {
       </View>
 
       <View style={styles.grid}>
-        <Stat label="Total time" value={formatTime(elapsedSec)} />
-        <Stat label="Avg power" value={`${totals.avgWatts}`} unit="W" />
-        <Stat label="Max power" value={`${totals.maxWatts}`} unit="W" />
-        <Stat label="Matches" value={`${matchesBurned}`} />
+        <HudTile label="Total time" value={formatTime(elapsedSec)} />
+        <HudTile label="Avg power" value={`${totals.avgWatts}`} unit="W" />
+        <HudTile label="Max power" value={`${totals.maxWatts}`} unit="W" />
+        <HudTile label="Matches" value={`${matchesBurned}`} />
       </View>
 
       <View style={styles.block}>
@@ -217,14 +217,14 @@ function FtpRampSummary({
       ) : null}
 
       <View style={styles.grid}>
-        <Stat label="Total time" value={formatTime(elapsedSec)} />
-        <Stat
+        <HudTile label="Total time" value={formatTime(elapsedSec)} />
+        <HudTile
           label="Peak 1-min"
           value={peak != null ? `${peak}` : '--'}
           unit={peak != null ? 'W' : undefined}
         />
-        <Stat label="Avg power" value={`${totals.avgWatts}`} unit="W" />
-        <Stat label="Max power" value={`${totals.maxWatts}`} unit="W" />
+        <HudTile label="Avg power" value={`${totals.avgWatts}`} unit="W" />
+        <HudTile label="Max power" value={`${totals.maxWatts}`} unit="W" />
       </View>
 
       <View style={styles.footer}>

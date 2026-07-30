@@ -2,9 +2,9 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { formatTime } from '@/components/ride/formatTime';
-import { Stat } from '@/components/ride/SummaryStats';
 import { HUD, HUD_MONO } from '@/constants/hud';
 import type { FreeRideSession } from '@/hooks/useFreeRideSession';
+import { HudTile } from './HudTile';
 
 type Props = {
   session: FreeRideSession;
@@ -43,10 +43,10 @@ export function FreeRideSummary({ session, onDone }: Props) {
       </View>
 
       <View style={styles.grid}>
-        <Stat label="Total time" value={formatTime(elapsedSec)} />
-        <Stat label="Avg power" value={`${avgWatts}`} unit="W" />
-        <Stat label="Max power" value={`${maxWatts}`} unit="W" />
-        <Stat label="Matches" value={`${matchesBurned}`} />
+        <HudTile label="Total time" value={formatTime(elapsedSec)}/>
+        <HudTile label="Avg power" value={`${avgWatts}`} unit="W" />
+        <HudTile label="Max power" value={`${maxWatts}`} unit="W" />
+        <HudTile label="Matches" value={`${matchesBurned}`} />
       </View>
 
       {pausedSec >= 1 ? (
