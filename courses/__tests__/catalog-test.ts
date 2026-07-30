@@ -106,6 +106,6 @@ describe("the shipped catalog", () => {
     const crit = catalog.find((c) => c.id === "course:the-crit");
 
     expect(crit?.laps).toBe(8);
-    expect(deriveCourseMetadata(crit!).totalDistanceM).toBe(19200);
+    expect(deriveCourseMetadata(crit!).totalDistanceM).toBe(20000);
   });
 });

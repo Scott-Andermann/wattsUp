@@ -1,4 +1,4 @@
-import { render, waitFor } from "@testing-library/react-native";
+import { fireEvent, render, waitFor } from "@testing-library/react-native";
 import React from "react";
 
 jest.mock("expo-router", () => ({
@@ -112,10 +112,24 @@ describe("CourseRideScreen", () => {
     expect(view.getByText("8.0%")).toBeTruthy();
   });
 
-  it("shows distance done, distance left and elevation gained", async () => {
+  it("shows distance done and total time without being asked", async () => {
     const view = await renderScreen();
 
     await waitFor(() => expect(view.getByText("2.4 km")).toBeTruthy());
+    expect(view.getByText("02:00")).toBeTruthy();
+    // The rest of the stat block is collapsed until the rider asks for it.
+    expect(view.queryByText("16.8 km")).toBeNull();
+    expect(view.queryByText("22 m")).toBeNull();
+  });
+
+  it("shows distance left and elevation gained once the stats are expanded", async () => {
+    const view = await renderScreen();
+
+    await waitFor(() =>
+      expect(view.getByTestId("course-stats-toggle")).toBeTruthy(),
+    );
+    await fireEvent.press(view.getByTestId("course-stats-toggle"));
+
     expect(view.getByText("16.8 km")).toBeTruthy();
     expect(view.getByText("22 m")).toBeTruthy();
   });

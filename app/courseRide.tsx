@@ -14,15 +14,14 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CourseProfileChart } from "@/components/course/CourseProfileChart";
+import { CourseStatTiles } from "@/components/course/CourseStatTiles";
 import { CourseSummary } from "@/components/course/CourseSummary";
 import { MockTrainerOverlay } from "@/components/devices/MockTrainerOverlay";
 import { ConfirmExit } from "@/components/ride/ConfirmExit";
-import { formatTime } from "@/components/ride/formatTime";
 import { HudCard } from "@/components/ride/HudCard";
 import { MetricTiles } from "@/components/ride/MetricTiles";
 import { PowerRing } from "@/components/ride/PowerRing";
 import { RecordingGapBanner } from "@/components/ride/RecordingGapBanner";
-import { Tile } from "@/components/ride/Tile";
 import { TrainerStatus } from "@/components/ride/TrainerStatus";
 import { HUD, HUD_MONO } from "@/constants/hud";
 import { findCourse, loadCourseCatalog } from "@/courses/catalog";
@@ -215,20 +214,14 @@ const CourseRideHud = ({ course }: { course: Course }) => {
             </Text>
           ) : null}
 
-          <View style={styles.tileRow}>
-            <Tile label="Covered" value={km(session.distanceM)} />
-            <Tile label="To go" value={km(session.remainingM)} />
-          </View>
-
-          <View style={styles.tileRow}>
-            <Tile label="Climbed" value={`${Math.round(session.elevationGainM)} m`} />
-            <Tile label="Total time" value={formatTime(session.elapsedSec)} />
-          </View>
-
-          <View style={styles.tileRow}>
-            <Tile label="Avg power" value={`${session.avgWatts}`} />
-            <Tile label="Matches" value={`${session.matchesBurned}`} />
-          </View>
+          <CourseStatTiles
+            distanceM={session.distanceM}
+            remainingM={session.remainingM}
+            elevationGainM={session.elevationGainM}
+            elapsedSec={session.elapsedSec}
+            avgWatts={session.avgWatts}
+            matchesBurned={session.matchesBurned}
+          />
 
           <PowerRing
             watts={watts}
@@ -286,7 +279,7 @@ const styles = StyleSheet.create({
     paddingBottom: 12,
   },
   scroll: { paddingHorizontal: 18, paddingTop: 16, gap: 14 },
-  header: { flexDirection: "row", alignItems: "center", gap: 8 },
+  header: { flexDirection: "row", alignItems: "center", gap: 6 },
   brand: {
     fontFamily: HUD_MONO,
     fontSize: 10,
@@ -303,17 +296,16 @@ const styles = StyleSheet.create({
   },
   grade: {
     fontFamily: HUD_MONO,
-    fontSize: 46,
+    fontSize: 30,
     letterSpacing: -1,
     color: HUD.accent,
   },
   lookahead: {
     fontFamily: HUD_MONO,
-    fontSize: 11,
+    fontSize: 14,
     letterSpacing: 1.2,
     color: HUD.muted,
   },
-  tileRow: { flexDirection: "row", gap: 12 },
   error: { fontFamily: HUD_MONO, fontSize: 11, color: HUD.over },
   primaryButton: {
     height: 56,
