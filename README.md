@@ -6,7 +6,7 @@ and rides it two ways:
 - **Power workouts** — a sequence of intervals with watt targets computed from your FTP.
   The app writes each target to the trainer over ERG and grades how well you held it.
 - **Courses** — a distance-and-grade route. The app writes gradient to the trainer as
-  simulation grade, and your speed comes from watts, grade and rider mass (currently hardcoded at 75kg).
+  simulation grade, and your speed comes from watts, grade and rider mass (currently hardcoded at 85kg).
 - **Just Ride** — a free ride with no targets, for warmups and unstructured sessions.
 
 Rides are recorded, scored and saved: burn and matches spent, whether you cracked, per-effort

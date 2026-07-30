@@ -21,7 +21,7 @@ export const SIM_CRR = 0.004;
 export const SIM_CW_KG_PER_M = 0.4;
 
 export const BIKE_MASS_KG = 8;
-export const DEFAULT_RIDER_MASS_KG = 75;
+export const DEFAULT_RIDER_MASS_KG = 85;
 
 const GRAVITY_MPS2 = 9.80665;
 
