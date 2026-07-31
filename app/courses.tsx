@@ -35,6 +35,15 @@ const CoursesScreen = () => {
           <Ionicons name="chevron-back" size={18} color={HUD.muted} />
         </Pressable>
         <Text style={styles.kicker}>Courses</Text>
+        <View style={styles.headerSpacer} />
+        <Pressable
+          onPress={() => router.push("/course/import")}
+          hitSlop={12}
+          accessibilityRole="button"
+          accessibilityLabel="Import a GPX course"
+        >
+          <Ionicons name="add" size={22} color={HUD.accent} />
+        </Pressable>
       </View>
 
       {isLoading ? (
@@ -94,6 +103,7 @@ const styles = StyleSheet.create({
     color: HUD.muted,
     textTransform: "uppercase",
   },
+  headerSpacer: { flex: 1 },
   scroll: { gap: 14, paddingTop: 8 },
   card: {
     backgroundColor: HUD.surface,

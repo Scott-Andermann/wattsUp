@@ -65,4 +65,13 @@ describe("CoursesScreen", () => {
       params: { id: "course:alpine-climb" },
     });
   });
+
+  it("opens the GPX import screen", async () => {
+    const view = await renderScreen();
+
+    await waitFor(() => expect(view.getByText("Alpine Climb")).toBeTruthy());
+    fireEvent.press(view.getByLabelText("Import a GPX course"));
+
+    expect(mockPush).toHaveBeenCalledWith("/course/import");
+  });
 });
