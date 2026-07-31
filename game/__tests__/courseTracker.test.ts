@@ -7,6 +7,7 @@ const crit: Course = {
   name: "Test",
   description: "",
   archetype: "crit",
+  source: "catalog",
   laps: 2,
   segments: [
     { id: "s0", name: "Straight", distanceM: 1000, gradePct: 0 },

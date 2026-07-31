@@ -12,6 +12,7 @@ const shortCourse: Course = {
   name: "Test",
   description: "",
   archetype: "flat",
+  source: "catalog",
   segments: [
     { id: "s0", name: "First", distanceM: 200, gradePct: 0 },
     { id: "s1", name: "Second", distanceM: 200, gradePct: 0 },

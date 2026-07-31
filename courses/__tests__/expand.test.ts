@@ -6,6 +6,7 @@ const lap: Course = {
   name: "Test",
   description: "",
   archetype: "crit",
+  source: "catalog",
   laps: 3,
   segments: [
     { id: "s0", name: "Straight", distanceM: 700, gradePct: 0 },
