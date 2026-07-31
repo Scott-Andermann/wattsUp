@@ -84,6 +84,27 @@ describe("listUserCourses", () => {
     expect(courses[0].id).toBe("abc");
     expect(courses[0].source).toBe("user");
   });
+
+  it("overrides a stored source rather than trusting it", async () => {
+    mockCollectionGet.mockResolvedValue({
+      docs: [
+        {
+          id: "abc",
+          data: () => ({
+            name: "Sunday Loop",
+            description: "",
+            archetype: "rolling",
+            segments: [],
+            source: "catalog",
+          }),
+        },
+      ],
+    });
+
+    const courses = await listUserCourses();
+
+    expect(courses[0].source).toBe("user");
+  });
 });
 
 describe("getUserCourse", () => {
@@ -103,6 +124,15 @@ describe("getUserCourse", () => {
 
     expect(found?.name).toBe("Sunday Loop");
     expect(found?.id).toBe("abc");
+  });
+
+  it("overrides a stored source rather than trusting it", async () => {
+    mockDocGet.mockResolvedValue({
+      exists: () => true,
+      data: () => ({ name: "Sunday Loop", segments: [], source: "catalog" }),
+    });
+
+    expect((await getUserCourse("abc"))?.source).toBe("user");
   });
 });
 
