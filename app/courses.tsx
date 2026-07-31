@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React from "react";
@@ -14,22 +13,15 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CourseProfileChart } from "@/components/course/CourseProfileChart";
 import { HUD, HUD_MONO } from "@/constants/hud";
-import { loadCourseCatalog } from "@/courses/catalog";
 import { deriveCourseMetadata, formatKm } from "@/courses/derive";
 import { expandCourse } from "@/courses/expand";
-import type { Course } from "@/utilities/types";
+import { useCourseLibrary } from "@/hooks/useCourseLibrary";
 
 const CoursesScreen = () => {
   const router = useRouter();
   const insets = useSafeAreaInsets();
 
-  const catalog = useQuery({
-    queryKey: ["courseCatalog"],
-    queryFn: loadCourseCatalog,
-    staleTime: Infinity,
-  });
-
-  const courses: Course[] = catalog.data ?? [];
+  const { courses, isLoading } = useCourseLibrary();
 
   return (
     <View style={[styles.page, { paddingTop: insets.top + 8 }]}>
@@ -45,7 +37,7 @@ const CoursesScreen = () => {
         <Text style={styles.kicker}>Courses</Text>
       </View>
 
-      {catalog.isLoading ? (
+      {isLoading ? (
         <ActivityIndicator color={HUD.accent} />
       ) : (
         <ScrollView

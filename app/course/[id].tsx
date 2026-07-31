@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React from "react";
@@ -16,9 +15,9 @@ import { CourseProfileChart } from "@/components/course/CourseProfileChart";
 import { ConnectTrainerModal } from "@/components/devices/ConnectTrainerModal";
 import { gradeColor } from "@/constants/gradeColors";
 import { HUD, HUD_MONO } from "@/constants/hud";
-import { findCourse, loadCourseCatalog } from "@/courses/catalog";
 import { deriveCourseMetadata, formatKm } from "@/courses/derive";
 import { expandCourse } from "@/courses/expand";
+import { useCourse } from "@/hooks/useCourseLibrary";
 import { useStartRideGate } from "@/hooks/useStartRideGate";
 
 const CourseDetailScreen = () => {
@@ -27,15 +26,9 @@ const CourseDetailScreen = () => {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { modalVisible, requestRide, cancel } = useStartRideGate();
 
-  const catalog = useQuery({
-    queryKey: ["courseCatalog"],
-    queryFn: loadCourseCatalog,
-    staleTime: Infinity,
-  });
+  const { course, isLoading } = useCourse(id ?? "");
 
-  const course = catalog.data ? findCourse(catalog.data, id ?? "") : null;
-
-  if (catalog.isLoading) {
+  if (isLoading) {
     return (
       <View style={[styles.page, { paddingTop: insets.top + 8 }]}>
         <ActivityIndicator color={HUD.accent} />

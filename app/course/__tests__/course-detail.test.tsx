@@ -27,6 +27,10 @@ jest.mock("react-native-safe-area-context", () =>
   require("react-native-safe-area-context/jest/mock").default,
 );
 
+jest.mock("@/services/courses", () => ({
+  listUserCourses: jest.fn().mockResolvedValue([]),
+}));
+
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import CourseDetailScreen from "@/app/course/[id]";
