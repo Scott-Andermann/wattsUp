@@ -75,4 +75,13 @@ describe("mergeSamples", () => {
   it("returns nothing for no samples", () => {
     expect(mergeSamples([])).toEqual([]);
   });
+
+  it("compares against the running average, not the first sample", () => {
+    // The average after two samples is 5.5. A fixed first-sample anchor of 5
+    // would break here at |6.9 - 5| = 1.9 > 1.5; the running average keeps the
+    // run together at |6.9 - 5.5| = 1.4.
+    const segments = mergeSamples([sample(5), sample(6), sample(6.9)]);
+
+    expect(segments).toHaveLength(1);
+  });
 });
