@@ -1,26 +1,25 @@
 /**
- * Below are the colors that are used in the app. The colors are defined in the light and dark mode.
- * There are many other ways to style your app. For example, [Nativewind](https://www.nativewind.dev/), [Tamagui](https://tamagui.dev/), [unistyles](https://reactnativeunistyles.vercel.app), etc.
+ * App-wide theme tokens. Derived from the HUD palette so tabs, auth, and
+ * Themed* components stay on the same brand as the ride screens.
  */
 
-const tintColorLight = '#c14a4a';
-const tintColorDark = '#fff';
+import { HUD } from "@/constants/hud";
 
 export const Colors = {
   light: {
-    text: '#0e0c0c',
-    background: '#fff',
-    tint: tintColorLight,
-    icon: '#687076',
-    tabIconDefault: '#687076',
-    tabIconSelected: tintColorLight,
+    text: HUD.ink,
+    background: HUD.text,
+    tint: HUD.accent,
+    icon: HUD.muted,
+    tabIconDefault: HUD.muted,
+    tabIconSelected: HUD.accent,
   },
   dark: {
-    text: '#e5dfdf',
-    background: '#1a1818',
-    tint: tintColorDark,
-    icon: '#9BA1A6',
-    tabIconDefault: '#9BA1A6',
-    tabIconSelected: tintColorDark,
+    text: HUD.text,
+    background: HUD.bg,
+    tint: HUD.accent,
+    icon: HUD.muted,
+    tabIconDefault: HUD.muted,
+    tabIconSelected: HUD.accent,
   },
 };
