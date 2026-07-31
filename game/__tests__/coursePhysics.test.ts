@@ -28,14 +28,15 @@ describe("totalMassKg", () => {
 });
 
 describe("advanceVirtualSpeed", () => {
-  // Regression fixture. 250W at 83kg total on a 6% grade settles at roughly
-  // 4.22 m/s (15.2 km/h), which is where a real rider lands. Any change to the
-  // constants or the force balance moves this.
+  // Regression fixture. At 93kg total the resistive force on a 6% grade is
+  // 58.26 N (gravity plus rolling), so 250 = 58.26·v + SIM_CW_KG_PER_M·v³
+  // settles at 3.89 m/s (14.0 km/h), which is where a real rider lands. Any
+  // change to the constants or the force balance moves this.
   it("settles at the analytic steady state on a climb", () => {
     const settled = settle(250, 6, DEFAULT_RIDER_MASS_KG + BIKE_MASS_KG);
 
-    expect(settled).toBeGreaterThan(4.0);
-    expect(settled).toBeLessThan(4.4);
+    expect(settled).toBeGreaterThan(3.8);
+    expect(settled).toBeLessThan(4.0);
   });
 
   it("makes a heavier rider slower up the same climb", () => {
