@@ -6,6 +6,7 @@ const rolling: Course = {
   name: "Test",
   description: "",
   archetype: "rolling",
+  source: "catalog",
   segments: [
     { id: "s0", name: "Flat", distanceM: 1000, gradePct: 0 },
     { id: "s1", name: "Up", distanceM: 1000, gradePct: 5 },

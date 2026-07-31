@@ -247,6 +247,8 @@ export interface Course {
   name: string;
   description: string;
   archetype: CourseArchetype;
+  /** Where the course came from. Imported GPX courses are `"user"`. */
+  source: "catalog" | "user";
   segments: CourseSegment[];
   /** The segment list repeats this many times. Absent means one pass. */
   laps?: number;

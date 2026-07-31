@@ -2,6 +2,7 @@ import {
   loadAuthoredCourses,
   loadCourseCatalog,
   MAX_AUTHORED_GRADE_PCT,
+  MAX_IMPORTED_GRADE_PCT,
   normalizeAuthoredCourse,
   validateCourse,
 } from "@/courses/catalog";
@@ -70,6 +71,43 @@ describe("validateCourse", () => {
     expect(validateCourse(normalizeAuthoredCourse({ ...authored, segments: [] })).ok).toBe(
       false,
     );
+  });
+
+  it("allows an imported course up to the 15% cap", () => {
+    const imported = {
+      ...normalizeAuthoredCourse(authored),
+      source: "user" as const,
+      segments: [
+        { id: "s0", name: "Climb 1", distanceM: 1000, gradePct: 12 },
+      ],
+    };
+
+    expect(validateCourse(imported).ok).toBe(true);
+  });
+
+  it("rejects an imported course over the 15% cap", () => {
+    const imported = {
+      ...normalizeAuthoredCourse(authored),
+      source: "user" as const,
+      segments: [
+        { id: "s0", name: "Climb 1", distanceM: 1000, gradePct: 16 },
+      ],
+    };
+
+    const { ok, errors } = validateCourse(imported);
+
+    expect(ok).toBe(false);
+    expect(errors[0]).toContain("15%");
+  });
+
+  it("still holds catalog courses to the 8% cap", () => {
+    const steep = {
+      ...normalizeAuthoredCourse(authored),
+      segments: [{ id: "s0", name: "Up", distanceM: 1000, gradePct: 12 }],
+    };
+
+    expect(steep.source).toBe("catalog");
+    expect(validateCourse(steep).ok).toBe(false);
   });
 });
 

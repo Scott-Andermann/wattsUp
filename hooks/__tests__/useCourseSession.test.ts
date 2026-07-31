@@ -41,6 +41,7 @@ const course: Course = {
   name: "Test Course",
   description: "",
   archetype: "flat",
+  source: "catalog",
   segments: [
     { id: "s0", name: "First", distanceM: 300, gradePct: 0 },
     { id: "s1", name: "Second", distanceM: 300, gradePct: 6 },

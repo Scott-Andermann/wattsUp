@@ -13,12 +13,26 @@ export const COURSE_ID_PREFIX = "course:";
  */
 export const MAX_AUTHORED_GRADE_PCT = 8;
 
+/**
+ * The steepest gradient an imported GPX course may hold.
+ *
+ * Higher than the authored cap because real terrain is steeper than anything
+ * worth hand-authoring: a 100 m stretch of a real climb reaches 12-15%
+ * routinely. Anything above this in the source file is elevation noise on a
+ * single trackpoint rather than road, and is clamped at sample time.
+ */
+export const MAX_IMPORTED_GRADE_PCT = 15;
+
+const gradeCapFor = (source: Course["source"]): number =>
+  source === "user" ? MAX_IMPORTED_GRADE_PCT : MAX_AUTHORED_GRADE_PCT;
+
 export function normalizeAuthoredCourse(authored: AuthoredCourse): Course {
   return {
     id: `${COURSE_ID_PREFIX}${authored.slug}`,
     name: authored.name,
     description: authored.description,
     archetype: authored.archetype,
+    source: "catalog",
     laps: authored.laps,
     segments: authored.segments.map((segment, index) => ({
       id: `${authored.slug}-s${index}`,
@@ -42,15 +56,15 @@ export function validateCourse(course: Course): {
     errors.push("lap count must be at least 1");
   }
 
+  const cap = gradeCapFor(course.source);
+
   const seen = new Set<string>();
   for (const segment of course.segments) {
     if (segment.distanceM <= 0) {
       errors.push(`segment "${segment.name}" has no length`);
     }
-    if (Math.abs(segment.gradePct) > MAX_AUTHORED_GRADE_PCT) {
-      errors.push(
-        `segment "${segment.name}" exceeds the ${MAX_AUTHORED_GRADE_PCT}% gradient cap`,
-      );
+    if (Math.abs(segment.gradePct) > cap) {
+      errors.push(`segment "${segment.name}" exceeds the ${cap}% gradient cap`);
     }
     if (seen.has(segment.id)) {
       errors.push(`duplicate segment id "${segment.id}"`);

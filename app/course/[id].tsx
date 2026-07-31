@@ -1,7 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
 import { Ionicons } from "@expo/vector-icons";
+import { useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React from "react";
+import React, { useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -16,26 +16,27 @@ import { CourseProfileChart } from "@/components/course/CourseProfileChart";
 import { ConnectTrainerModal } from "@/components/devices/ConnectTrainerModal";
 import { gradeColor } from "@/constants/gradeColors";
 import { HUD, HUD_MONO } from "@/constants/hud";
-import { findCourse, loadCourseCatalog } from "@/courses/catalog";
 import { deriveCourseMetadata, formatKm } from "@/courses/derive";
 import { expandCourse } from "@/courses/expand";
+import { USER_COURSES_QUERY_KEY, useCourse } from "@/hooks/useCourseLibrary";
 import { useStartRideGate } from "@/hooks/useStartRideGate";
+import { deleteUserCourse } from "@/services/courses";
+
+const DELETE_FAILED = "Could not delete this course.";
 
 const CourseDetailScreen = () => {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { modalVisible, requestRide, cancel } = useStartRideGate();
+  const queryClient = useQueryClient();
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
-  const catalog = useQuery({
-    queryKey: ["courseCatalog"],
-    queryFn: loadCourseCatalog,
-    staleTime: Infinity,
-  });
+  const { course, isLoading } = useCourse(id ?? "");
 
-  const course = catalog.data ? findCourse(catalog.data, id ?? "") : null;
-
-  if (catalog.isLoading) {
+  if (isLoading) {
     return (
       <View style={[styles.page, { paddingTop: insets.top + 8 }]}>
         <ActivityIndicator color={HUD.accent} />
@@ -53,6 +54,20 @@ const CourseDetailScreen = () => {
 
   const meta = deriveCourseMetadata(course);
   const laps = course.laps && course.laps > 1 ? course.laps : null;
+
+  const remove = async () => {
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await deleteUserCourse(course.id);
+      await queryClient.invalidateQueries({ queryKey: USER_COURSES_QUERY_KEY });
+      router.back();
+    } catch {
+      setDeleteError(DELETE_FAILED);
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   return (
     <View style={[styles.page, { paddingTop: insets.top + 8 }]}>
@@ -111,6 +126,44 @@ const CourseDetailScreen = () => {
         >
           <Text style={styles.primaryText}>Start course</Text>
         </Pressable>
+
+        {course.source === "user" ? (
+          confirmingDelete ? (
+            <>
+              {deleteError ? (
+                <Text style={styles.error}>{deleteError}</Text>
+              ) : null}
+              <View style={styles.confirmRow}>
+                <Pressable
+                  onPress={() => setConfirmingDelete(false)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Keep course"
+                  style={styles.confirmButton}
+                >
+                  <Text style={styles.confirmText}>Keep</Text>
+                </Pressable>
+                <Pressable
+                  onPress={remove}
+                  disabled={deleting}
+                  accessibilityRole="button"
+                  accessibilityLabel="Confirm delete course"
+                  style={styles.confirmButton}
+                >
+                  <Text style={styles.destructiveText}>Delete</Text>
+                </Pressable>
+              </View>
+            </>
+          ) : (
+            <Pressable
+              onPress={() => setConfirmingDelete(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Delete course"
+              style={styles.deleteButton}
+            >
+              <Text style={styles.destructiveText}>Delete course</Text>
+            </Pressable>
+          )
+        ) : null}
       </ScrollView>
 
       <ConnectTrainerModal visible={modalVisible} onCancel={cancel} />
@@ -165,6 +218,20 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
     color: HUD.ink,
   },
+  deleteButton: { height: 48, alignItems: "center", justifyContent: "center" },
+  confirmRow: { flexDirection: "row", gap: 12 },
+  confirmButton: {
+    flex: 1,
+    height: 48,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: HUD.hairline,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  confirmText: { fontSize: 15, fontWeight: "600", color: HUD.text },
+  destructiveText: { fontSize: 15, fontWeight: "600", color: HUD.over },
+  error: { fontSize: 14, lineHeight: 21, color: HUD.text },
 });
 
 export default CourseDetailScreen;

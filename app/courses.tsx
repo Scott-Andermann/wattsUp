@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React from "react";
@@ -14,22 +13,15 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CourseProfileChart } from "@/components/course/CourseProfileChart";
 import { HUD, HUD_MONO } from "@/constants/hud";
-import { loadCourseCatalog } from "@/courses/catalog";
 import { deriveCourseMetadata, formatKm } from "@/courses/derive";
 import { expandCourse } from "@/courses/expand";
-import type { Course } from "@/utilities/types";
+import { useCourseLibrary } from "@/hooks/useCourseLibrary";
 
 const CoursesScreen = () => {
   const router = useRouter();
   const insets = useSafeAreaInsets();
 
-  const catalog = useQuery({
-    queryKey: ["courseCatalog"],
-    queryFn: loadCourseCatalog,
-    staleTime: Infinity,
-  });
-
-  const courses: Course[] = catalog.data ?? [];
+  const { courses, isLoading } = useCourseLibrary();
 
   return (
     <View style={[styles.page, { paddingTop: insets.top + 8 }]}>
@@ -43,9 +35,18 @@ const CoursesScreen = () => {
           <Ionicons name="chevron-back" size={18} color={HUD.muted} />
         </Pressable>
         <Text style={styles.kicker}>Courses</Text>
+        <View style={styles.headerSpacer} />
+        <Pressable
+          onPress={() => router.push("/course/import")}
+          hitSlop={12}
+          accessibilityRole="button"
+          accessibilityLabel="Import a GPX course"
+        >
+          <Ionicons name="add" size={22} color={HUD.accent} />
+        </Pressable>
       </View>
 
-      {catalog.isLoading ? (
+      {isLoading ? (
         <ActivityIndicator color={HUD.accent} />
       ) : (
         <ScrollView
@@ -102,6 +103,7 @@ const styles = StyleSheet.create({
     color: HUD.muted,
     textTransform: "uppercase",
   },
+  headerSpacer: { flex: 1 },
   scroll: { gap: 14, paddingTop: 8 },
   card: {
     backgroundColor: HUD.surface,

@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
@@ -24,9 +23,9 @@ import { PowerRing } from "@/components/ride/PowerRing";
 import { RecordingGapBanner } from "@/components/ride/RecordingGapBanner";
 import { TrainerStatus } from "@/components/ride/TrainerStatus";
 import { HUD, HUD_MONO } from "@/constants/hud";
-import { findCourse, loadCourseCatalog } from "@/courses/catalog";
 import { formatKm as km } from "@/courses/derive";
 import { expandCourse } from "@/courses/expand";
+import { useCourse } from "@/hooks/useCourseLibrary";
 import { useCourseSession } from "@/hooks/useCourseSession";
 import { useFreshTick } from "@/hooks/useFreshTick";
 import { useRideBackgroundGapNotice } from "@/hooks/useRideBackgroundGapNotice";
@@ -47,12 +46,7 @@ const CourseRideScreen = () => {
   const insets = useSafeAreaInsets();
   const { courseId } = useLocalSearchParams<{ courseId: string }>();
 
-  const catalog = useQuery({
-    queryKey: ["courseCatalog"],
-    queryFn: loadCourseCatalog,
-    staleTime: Infinity,
-  });
-  const course = catalog.data ? findCourse(catalog.data, courseId ?? "") : null;
+  const { course, isLoading } = useCourse(courseId ?? "");
 
   // The HUD proper is a separate component so it can call `useCourseSession`
   // unconditionally with a course that is known to exist. Hooks cannot be
@@ -61,7 +55,7 @@ const CourseRideScreen = () => {
   if (!course) {
     return (
       <View style={[styles.page, { paddingTop: insets.top + 8 }]}>
-        {catalog.isLoading ? (
+        {isLoading ? (
           <ActivityIndicator color={HUD.accent} />
         ) : (
           <Text style={styles.error}>That course is no longer available.</Text>
