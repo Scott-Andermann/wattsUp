@@ -5,6 +5,7 @@ import {
   courseProfileGeometry,
   CourseProfileChart,
   markerX,
+  roundedProfilePath,
 } from "@/components/course/CourseProfileChart";
 import { gradeColor, GRADE_COLORS } from "@/constants/gradeColors";
 import { expandCourse } from "@/courses/expand";
@@ -75,6 +76,39 @@ describe("courseProfileGeometry", () => {
 
   it("returns nothing for an empty course", () => {
     expect(courseProfileGeometry([], 300, 100).bands).toEqual([]);
+  });
+});
+
+describe("roundedProfilePath", () => {
+  const { bands } = courseProfileGeometry(segments, 300, 100);
+
+  it("returns an empty path for no bands", () => {
+    expect(roundedProfilePath([], 100, 12)).toBe("");
+  });
+
+  it("traces sharp corners when radius is zero", () => {
+    const d = roundedProfilePath(bands, 100, 0);
+
+    expect(d).toContain(`M ${bands[0].x} 100`);
+    expect(d).not.toMatch(/\bQ\b/);
+    expect(d.endsWith("Z")).toBe(true);
+    // Summit is the kink between climb and descent.
+    expect(d).toContain(`L ${bands[1].x + bands[1].width} ${bands[1].yEnd}`);
+  });
+
+  it("fillets interior kinks without moving the endpoints", () => {
+    const d = roundedProfilePath(bands, 100, 12);
+    const first = bands[0];
+    const last = bands[bands.length - 1];
+
+    expect(d.startsWith(`M ${first.x} 100`)).toBe(true);
+    expect(d).toMatch(/\bQ\b/);
+    expect(d).toContain(`L ${first.x} ${first.yStart}`);
+    expect(d).toContain(
+      `L ${last.x + last.width} ${last.yEnd}`,
+    );
+    expect(d).toContain(`L ${last.x + last.width} 100`);
+    expect(d.endsWith("Z")).toBe(true);
   });
 });
 

@@ -1,10 +1,20 @@
 import React, { useMemo } from "react";
-import Svg, { Circle, Polygon } from "react-native-svg";
+import Svg, {
+  Circle,
+  ClipPath,
+  Defs,
+  G,
+  Path,
+  Rect,
+} from "react-native-svg";
 
 import { gradeColor } from "@/constants/gradeColors";
 import { HUD } from "@/constants/hud";
 import { courseTotalDistanceM } from "@/game/courseTracker";
 import type { ExpandedSegment } from "@/utilities/types";
+
+/** Softens grade kinks in the silhouette without changing segment geometry. */
+const PROFILE_CORNER_RADIUS = 12;
 
 /** One segment drawn as a sloped block, in SVG coordinates (y from the top). */
 export interface ProfileBand {
@@ -64,6 +74,66 @@ export function courseProfileGeometry(
   return { bands, totalDistanceM };
 }
 
+/**
+ * Closed SVG path for the area under the elevation ridge. Interior kinks are
+ * filleted with quadratic curves so the silhouette reads rounded while band
+ * endpoints (and therefore the course profile) stay fixed.
+ */
+export function roundedProfilePath(
+  bands: ProfileBand[],
+  height: number,
+  radius: number,
+): string {
+  if (bands.length === 0) return "";
+
+  const ridge: { x: number; y: number }[] = [
+    { x: bands[0].x, y: bands[0].yStart },
+    ...bands.map((band) => ({ x: band.x + band.width, y: band.yEnd })),
+  ];
+  const last = ridge[ridge.length - 1];
+
+  const parts: string[] = [
+    `M ${bands[0].x} ${height}`,
+    `L ${ridge[0].x} ${ridge[0].y}`,
+  ];
+
+  if (radius <= 0 || ridge.length < 3) {
+    for (let i = 1; i < ridge.length; i++) {
+      parts.push(`L ${ridge[i].x} ${ridge[i].y}`);
+    }
+  } else {
+    for (let i = 1; i < ridge.length - 1; i++) {
+      const prev = ridge[i - 1];
+      const curr = ridge[i];
+      const next = ridge[i + 1];
+
+      const toPrevX = prev.x - curr.x;
+      const toPrevY = prev.y - curr.y;
+      const toNextX = next.x - curr.x;
+      const toNextY = next.y - curr.y;
+      const distPrev = Math.hypot(toPrevX, toPrevY);
+      const distNext = Math.hypot(toNextX, toNextY);
+      if (distPrev === 0 || distNext === 0) {
+        parts.push(`L ${curr.x} ${curr.y}`);
+        continue;
+      }
+
+      const cornerR = Math.min(radius, distPrev / 2, distNext / 2);
+      const beforeX = curr.x + (toPrevX / distPrev) * cornerR;
+      const beforeY = curr.y + (toPrevY / distPrev) * cornerR;
+      const afterX = curr.x + (toNextX / distNext) * cornerR;
+      const afterY = curr.y + (toNextY / distNext) * cornerR;
+
+      parts.push(`L ${beforeX} ${beforeY}`);
+      parts.push(`Q ${curr.x} ${curr.y} ${afterX} ${afterY}`);
+    }
+    parts.push(`L ${last.x} ${last.y}`);
+  }
+
+  parts.push(`L ${last.x} ${height}`, "Z");
+  return parts.join(" ");
+}
+
 export function markerX(
   distanceM: number,
   totalDistanceM: number,
@@ -93,23 +163,34 @@ export function CourseProfileChart({
     [segments, width, height],
   );
 
+  const clipPath = useMemo(
+    () => roundedProfilePath(bands, height, PROFILE_CORNER_RADIUS),
+    [bands, height],
+  );
+
   if (bands.length === 0) return null;
 
   return (
     <Svg width={width} height={height} testID="course-profile-chart">
-      {bands.map((band) => (
-        <Polygon
-          key={band.index}
-          testID={`profile-band-${band.index}`}
-          points={[
-            `${band.x},${height}`,
-            `${band.x},${band.yStart}`,
-            `${band.x + band.width},${band.yEnd}`,
-            `${band.x + band.width},${height}`,
-          ].join(" ")}
-          fill={band.color}
-        />
-      ))}
+      <Defs>
+        <ClipPath id="course-profile-silhouette">
+          <Path d={clipPath} />
+        </ClipPath>
+      </Defs>
+
+      <G clipPath="url(#course-profile-silhouette)">
+        {bands.map((band) => (
+          <Rect
+            key={band.index}
+            testID={`profile-band-${band.index}`}
+            x={band.x}
+            y={0}
+            width={band.width}
+            height={height}
+            fill={band.color}
+          />
+        ))}
+      </G>
 
       {distanceM !== undefined ? (
         <Circle
