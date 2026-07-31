@@ -136,4 +136,22 @@ describe("deleting an imported course", () => {
     expect(mockDeleteUserCourse).not.toHaveBeenCalled();
     expect(view.queryByLabelText("Confirm delete course")).toBeNull();
   });
+
+  it("shows an error and lets the rider retry when delete fails", async () => {
+    mockListUserCourses.mockResolvedValue([importedCourse]);
+    mockCourseId = "abc";
+    mockDeleteUserCourse.mockRejectedValue(new Error("offline"));
+
+    const view = await renderScreen();
+
+    await waitFor(() => expect(view.getByText("Sunday Loop")).toBeTruthy());
+    await fireEvent.press(view.getByLabelText("Delete course"));
+    await fireEvent.press(view.getByLabelText("Confirm delete course"));
+
+    await waitFor(() =>
+      expect(view.getByText("Could not delete this course.")).toBeTruthy(),
+    );
+    expect(mockBack).not.toHaveBeenCalled();
+    expect(view.getByLabelText("Confirm delete course")).toBeTruthy();
+  });
 });

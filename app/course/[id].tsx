@@ -22,6 +22,8 @@ import { USER_COURSES_QUERY_KEY, useCourse } from "@/hooks/useCourseLibrary";
 import { useStartRideGate } from "@/hooks/useStartRideGate";
 import { deleteUserCourse } from "@/services/courses";
 
+const DELETE_FAILED = "Could not delete this course.";
+
 const CourseDetailScreen = () => {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -29,6 +31,8 @@ const CourseDetailScreen = () => {
   const { modalVisible, requestRide, cancel } = useStartRideGate();
   const queryClient = useQueryClient();
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const { course, isLoading } = useCourse(id ?? "");
 
@@ -52,11 +56,17 @@ const CourseDetailScreen = () => {
   const laps = course.laps && course.laps > 1 ? course.laps : null;
 
   const remove = async () => {
-    if (!course) return;
-
-    await deleteUserCourse(course.id);
-    await queryClient.invalidateQueries({ queryKey: USER_COURSES_QUERY_KEY });
-    router.back();
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await deleteUserCourse(course.id);
+      await queryClient.invalidateQueries({ queryKey: USER_COURSES_QUERY_KEY });
+      router.back();
+    } catch {
+      setDeleteError(DELETE_FAILED);
+    } finally {
+      setDeleting(false);
+    }
   };
 
   return (
@@ -119,24 +129,30 @@ const CourseDetailScreen = () => {
 
         {course.source === "user" ? (
           confirmingDelete ? (
-            <View style={styles.confirmRow}>
-              <Pressable
-                onPress={() => setConfirmingDelete(false)}
-                accessibilityRole="button"
-                accessibilityLabel="Keep course"
-                style={styles.confirmButton}
-              >
-                <Text style={styles.confirmText}>Keep</Text>
-              </Pressable>
-              <Pressable
-                onPress={remove}
-                accessibilityRole="button"
-                accessibilityLabel="Confirm delete course"
-                style={styles.confirmButton}
-              >
-                <Text style={styles.destructiveText}>Delete</Text>
-              </Pressable>
-            </View>
+            <>
+              {deleteError ? (
+                <Text style={styles.error}>{deleteError}</Text>
+              ) : null}
+              <View style={styles.confirmRow}>
+                <Pressable
+                  onPress={() => setConfirmingDelete(false)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Keep course"
+                  style={styles.confirmButton}
+                >
+                  <Text style={styles.confirmText}>Keep</Text>
+                </Pressable>
+                <Pressable
+                  onPress={remove}
+                  disabled={deleting}
+                  accessibilityRole="button"
+                  accessibilityLabel="Confirm delete course"
+                  style={styles.confirmButton}
+                >
+                  <Text style={styles.destructiveText}>Delete</Text>
+                </Pressable>
+              </View>
+            </>
           ) : (
             <Pressable
               onPress={() => setConfirmingDelete(true)}
@@ -215,6 +231,7 @@ const styles = StyleSheet.create({
   },
   confirmText: { fontSize: 15, fontWeight: "600", color: HUD.text },
   destructiveText: { fontSize: 15, fontWeight: "600", color: HUD.over },
+  error: { fontSize: 14, lineHeight: 21, color: HUD.text },
 });
 
 export default CourseDetailScreen;
