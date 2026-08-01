@@ -150,3 +150,19 @@ tasks. Non-trivial features get a spec before code.
 
 Conventional commits (`feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `chore:`), one logical
 change each. Branches for feature work; worktrees under `.worktrees/`.
+
+## Agent skills
+
+### Issue tracker
+
+GitHub Issues on `Scott-Andermann/wattsUp`, via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five canonical strings, unchanged: `needs-triage`, `needs-info`, `ready-for-agent`,
+`ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context. There is no `CONTEXT.md` — the domain language is the Glossary in this file.
+See `docs/agents/domain.md`.
