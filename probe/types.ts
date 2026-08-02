@@ -112,10 +112,25 @@ export interface CoastRun {
   fitResidual: number | null;
 }
 
+/**
+ * `void` is not a negative answer. It means the coast-down could not read the
+ * trainer at all — the control leg did not bite, or a leg produced no usable
+ * coast — and the pedalled fallback is what has to be believed instead.
+ */
+export type CwVerdict = 'honoured' | 'notHonoured' | 'void';
+
 export interface CoastDownResult {
   band: SpeedBand | null;
   coasts: CoastRun[];
   meanBandSecs: Record<CoastCondition, number | null>;
+  meanDecayPerM: Record<CoastCondition, number | null>;
+  /** open ÷ draft. Equals `commandedRatio` if the trainer used the cw we sent. */
+  decayRatio: number | null;
+  /** What `decayRatio` would be under a pure cubic drag law, i.e. openCw ÷ draftCw. */
+  commandedRatio: number | null;
+  /** control ÷ open. Comfortably above 1 means the actuator is live while freewheeling. */
+  controlRatio: number | null;
+  verdict: CwVerdict;
 }
 
 export interface ProbeReport {

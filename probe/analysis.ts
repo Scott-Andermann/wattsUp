@@ -8,6 +8,7 @@ import type {
   CoastCondition,
   CoastDownResult,
   CoastRun,
+  CwVerdict,
   ProbeEvent,
   ProbePhaseId,
   ProbeReport,
@@ -16,6 +17,21 @@ import type {
 
 /** Below this a coast has too few points for a decay fit to mean anything. */
 export const MIN_COAST_SAMPLES = 5;
+
+/**
+ * Below this the grade control leg did not bend the decay curve, so the
+ * trainer is not rendering simulation resistance while the flywheel freewheels
+ * — and a flat cw result says nothing about cw. Grade at the configured
+ * control percentage is worth several hundred watts of retarding power at crit
+ * speed, so a live actuator clears this by a wide margin.
+ */
+export const CONTROL_MIN_RATIO = 1.25;
+/**
+ * A pure cubic drag law would put the decay ratio at the commanded 0.40/0.26 =
+ * 1.54. Rolling resistance and bearing friction are shared by both legs and
+ * pull the ratio toward 1, so the floor sits well under the commanded value.
+ */
+export const CW_MIN_RATIO = 1.15;
 
 const COAST_CONDITIONS: CoastCondition[] = [
   'openCw',
@@ -138,6 +154,44 @@ function crossingMs(series: SampleRecord[], speedKph: number): number | null {
   return null;
 }
 
+/**
+ * Least-squares slope of `1/v` against `t`, with v in m/s and t in seconds.
+ * A pure drag decay `m·v·dv/dt = −k·v³` integrates to `1/v = 1/v₀ + (k/m)·t`,
+ * so the slope is the retarding coefficient per unit effective mass. The mass
+ * never has to be known — which is the point, because FTMS carries no mass
+ * field and the trainer never tells us the one it assumes.
+ */
+function decayFit(series: SampleRecord[]): {
+  decayPerM: number | null;
+  fitResidual: number | null;
+} {
+  const points = series
+    .filter((s) => (s.speedKph ?? 0) > 0)
+    .map((s) => ({ x: (s.t - series[0]!.t) / 1000, y: 3.6 / s.speedKph! }));
+  if (points.length < MIN_COAST_SAMPLES) {
+    return { decayPerM: null, fitResidual: null };
+  }
+
+  const n = points.length;
+  const meanX = points.reduce((sum, p) => sum + p.x, 0) / n;
+  const meanY = points.reduce((sum, p) => sum + p.y, 0) / n;
+  const sxx = points.reduce((sum, p) => sum + (p.x - meanX) ** 2, 0);
+  if (sxx === 0) return { decayPerM: null, fitResidual: null };
+
+  const sxy = points.reduce(
+    (sum, p) => sum + (p.x - meanX) * (p.y - meanY),
+    0,
+  );
+  const slope = sxy / sxx;
+  const intercept = meanY - slope * meanX;
+  const residual = Math.sqrt(
+    points.reduce((sum, p) => sum + (p.y - (slope * p.x + intercept)) ** 2, 0) /
+      n,
+  );
+
+  return { decayPerM: slope, fitResidual: residual };
+}
+
 function coastDownResult(
   writes: WriteRecord[],
   samples: SampleRecord[],
@@ -163,14 +217,23 @@ function coastDownResult(
     peakSpeedKph: series[0]!.speedKph!,
     troughSpeedKph: series[series.length - 1]!.speedKph!,
     bandSecs: bandSecsOf(series, band),
-    decayPerM: null,
-    fitResidual: null,
+    ...decayFit(series),
   }));
+
+  const meanDecayPerM = byCondition(coasts, (c) => c.decayPerM);
+  const decayRatio = ratio(meanDecayPerM.openCw, meanDecayPerM.draftCw);
+  const controlRatio = ratio(meanDecayPerM.gradeControl, meanDecayPerM.openCw);
+  const commanded = commandedRatio(coasts);
 
   return {
     band,
     coasts,
     meanBandSecs: byCondition(coasts, (c) => c.bandSecs),
+    meanDecayPerM,
+    decayRatio,
+    commandedRatio: commanded,
+    controlRatio,
+    verdict: verdictOf(controlRatio, decayRatio),
   };
 }
 
@@ -211,6 +274,27 @@ function meanOf(values: (number | null | undefined)[]): number | null {
   const present = values.filter((v): v is number => v !== null && v !== undefined);
   if (present.length === 0) return null;
   return present.reduce((sum, v) => sum + v, 0) / present.length;
+}
+
+function ratio(a: number | null, b: number | null): number | null {
+  if (a === null || b === null || b === 0) return null;
+  return a / b;
+}
+
+/** What `decayRatio` should be if the trainer used exactly the cw we sent. */
+function commandedRatio(coasts: CoastRun[]): number | null {
+  const open = coasts.find((c) => c.condition === 'openCw')?.cw ?? null;
+  const draft = coasts.find((c) => c.condition === 'draftCw')?.cw ?? null;
+  return ratio(open, draft);
+}
+
+function verdictOf(
+  controlRatio: number | null,
+  decayRatio: number | null,
+): CwVerdict {
+  if (controlRatio === null || controlRatio < CONTROL_MIN_RATIO) return 'void';
+  if (decayRatio === null) return 'void';
+  return decayRatio >= CW_MIN_RATIO ? 'honoured' : 'notHonoured';
 }
 
 function lostWrites(ordered: ProbeEvent[]): number[] {

@@ -153,3 +153,93 @@ describe('the common speed band', () => {
     expect(coasts.every((c) => c.bandSecs === null)).toBe(true);
   });
 });
+
+describe('the decay fit', () => {
+  it('recovers the decay constant the coast was generated from', () => {
+    const events = leg(0, 0, 'openCw', sim(0, 0.4), 40, 0.006, 30);
+
+    const coast = analyseProbeTrace(events).coastDown!.coasts[0]!;
+
+    expect(coast.decayPerM).toBeCloseTo(0.006, 6);
+  });
+
+  it('reports a near-zero residual for an analytic decay, which is what a model-derived speed looks like', () => {
+    const events = leg(0, 0, 'openCw', sim(0, 0.4), 40, 0.006, 30);
+
+    const coast = analyseProbeTrace(events).coastDown!.coasts[0]!;
+
+    expect(coast.fitResidual).toBeLessThan(1e-6);
+  });
+
+  it('reports a larger residual for a noisy decay, which is what a flywheel-derived speed looks like', () => {
+    const clean = leg(0, 0, 'openCw', sim(0, 0.4), 40, 0.006, 30);
+    const noisy = clean.map((e, i) =>
+      e.kind === 'sample' && e.speedKph !== undefined
+        ? { ...e, speedKph: e.speedKph + (i % 2 === 0 ? 0.5 : -0.5) }
+        : e,
+    );
+
+    const cleanCoast = analyseProbeTrace(clean).coastDown!.coasts[0]!;
+    const noisyCoast = analyseProbeTrace(noisy).coastDown!.coasts[0]!;
+
+    expect(noisyCoast.fitResidual!).toBeGreaterThan(cleanCoast.fitResidual! * 10);
+  });
+});
+
+describe('the verdict', () => {
+  const honouredTrace = () => [
+    ...leg(0, 0, 'openCw', sim(0, 0.4), 40, 0.006, 30),
+    ...leg(100_000, 2, 'draftCw', sim(0, 0.26), 40, 0.0039, 30),
+    ...leg(200_000, 4, 'gradeControl', sim(6, 0.4), 40, 0.02, 30),
+  ];
+
+  it('reads a cw difference alongside a live control leg as honoured', () => {
+    const result = analyseProbeTrace(honouredTrace()).coastDown!;
+
+    expect(result.verdict).toBe('honoured');
+    expect(result.decayRatio).toBeCloseTo(0.006 / 0.0039, 3);
+    expect(result.commandedRatio).toBeCloseTo(0.4 / 0.26, 6);
+    expect(result.controlRatio!).toBeGreaterThan(1);
+  });
+
+  it('reads a live control leg with no cw difference as not honoured', () => {
+    const result = analyseProbeTrace([
+      ...leg(0, 0, 'openCw', sim(0, 0.4), 40, 0.006, 30),
+      ...leg(100_000, 2, 'draftCw', sim(0, 0.26), 40, 0.006, 30),
+      ...leg(200_000, 4, 'gradeControl', sim(6, 0.4), 40, 0.02, 30),
+    ]).coastDown!;
+
+    expect(result.verdict).toBe('notHonoured');
+    expect(result.decayRatio).toBeCloseTo(1, 3);
+  });
+
+  it('reads a dead control leg as void, not as a negative answer about cw', () => {
+    const result = analyseProbeTrace([
+      ...leg(0, 0, 'openCw', sim(0, 0.4), 40, 0.006, 30),
+      ...leg(100_000, 2, 'draftCw', sim(0, 0.26), 40, 0.006, 30),
+      ...leg(200_000, 4, 'gradeControl', sim(6, 0.4), 40, 0.006, 30),
+    ]).coastDown!;
+
+    expect(result.verdict).toBe('void');
+  });
+
+  it('is void when the control leg was never ridden, because nothing disambiguates a null', () => {
+    const result = analyseProbeTrace([
+      ...leg(0, 0, 'openCw', sim(0, 0.4), 40, 0.006, 30),
+      ...leg(100_000, 2, 'draftCw', sim(0, 0.26), 40, 0.0039, 30),
+    ]).coastDown!;
+
+    expect(result.controlRatio).toBeNull();
+    expect(result.verdict).toBe('void');
+  });
+
+  it('is void when a cw leg produced no usable coast', () => {
+    const result = analyseProbeTrace([
+      ...leg(0, 0, 'openCw', sim(0, 0.4), 40, 0.006, 30),
+      ...leg(200_000, 2, 'gradeControl', sim(6, 0.4), 40, 0.02, 30),
+    ]).coastDown!;
+
+    expect(result.decayRatio).toBeNull();
+    expect(result.verdict).toBe('void');
+  });
+});
