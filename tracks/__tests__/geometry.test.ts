@@ -1,5 +1,18 @@
 import { THE_BLOCK } from "@/tracks/theBlock";
-import { elementLengthM, trackPolyline } from "@/tracks/geometry";
+import {
+  elementLengthM,
+  netRiseM,
+  trackPolyline,
+  validateTrack,
+} from "@/tracks/geometry";
+import type { AuthoredTrack } from "@/tracks/types";
+
+const authored = (elements: AuthoredTrack["elements"]): AuthoredTrack => ({
+  slug: "test",
+  name: "Test",
+  description: "",
+  elements,
+});
 
 describe("elementLengthM", () => {
   it("is the authored length for a straight", () => {
@@ -89,5 +102,73 @@ describe("trackPolyline", () => {
     expect(spanX).toBeLessThan(330);
     expect(spanY).toBeGreaterThan(280);
     expect(spanY).toBeLessThan(340);
+  });
+});
+
+describe("netRiseM", () => {
+  it("is zero on The Block", () => {
+    // −5% × 150 m, then −2.5% × 180 m, then +8% × 150 m.
+    expect(netRiseM(trackPolyline(THE_BLOCK))).toBeCloseTo(0, 9);
+  });
+
+  it("sums grade against length", () => {
+    const track = authored([{ kind: "straight", m: 200, pct: 5 }]);
+    expect(netRiseM(trackPolyline(track))).toBeCloseTo(10, 9);
+  });
+});
+
+describe("validateTrack", () => {
+  it("passes The Block", () => {
+    const geometry = trackPolyline(THE_BLOCK);
+    expect(validateTrack(THE_BLOCK, geometry)).toEqual({ ok: true, errors: [] });
+  });
+
+  it("fails a lap that does not close, rather than closing it", () => {
+    const track = authored([
+      { kind: "straight", m: 100, pct: 0 },
+      { kind: "corner", r: 10, turnDeg: 90, pct: 0 },
+      { kind: "straight", m: 100, pct: 0 },
+      { kind: "corner", r: 10, turnDeg: 90, pct: 0 },
+      { kind: "straight", m: 40, pct: 0 },
+      { kind: "corner", r: 10, turnDeg: 90, pct: 0 },
+      { kind: "straight", m: 100, pct: 0 },
+      { kind: "corner", r: 10, turnDeg: 90, pct: 0 },
+    ]);
+    const geometry = trackPolyline(track);
+    const result = validateTrack(track, geometry);
+
+    expect(result.ok).toBe(false);
+    expect(result.errors.join(" ")).toContain("does not close");
+    // The geometry is left exactly as derived — nothing was nudged shut.
+    expect(geometry.closureErrorM).toBeGreaterThan(1);
+  });
+
+  it("fails a lap that does not turn through a full circle", () => {
+    const track = authored([
+      { kind: "straight", m: 100, pct: 0 },
+      { kind: "corner", r: 10, turnDeg: 90, pct: 0 },
+      { kind: "straight", m: 100, pct: 0 },
+    ]);
+    const result = validateTrack(track, trackPolyline(track));
+
+    expect(result.ok).toBe(false);
+    expect(result.errors.join(" ")).toContain("360");
+  });
+
+  it("fails a lap that does not close in elevation", () => {
+    const track = authored([
+      { kind: "straight", m: 100, pct: 4 },
+      { kind: "corner", r: 10, turnDeg: 90, pct: 0 },
+      { kind: "straight", m: 100, pct: 0 },
+      { kind: "corner", r: 10, turnDeg: 90, pct: 0 },
+      { kind: "straight", m: 100, pct: 0 },
+      { kind: "corner", r: 10, turnDeg: 90, pct: 0 },
+      { kind: "straight", m: 100, pct: 0 },
+      { kind: "corner", r: 10, turnDeg: 90, pct: 0 },
+    ]);
+    const result = validateTrack(track, trackPolyline(track));
+
+    expect(result.ok).toBe(false);
+    expect(result.errors.join(" ")).toContain("elevation");
   });
 });

@@ -118,3 +118,51 @@ export function trackPolyline(track: AuthoredTrack): TrackGeometry {
     turnSumDeg,
   };
 }
+
+/** A lap that ends this far from the line is a broken lap, not a rounding error. */
+export const CLOSURE_TOLERANCE_M = 1;
+export const TURN_SUM_TOLERANCE_DEG = 0.5;
+export const ELEVATION_TOLERANCE_M = 0.1;
+
+/** Metres climbed minus metres descended over one lap. Zero on a closed lap. */
+export function netRiseM(geometry: TrackGeometry): number {
+  return geometry.runs.reduce(
+    (rise, run) => rise + run.lengthM * (run.gradePct / 100),
+    0,
+  );
+}
+
+/**
+ * A lap that does not close is an authoring error, reported rather than
+ * corrected: the polyline is only drawing, but the 1-D distances are what the
+ * physics rides, and silently nudging one to match the other would make them
+ * disagree.
+ */
+export function validateTrack(
+  track: AuthoredTrack,
+  geometry: TrackGeometry,
+): { ok: boolean; errors: string[] } {
+  const errors: string[] = [];
+
+  if (geometry.closureErrorM > CLOSURE_TOLERANCE_M) {
+    errors.push(
+      `${track.slug}: lap does not close — ends ${geometry.closureErrorM.toFixed(2)} m ` +
+        `from the line (tolerance ${CLOSURE_TOLERANCE_M} m)`,
+    );
+  }
+
+  if (Math.abs(Math.abs(geometry.turnSumDeg) - 360) > TURN_SUM_TOLERANCE_DEG) {
+    errors.push(
+      `${track.slug}: turn angles sum to ${geometry.turnSumDeg.toFixed(1)}°, not ±360°`,
+    );
+  }
+
+  const rise = netRiseM(geometry);
+  if (Math.abs(rise) > ELEVATION_TOLERANCE_M) {
+    errors.push(
+      `${track.slug}: lap does not close in elevation — ${rise.toFixed(2)} m net rise`,
+    );
+  }
+
+  return { ok: errors.length === 0, errors };
+}
