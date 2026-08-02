@@ -29,14 +29,15 @@ describe("totalMassKg", () => {
 
 describe("advanceVirtualSpeed", () => {
   // Regression fixture. At 93kg total the resistive force on a 6% grade is
-  // 58.26 N (gravity plus rolling), so 250 = 58.26·v + SIM_CW_KG_PER_M·v³
-  // settles at 3.89 m/s (14.0 km/h), which is where a real rider lands. Any
-  // change to the constants or the force balance moves this.
+  // 58.26 N (gravity plus rolling). FE-C defines cw as Cd·A·ρ, so drag power
+  // is ½·cw·v³ and 250 = 58.26·v + 0.5·SIM_CW_KG_PER_M·v³ settles at
+  // 4.06 m/s (14.6 km/h). Any change to the constants or the force balance
+  // moves this.
   it("settles at the analytic steady state on a climb", () => {
     const settled = settle(250, 6, DEFAULT_RIDER_MASS_KG + BIKE_MASS_KG);
 
-    expect(settled).toBeGreaterThan(3.8);
-    expect(settled).toBeLessThan(4.0);
+    expect(settled).toBeGreaterThan(4.0);
+    expect(settled).toBeLessThan(4.15);
   });
 
   it("makes a heavier rider slower up the same climb", () => {

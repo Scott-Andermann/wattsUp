@@ -15,8 +15,12 @@
 export const SIM_CRR = 0.004;
 
 /**
- * Wind resistance coefficient in kg/m, nominally `0.5 · ρ · CdA`. A feel and
- * pacing constant rather than a measurement. Also sent to the trainer.
+ * Wind resistance coefficient in kg/m: `Cd · A · ρ` (no ½). Matches FE-C Data
+ * Page 50 / thisisant Wind Resistance Coefficient — "Product of Frontal
+ * Surface Area, Drag Coefficient and Air Density." FTMS §4.16.2.18 carries the
+ * same field as kg/m but does not define the force equation; trainers apply
+ * `F = ½ · cw · v²`. A feel and pacing constant rather than a measurement.
+ * Also sent to the trainer.
  */
 export const SIM_CW_KG_PER_M = 0.4;
 
@@ -55,7 +59,7 @@ export function advanceVirtualSpeed(input: AdvanceSpeedInput): number {
   const theta = Math.atan(gradePct / 100);
   const gravity = massKg * GRAVITY_MPS2 * Math.sin(theta);
   const rolling = massKg * GRAVITY_MPS2 * SIM_CRR * Math.cos(theta);
-  const drag = SIM_CW_KG_PER_M * speedMps * speedMps;
+  const drag = 0.5 * SIM_CW_KG_PER_M * speedMps * speedMps;
 
   const propulsive = watts / Math.max(speedMps, MIN_SPEED_FOR_FORCE_MPS);
   const accel = (propulsive - gravity - rolling - drag) / massKg;
