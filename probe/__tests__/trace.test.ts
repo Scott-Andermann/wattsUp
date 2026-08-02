@@ -22,14 +22,22 @@ describe('toTraceJsonl / parseTraceJsonl', () => {
 
 describe('formatProbeReport', () => {
   it('says so when no write was lost', () => {
-    expect(formatProbeReport({ coastDown: null, lostWriteSeqs: [] })).toContain(
-      'Lost writes: none',
-    );
+    expect(
+      formatProbeReport({
+        coastDown: null,
+        pedalledCw: null,
+        lostWriteSeqs: [],
+      }),
+    ).toContain('Lost writes: none');
   });
 
   it('names the writes that were lost', () => {
-    expect(formatProbeReport({ coastDown: null, lostWriteSeqs: [3, 7] })).toContain(
-      'Lost writes: 3, 7',
-    );
+    expect(
+      formatProbeReport({
+        coastDown: null,
+        pedalledCw: null,
+        lostWriteSeqs: [3, 7],
+      }),
+    ).toContain('Lost writes: 3, 7');
   });
 });

@@ -119,9 +119,41 @@ export interface CoastRun {
  */
 export type CwVerdict = 'honoured' | 'notHonoured' | 'void';
 
+/**
+ * Mean deceleration in a speed band, per condition. Drag is cubic, so this is
+ * where the design finding lives: how much of the sheltering effect is left by
+ * the time the rider is on a ramp rather than in a crit.
+ */
+export interface SpeedBinDecel {
+  /** Bin centre, km/h. */
+  speedKph: number;
+  /** km/h per second. Null where no coast of that condition crossed the bin. */
+  byCondition: Record<CoastCondition, number | null>;
+}
+
+/**
+ * The pedalled fallback, for a trainer that freewheels resistance-free. The
+ * rider is back in the loop and drift is a real confound — this is the weaker
+ * instrument, and the only one that can answer whether the step is felt.
+ */
+export interface PedalledCwResult {
+  highCw: number;
+  lowCw: number;
+  meanWattsHighCw: number | null;
+  meanWattsLowCw: number | null;
+  meanSpeedHighCwKph: number | null;
+  meanSpeedLowCwKph: number | null;
+  /** highCw watts − lowCw watts. Positive means less `cw` cost less power. */
+  deltaWatts: number | null;
+  steps: number;
+  /** Steps the rider tapped for. Perceptibility, which watts cannot answer. */
+  perceivedSteps: number;
+}
+
 export interface CoastDownResult {
   band: SpeedBand | null;
   coasts: CoastRun[];
+  bins: SpeedBinDecel[];
   meanBandSecs: Record<CoastCondition, number | null>;
   meanDecayPerM: Record<CoastCondition, number | null>;
   /** open ÷ draft. Equals `commandedRatio` if the trainer used the cw we sent. */
@@ -135,6 +167,7 @@ export interface CoastDownResult {
 
 export interface ProbeReport {
   coastDown: CoastDownResult | null;
+  pedalledCw: PedalledCwResult | null;
   /** Writes that got neither an ack nor an error. */
   lostWriteSeqs: number[];
 }

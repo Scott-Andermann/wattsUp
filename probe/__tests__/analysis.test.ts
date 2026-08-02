@@ -1,8 +1,13 @@
-import { MIN_COAST_SAMPLES, analyseProbeTrace } from '@/probe/analysis';
+import {
+  MIN_COAST_SAMPLES,
+  SPEED_BINS_KPH,
+  analyseProbeTrace,
+} from '@/probe/analysis';
 import {
   ack,
   coastSamples,
   cue,
+  felt,
   samples,
   sim,
   write,
@@ -241,5 +246,111 @@ describe('the verdict', () => {
 
     expect(result.decayRatio).toBeNull();
     expect(result.verdict).toBe('void');
+  });
+});
+
+describe('deceleration per speed bin', () => {
+  it('reports a bin for each standard speed', () => {
+    const events = leg(0, 0, 'openCw', sim(0, 0.4), 40, 0.006, 40);
+
+    const bins = analyseProbeTrace(events).coastDown!.bins;
+
+    expect(bins.map((b) => b.speedKph)).toEqual(SPEED_BINS_KPH);
+  });
+
+  it('shows drag collapsing as the flywheel slows, which is why shelter vanishes on a ramp', () => {
+    const events = leg(0, 0, 'openCw', sim(0, 0.4), 42, 0.006, 60);
+
+    const bins = analyseProbeTrace(events).coastDown!.bins;
+    const fast = bins.find((b) => b.speedKph === 40)!.byCondition.openCw!;
+    const slow = bins.find((b) => b.speedKph === 20)!.byCondition.openCw!;
+
+    expect(fast).toBeGreaterThan(slow * 2);
+  });
+
+  it('separates the conditions inside each bin', () => {
+    const events = [
+      ...leg(0, 0, 'openCw', sim(0, 0.4), 42, 0.006, 60),
+      ...leg(200_000, 2, 'draftCw', sim(0, 0.26), 42, 0.0039, 60),
+    ];
+
+    const bin = analyseProbeTrace(events).coastDown!.bins.find(
+      (b) => b.speedKph === 40,
+    )!;
+
+    expect(bin.byCondition.openCw!).toBeGreaterThan(bin.byCondition.draftCw!);
+    expect(bin.byCondition.gradeControl).toBeNull();
+  });
+
+  it('reports null for a bin no coast reached', () => {
+    const events = leg(0, 0, 'openCw', sim(0, 0.4), 40, 0.006, 8);
+
+    const bin = analyseProbeTrace(events).coastDown!.bins.find(
+      (b) => b.speedKph === 20,
+    )!;
+
+    expect(bin.byCondition.openCw).toBeNull();
+  });
+});
+
+describe('the pedalled fallback', () => {
+  function pedalled(
+    fromMs: number,
+    seq: number,
+    cw: number,
+    watts: number,
+  ): ProbeEvent[] {
+    return [
+      write(fromMs, seq, 'pedalledCw', sim(0, cw)),
+      ...samples(fromMs, 25, () => ({
+        watts,
+        cadenceRpm: 95,
+        speedKph: 40,
+      })),
+    ];
+  }
+
+  it('compares watts between the open and sheltered holds', () => {
+    const result = analyseProbeTrace([
+      ...pedalled(0, 0, 0.4, 300),
+      ...pedalled(25_000, 1, 0.26, 210),
+      ...pedalled(75_000, 2, 0.4, 300),
+    ]).pedalledCw!;
+
+    expect(result.highCw).toBe(0.4);
+    expect(result.lowCw).toBe(0.26);
+    expect(result.deltaWatts).toBeCloseTo(90, 5);
+    expect(result.meanSpeedHighCwKph).toBeCloseTo(40, 5);
+  });
+
+  it('discards the samples still settling after each write', () => {
+    const result = analyseProbeTrace([
+      write(0, 0, 'pedalledCw', sim(0, 0.4)),
+      ...samples(0, 5, () => ({ watts: 999, cadenceRpm: 95, speedKph: 40 })),
+      ...samples(5000, 20, () => ({ watts: 300, cadenceRpm: 95, speedKph: 40 })),
+      write(25_000, 1, 'pedalledCw', sim(0, 0.26)),
+      ...samples(25_000, 5, () => ({ watts: 999, cadenceRpm: 95, speedKph: 40 })),
+      ...samples(30_000, 20, () => ({ watts: 210, cadenceRpm: 95, speedKph: 40 })),
+    ]).pedalledCw!;
+
+    expect(result.meanWattsHighCw).toBeCloseTo(300, 5);
+    expect(result.meanWattsLowCw).toBeCloseTo(210, 5);
+  });
+
+  it('counts how many steps the rider actually felt', () => {
+    const result = analyseProbeTrace([
+      ...pedalled(0, 0, 0.4, 300),
+      ...pedalled(25_000, 1, 0.26, 210),
+      felt(27_000, 1),
+      ...pedalled(75_000, 2, 0.4, 300),
+    ]).pedalledCw!;
+
+    expect(result.steps).toBe(3);
+    expect(result.perceivedSteps).toBe(1);
+  });
+
+  it('reports no fallback result when the phase never ran', () => {
+    expect(analyseProbeTrace([write(0, 0, 'warmup', sim(0, 0.4))]).pedalledCw)
+      .toBeNull();
   });
 });

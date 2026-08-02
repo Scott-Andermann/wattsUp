@@ -9,14 +9,21 @@ import type {
   CoastDownResult,
   CoastRun,
   CwVerdict,
+  PedalledCwResult,
   ProbeEvent,
   ProbePhaseId,
   ProbeReport,
   SpeedBand,
+  SpeedBinDecel,
 } from './types';
 
 /** Below this a coast has too few points for a decay fit to mean anything. */
 export const MIN_COAST_SAMPLES = 5;
+/** Bin centres for the per-speed deceleration table. */
+export const SPEED_BINS_KPH = [40, 35, 30, 25, 20];
+export const BIN_HALF_WIDTH_KPH = 2.5;
+/** Samples this soon after a pedalled write are still settling and are dropped. */
+export const PEDALLED_SETTLE_MS = 5000;
 
 /**
  * Below this the grade control leg did not bend the decay curve, so the
@@ -66,6 +73,7 @@ export function analyseProbeTrace(events: ProbeEvent[]): ProbeReport {
 
   return {
     coastDown: coastDownResult(writes, samples),
+    pedalledCw: pedalledCwResult(writes, samples, ordered),
     lostWriteSeqs: lostWrites(ordered),
   };
 }
@@ -228,12 +236,95 @@ function coastDownResult(
   return {
     band,
     coasts,
+    bins: speedBins(found),
     meanBandSecs: byCondition(coasts, (c) => c.bandSecs),
     meanDecayPerM,
     decayRatio,
     commandedRatio: commanded,
     controlRatio,
     verdict: verdictOf(controlRatio, decayRatio),
+  };
+}
+
+/**
+ * Mean deceleration per speed bin. A coast sweeps the whole speed range on its
+ * way down, so one ride answers the question at crit speed and at climbing
+ * speed at once.
+ */
+function speedBins(
+  found: { leg: WriteRecord; series: SampleRecord[] }[],
+): SpeedBinDecel[] {
+  return SPEED_BINS_KPH.map((speedKph) => {
+    const byCondition = {} as Record<CoastCondition, number | null>;
+    for (const condition of COAST_CONDITIONS) {
+      const rates: number[] = [];
+      for (const { leg, series } of found) {
+        if (leg.condition !== condition) continue;
+        for (let i = 1; i < series.length; i++) {
+          const a = series[i - 1]!;
+          const b = series[i]!;
+          const midKph = (a.speedKph! + b.speedKph!) / 2;
+          if (Math.abs(midKph - speedKph) > BIN_HALF_WIDTH_KPH) continue;
+          const dtSec = (b.t - a.t) / 1000;
+          if (dtSec <= 0) continue;
+          rates.push((a.speedKph! - b.speedKph!) / dtSec);
+        }
+      }
+      byCondition[condition] = meanOf(rates);
+    }
+    return { speedKph, byCondition };
+  });
+}
+
+/**
+ * The fallback's watts comparison. Grade is pinned across the phase, so a watt
+ * difference at matched speed is attributable to the drag term — and the rider
+ * taps answer the separate question of whether the step is perceptible, which
+ * watts cannot.
+ */
+function pedalledCwResult(
+  writes: WriteRecord[],
+  samples: SampleRecord[],
+  ordered: ProbeEvent[],
+): PedalledCwResult | null {
+  const holds = writes.filter((w) => w.phase === 'pedalledCw');
+  if (holds.length === 0) return null;
+
+  const cws = holds.map((w) => w.cw);
+  const highCw = Math.max(...cws);
+  const lowCw = Math.min(...cws);
+
+  const settled = (cw: number): SampleRecord[] =>
+    holds
+      .filter((w) => w.cw === cw)
+      .flatMap((w) =>
+        samples.filter(
+          (s) =>
+            s.t >= w.t + PEDALLED_SETTLE_MS && s.t < (w.nextT ?? Infinity),
+        ),
+      );
+
+  const high = settled(highCw);
+  const low = settled(lowCw);
+  const meanWattsHighCw = meanOf(high.map((s) => s.watts));
+  const meanWattsLowCw = meanOf(low.map((s) => s.watts));
+  const seqs = new Set(holds.map((w) => w.seq));
+
+  return {
+    highCw,
+    lowCw,
+    meanWattsHighCw,
+    meanWattsLowCw,
+    meanSpeedHighCwKph: meanOf(high.map((s) => s.speedKph)),
+    meanSpeedLowCwKph: meanOf(low.map((s) => s.speedKph)),
+    deltaWatts:
+      meanWattsHighCw === null || meanWattsLowCw === null
+        ? null
+        : meanWattsHighCw - meanWattsLowCw,
+    steps: holds.length,
+    perceivedSteps: ordered.filter(
+      (e) => e.kind === 'felt' && seqs.has(e.seq),
+    ).length,
   };
 }
 
