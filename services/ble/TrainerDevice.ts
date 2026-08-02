@@ -268,6 +268,10 @@ export class TrainerDevice implements Trainer {
    * write does not settle it — the snapshot is reasserted until it lands, and
    * `onSimError` carries the interim complaint to the UI.
    *
+   * Desired is recorded even when the link is down. The call still rejects —
+   * nothing was applied — but a reconnect converges to what the ride wants
+   * now rather than to the last snapshot published over a live link.
+   *
    * We do not read the Fitness Machine Feature characteristic (0x2ACC) to
    * check that simulation is supported — we write and let a rejection surface
    * as an error. Revisit if trainers turn up that reject 0x11: the feature
@@ -278,17 +282,19 @@ export class TrainerDevice implements Trainer {
    * releases any ERG hold first.
    */
   async setDesiredSim(params: SimulationParameters): Promise<void> {
+    // Record before anything that can throw. A snapshot published while the
+    // link is down — a brake release, most dangerously — must survive to be
+    // what the reconnect pump converges to.
+    // Anything still waiting on an older snapshot will never see it applied.
+    this.rejectSimWaiters(new SupersededError(), params);
+    this.sim = setDesired(this.sim, params).state;
+
     if (!this.device) {
       throw new Error('Trainer not connected');
     }
     if (this.ergEnabled) {
       await this.setErgEnabled(false);
     }
-
-    // Anything still waiting on an older snapshot will never see it applied.
-    this.rejectSimWaiters(new SupersededError(), params);
-
-    this.sim = setDesired(this.sim, params).state;
 
     // Already there, with no write in flight that would move it away again.
     if (
@@ -394,23 +400,37 @@ export class TrainerDevice implements Trainer {
     const pending: PendingProcedure = { opCode: bytes[0] ?? 0, settle };
     this.pendingProcedure = pending;
 
-    try {
-      await device.writeCharacteristicWithResponseForService(
+    // Armed before the write, so the bound covers the ATT write as well as the
+    // indication: a write that never comes back would otherwise hold the gate
+    // and the queue behind it open forever.
+    this.indicationTimer = setTimeout(() => {
+      this.settleProcedure({ type: 'timeout' }, failedProcedure());
+    }, CONTROL_POINT_INDICATION_TIMEOUT_MS);
+
+    const written = device
+      .writeCharacteristicWithResponseForService(
         FTMS_SERVICE_UUID,
         FITNESS_MACHINE_CONTROL_POINT_UUID,
         controlPayloadBase64(bytes),
+      )
+      .then(
+        () => null,
+        (e: unknown) => {
+          // The failure may arrive after an indication or the timeout already
+          // ended this procedure. Settling then would settle whatever is open
+          // now, which is a different procedure.
+          if (this.pendingProcedure === pending) {
+            this.settleProcedure({ type: 'disconnect' }, failedProcedure());
+          }
+          return e instanceof Error ? e : new Error(String(e));
+        },
       );
-    } catch (e) {
-      this.settleProcedure({ type: 'disconnect' }, failedProcedure());
-      throw e;
-    }
 
-    // The indication can beat the write response back; only arm the timer if
-    // this procedure is still open.
-    if (this.pendingProcedure === pending) {
-      this.indicationTimer = setTimeout(() => {
-        this.settleProcedure({ type: 'timeout' }, failedProcedure());
-      }, CONTROL_POINT_INDICATION_TIMEOUT_MS);
+    // Whichever comes first: the write failing, or the procedure ending. The
+    // write is not awaited past that — an unanswered one is already lost.
+    const failure = await Promise.race([written, result.then(() => null)]);
+    if (failure) {
+      throw failure;
     }
 
     return result;

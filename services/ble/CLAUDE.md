@@ -61,8 +61,11 @@ brake release goes missing while the app believes it cleared.
 So every opcode — `requestControl`, `setTargetPower`, reset, `0x11` — goes through
 `TrainerDevice.runProcedure`, which writes only when `controlPointProcedure` says the gate is
 idle and resolves on the indication or after `CONTROL_POINT_INDICATION_TIMEOUT_MS` (800 ms).
-Timeout means *not applied*. Subscribing to the control point is also what configures its CCCD
-for indications, so the monitor is started in `connect` before anything writes.
+Timeout means *not applied*. The 800 ms is armed before the ATT write, not after it, so a
+write response that never comes back cannot wedge the gate or the queue behind it; a write
+that fails after its procedure ended is discarded rather than charged to the next one.
+Subscribing to the control point is also what configures its CCCD for indications, so the
+monitor is started in `connect` before anything writes.
 
 ### Simulation is reconciled, not fired
 
@@ -77,8 +80,11 @@ matches desired. Consequences worth keeping:
 - Values the ride passed through are coalesced, never replayed: desired changing mid-write means
   the *latest* desired is written next.
 - There is no wall-clock write floor. Rate is bounded by the procedure round trip, and an
-  unchanged desired writes nothing.
+  unchanged desired writes nothing — a reassert follows immediately once the failed procedure
+  settles. A trainer that refuses `0x11` forever is therefore rewritten at round-trip rate.
 - Disconnect clears applied and keeps desired, so a reconnect converges to current terrain.
+  `setDesiredSim` records desired *before* it checks the link, so a snapshot published while
+  the trainer is down still rejects but is not lost.
 - The Promise from `setDesiredSim` resolves when that snapshot is applied and rejects with
   `SupersededError` when a newer one replaces it. Fire-and-forget callers must swallow that.
 
