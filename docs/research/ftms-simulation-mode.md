@@ -1,8 +1,10 @@
 # FTMS simulation-mode behaviour across trainers
 
 Research for [issue #7](https://github.com/Scott-Andermann/wattsUp/issues/7). Complements the
-empirical measurement ticket (#6): this document says what is *specified* and what is
-*commonly implemented*, so we know whether numbers measured on one trainer generalise.
+empirical tickets (#6 grade half, [#18](https://github.com/Scott-Andermann/wattsUp/issues/18)
+`cw` coast-down): this document says what is *specified* and what is *commonly implemented*,
+so we know whether numbers measured on one trainer generalise. Measured outcomes live in
+[`ftms-trainer-response.md`](./ftms-trainer-response.md).
 
 Confidence is stated per finding:
 
@@ -17,22 +19,19 @@ Confidence is stated per finding:
 
 ## Summary — practical implications for the racing design
 
-1. **`cw` braking-by-drafting is viable in principle but is the riskiest part of the design.**
-   The FTMS specification says only that the trainer "shall use the parameters values sent as
-   a Parameter as the new simulation parameters" — it never says the trainer must compute an
-   aerodynamic term from `cw`, and it exposes no capability bit or characteristic that tells
-   us whether it does. Every trainer *should* honour `cw`, because ANT+ FE-C (which every
-   trainer implemented first, and from which the FTMS opcode is directly derived) defines the
-   full drag equation. But there is no way to discover it at runtime and no vendor commits to
-   it. **Feature-detect empirically per trainer, and design the racing mode so that a trainer
-   which ignores `cw` degrades to "drafting does nothing" rather than "drafting is broken".**
+1. **`cw` drafting is dead on the hardware we have.** Spec research here correctly flagged that
+   FTMS never requires a drag term from `cw` and exposes no capability bit. The coast-down ride
+   for [#18](https://github.com/Scott-Andermann/wattsUp/issues/18) then measured it: on a KICKR
+   CORE, grade control is live while freewheeling but open vs draft coasts are identical on
+   band time and speed bins — **`cw` is not honoured**. Decision 7 does not survive. Design for
+   "cw ignored" as the default; felt draft needs another actuator
+   ([#22](https://github.com/Scott-Andermann/wattsUp/issues/22)). Do not rebuild decision 7 on
+   hope of a second trainer.
 
-2. **Nobody else is doing this over FTMS, which is why nobody has proven it works.** Zwift
+2. **Nobody else varies `cw` over FTMS, which is why firmware never saw this path.** Zwift
    sends `cw` as a *constant* 0.51 kg/m and `crr` as a constant 0.004, varying only `grade`.
-   Zwift Insider's own proposal for Bluetooth drafting is literally "perhaps just dropping
-   overall wind resistance to mimic drafting" — the exact mechanic proposed here, described
-   as a hack that has not been shipped. We would be the first significant consumer of a
-   varying `cw`, so trainer firmware has never been exercised on this path.
+   That is consistent with a field trainers can ignore without anyone noticing — and with what
+   we measured.
 
 3. **Drafting via `cw` scales with the cube of the trainer's *internally computed* speed.** It
    produces a large, obvious effect at race speed and essentially nothing at low speed or on a
@@ -111,10 +110,15 @@ makes a 0x11 write land faster.
 
 ## 2. Is `cw` honoured, or do trainers substitute an internal constant?
 
-**This is the load-bearing question for the drafting mechanic. Answer: it is specified to be
-honoured, it is very likely honoured on most hardware, and it is not verifiable at runtime.
-Confidence: observed, not vendor-documented, and never exercised in the wild with a *varying*
-value.**
+**Load-bearing for drafting. Spec answer (this ticket): required to "use" the parameters, not
+required to compute drag from `cw`; unverifiable at runtime. Empirical answer (#18, KICKR
+CORE): not honoured.** Control coasts at grade 6 % bend the decay curve; open vs draft at
+`cw` 0.40 / 0.26 do not (band-time ratio 0.97, bin decelerations identical 40→20 km/h). See
+[`ftms-trainer-response.md`](./ftms-trainer-response.md). The circumstantial evidence below is
+kept as research history — it predicted the wrong outcome on the one trainer we measured.
+
+**Confidence: specified (shall use parameters); measured not honoured on one belt-driven
+unit; does not generalise without a second trainer.**
 
 ### What the spec says
 
@@ -190,19 +194,17 @@ whether `cw` does anything, nor what maximum grade the trainer can render.**
 
 ### What this means for the design
 
-- Treat `cw` support as a **per-trainer runtime capability we probe for**, not as a given. A
-  practical probe: at a steady known power and cadence, write `cw = 0.00` and `cw = 1.00` about
-  10 s apart at speed, and look for a change in measured watts at constant cadence. If nothing
-  moves, disable the drafting mechanic for that trainer.
-- Because drag power is `0.5 · cw · v³`, the mechanic is **speed-gated by physics**. At
-  cw = 0.40 (our `SIM_CW_KG_PER_M`): at 40 km/h a drop to 0.30 removes roughly 68 W; at 20 km/h
-  the same drop removes about 8 W. Drafting will be inaudible on a climb and dramatic on a
-  flat sprint. That is realistic, but it means the mechanic cannot carry a race that is mostly
-  uphill.
-- The `v` in that term is the **trainer's** road speed, derived from flywheel RPM and the
-  configured wheel circumference — not our virtual speed. Divergence between the two is a real
-  risk on direct-drive setups and with virtual shifting. It also means `cw` is *not* a clean
-  actuator: its effect depends on rider gearing.
+- **Do not draft by modulating `cw`.** On the KICKR CORE it does nothing measurable. Treat
+  "ignored" as the working assumption for racing until a second trainer is measured
+  ([#18](https://github.com/Scott-Andermann/wattsUp/issues/18)).
+- Felt draft needs another actuator — speed differential in the model, negative/reduced grade,
+  or similar ([#22](https://github.com/Scott-Andermann/wattsUp/issues/22)).
+- The cubic speed-gating argument below still applies to *any* aero-like shelter in the model:
+  at 40 km/h a 0.40 → 0.30 drop is ~68 W; at 20 km/h ~8 W. Shelter vanishes on a ramp even when
+  the math is correct.
+- The `v` in an aero term is the **trainer's** road speed when the trainer computes it — and
+  on this KICKR, Indoor Bike Data speed is flywheel-derived (coast-down residuals), which is
+  the good case for that half of #18.
 
 ---
 
@@ -432,16 +434,19 @@ For interpreting whatever #6 measures on one trainer:
 
 - A control-point round trip completing inside a few hundred ms on healthy hardware.
 - 4 Hz being a safe upper bound on write rate.
-- Trainers implementing the full FE-C drag equation, hence honouring `cw`.
 
 **Does not generalise — measure per trainer, and treat as a capability not a constant:**
 
 - Actuation latency and deceleration rate under a grade spike.
 - Whether the trainer ramps or steps an abrupt grade change.
 - Effective maximum grade before clamping, at our rider mass and speed.
-- Whether `cw` produces a measurable watt change at all, and how the trainer's internal road
-  speed relates to our virtual speed.
+- Whether `cw` produces a measurable effect at all — **measured no on KICKR CORE (#18)**; still
+  unknown on motor-braked units. Spec research here predicted "probably yes"; the ride said no.
+- How the trainer's internal road speed relates to our virtual speed (flywheel-derived on the
+  KICKR CORE).
 - Asymmetry between applying and releasing a spike.
+- Whether trainers implementing FE-C honour `cw` over FTMS 0x11 — the prior "probably
+  generalises" claim is withdrawn pending a second trainer.
 
 Suggested addition to #6: run the same protocol on at least two trainers of different braking
 technology (one belt/eddy-current direct-drive, one motor-braked) before committing to either

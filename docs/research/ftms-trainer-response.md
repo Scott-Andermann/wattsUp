@@ -4,10 +4,10 @@ The empirical half of [issue #6](https://github.com/Scott-Andermann/wattsUp/issu
 [`ftms-simulation-mode.md`](./ftms-simulation-mode.md) (issue #7) says what is *specified*;
 this file says what a real trainer in this room actually did.
 
-**Status: measured once, on one trainer.** A KICKR CORE has been ridden. The grade half of the
-ticket is answered and the answer is worse than decision 4 assumed. The `cw` half is **not**
-answered — the ride was too slow to carry a signal, so the drafting question stays open on
-[#18](https://github.com/Scott-Andermann/wattsUp/issues/18) rather than resolving negative.
+**Status: measured on one trainer (KICKR CORE).** The grade half of #6 is answered and is worse
+than decision 4 assumed. The `cw` half is also answered: **`cw` is not honoured** — settled by
+the coast-down ride for [#18](https://github.com/Scott-Andermann/wattsUp/issues/18) on
+2026-08-02. Decision 7 (drafting by `cw` modulation) does not survive on this hardware.
 
 ## Method
 
@@ -49,9 +49,9 @@ Date: 2026-08-02 · Trace: on-device only; summary transcribed to this file
 | Speed at spike | 23.7 / 25.4 / 24.5 km/h | well under crit speed — see caveat below |
 | Speed shed in 6 s | 12.3 / 15.8 / 12.6 km/h | ~24 km/h down to ~10 |
 | Peak deceleration | 3.43 / 4.14 / 4.09 km/h/s | 0.95–1.15 m/s² |
-| `cw` 0.40 → 0.26, Δ watts | **−38.3 W** | wrong sign; expected ≈ +18 W at this speed |
-| Cadence match across the `cw` halves | 78 → 78 rpm | gate passed, but see "why this is void" |
-| `cw` honoured? | **undetermined** — not "no" | rider power drift exceeded the effect by 2× |
+| `cw` 0.40 → 0.26, Δ watts (pedalled, #6) | **−38.3 W** | void — rider drift; superseded by coast-down |
+| Cadence match across the `cw` halves | 78 → 78 rpm | gate passed; still void (see below) |
+| `cw` honoured? | **no** — see coast-down section | coast-down on same trainer, same day |
 | First rung with rejected writes | **none** — clean at 1000/500/250/125/60 ms | 12 writes per rung |
 | Round trip at the slowest rung | 159.5 ms median / 354 ms max (1000 ms rung) | fastest rung was *quicker*: 101 / 220 ms |
 | Lost writes (no ack, no error) | **none** | across the whole ride, including alternation |
@@ -111,32 +111,14 @@ sits right on #9's 18 m threshold. Marginal, not hopeless — but it is an extra
 rider mass was not
 recorded alongside the summary, so treat it as a sizing estimate and not a measurement.
 
-### The `cw` result is void, and the reason is the ride, not the trainer
+### The first `cw` attempt was void — the coast-down resolved it
 
-**This is not a negative answer to decision 7.** The measured Δ was −38.3 W where an honoured
-`cw` predicts **+18 W**, and the sign is backwards — less drag apparently costing *more* power.
+The pedalled `cwProbe` at ~23 km/h measured Δ −38.3 W where an honoured `cw` predicts ~+18 W.
+Rider output drifted 180 → 219 W across the halves, so **effort drift was more than double the
+effect.** That ride did not answer decision 7. Encoding on our side is fine
+(`cw * 100` into a uint8); the measurement method was wrong.
 
-The cause is that the probe was ridden at 23 km/h. Drag power goes as `0.5·cw·v³`, so a
-0.40 → 0.26 step is worth ~18 W there against ~96 W at 40 km/h. The rider's own output moved
-180 → 219 W between the two halves, so **effort drift was more than double the effect being
-measured.** The cadence gate (78 vs 78 rpm, inside the 3 rpm tolerance) passed, but matched
-cadence only pins the operating point if the gear is also fixed — and even with the gear held,
-it does not pin *torque*. `probe/README.md` predicted this failure mode verbatim: "a null
-result here means 'ride it faster' before it means '`cw` is ignored'."
-
-Two things are worth keeping from the attempt:
-
-- **`cw` is encoded correctly on our side.** `setSimulationParameters` writes `cw * 100` into a
-  uint8, which is exactly the FTMS resolution — so this is not a repeat of the GoldenCheetah
-  scaling bug that [#18](https://github.com/Scott-Andermann/wattsUp/issues/18) warns about.
-- **Reported speed rose 23 → 24 km/h at a fixed gear and unchanged cadence.** If the KICKR's
-  reported speed were flywheel-derived that is impossible, which would mean it is *model*-derived
-  — one of #18's four bullets, and directly relevant to whether felt and modelled draft diverge.
-  The summary rounds to whole units and cannot settle it; the raw trace can.
-
-Even a fully honoured `cw` carries a design finding the arithmetic already gives us: shelter is
-~18 W at 23 km/h and ~96 W at 40. **Drafting all but vanishes on the ramp** regardless of what
-the trainer does, which is #18's speed-scaling objection confirmed without needing hardware.
+The coast-down protocol for #18 removed the rider. Same trainer, same day. Answer below.
 
 ### Write safety is a clean result, with one caveat about what was proven
 
@@ -157,16 +139,41 @@ enter/leave pair is comfortably inside what this trainer answered cleanly. #19's
 machinery is not contradicted — one clean ride is not evidence that a release can never be
 lost, and a lost release is unrecoverable by design.
 
+## Coast-down: `cw` is not honoured
+
+Date: 2026-08-02 · Trainer: Wahoo KICKR CORE · Rider mass: 85 kg · Trace:
+`probe-2026-08-02T18-36-48-137Z.jsonl` · Protocol: `probe/` coast-down (#18)
+
+Six coasts, counterbalanced open / draft / control / control / draft / open. Common band
+28.1 → 7.3 km/h (grade spin-ups only peaked ~28 km/h). Lost writes: none.
+
+| Signal | Value | Reading |
+|---|---|---|
+| Grade control band time | ~10 s vs ~20 s open | **live** — trainer renders sim resistance while freewheeling |
+| Control bin decel @ 25 km/h | 2.54 vs 1.09 km/h/s open | confirms control |
+| Open vs draft band time | 20.3 s vs 21.0 s (ratio 0.97) | **no `cw` split** — design wanted ~0.65 |
+| Open vs draft bin decel 40→20 | ratio 1.00 ± 0.04 at every bin | **no `cw` split** |
+| Printed full-coast decay ratio | 1.443 (threshold 1.15) | **artefact** — 1/v fit over near-zero speeds + within-session drift |
+| Decay fit clipped to 40→20 km/h | ratio ≈ 1.03 | effect disappears in the cw-sensitive band |
+| Fit residual | 0.04–0.11 s/m | **flywheel-derived** speed (model-derived would be ~1e-6) |
+| Pedalled fallback Δ watts | −30 W, speed 40.6 → 45.6 | wrong sign; speed unmatched — ignore |
+
+**Verdict: `cw` is NOT HONOURED on this device.** The control leg proves the freewheel path is
+live, so a flat open-vs-draft result is a negative answer about `cw` specifically, not a void
+measurement. The printed HONOURED line from the probe summary must not be transcribed as the
+finding — the stopwatch and bin signals the design called unmissable both say open ≈ draft.
+
+**Decision 7 is dead on this hardware.** Drafting cannot be rendered by modulating the `cw`
+field the trainer ignores. Shelter remains a model-only quantity unless the app invents another
+actuator (speed differential, negative grade, or similar) — that research is a follow-on ticket.
+
 ## What is still open
 
-- **The `cw` question itself** — [#18](https://github.com/Scott-Andermann/wattsUp/issues/18),
-  unchanged. Re-run at crit speed, and prefer a protocol that removes the rider: spin the
-  flywheel to ~40 km/h, stop pedalling, and compare the coast-down rate at `cw` 0.40 against
-  0.26. At that speed the two differ by ~96 W of retarding power, which is enormous against a
-  passive decay curve and carries no effort drift at all.
 - **A second trainer.** Everything above is one KICKR CORE — a belt-driven unit. Research
-  "What generalises" is explicit that none of it transfers to a motor-braked trainer.
-- **Firmware version and rider mass** were not carried into the summary. Both are in the raw
-  trace on the device; getting them off needs the `UIFileSharingEnabled` change
-  `probe/README.md` describes.
-- **Whether reported speed is flywheel-derived or model-derived** on the KICKR, per above.
+  "What generalises" is explicit that none of it transfers to a motor-braked trainer. Treat
+  "not honoured" as the working assumption until a second unit is measured; do not rebuild
+  decision 7 on hope.
+- **Software-simulated draft** — how to make shelter *felt* without `cw`
+  ([#22](https://github.com/Scott-Andermann/wattsUp/issues/22)).
+- **Firmware version** was not carried into the coast-down summary; rider mass (85 kg) is in
+  the raw trace.
