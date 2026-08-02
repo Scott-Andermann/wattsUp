@@ -46,11 +46,11 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
-        name="justRide"
+        name="rideHub"
         options={{
-          title: "Just Ride",
+          title: "Ride",
           tabBarIcon: ({ color }) => (
-            <IconSymbol size={28} name="car.fill" color={color} />
+            <IconSymbol size={28} name="bicycle" color={color} />
           ),
         }}
       />

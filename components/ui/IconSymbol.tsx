@@ -21,6 +21,7 @@ const MAPPING = {
   'person.fill': 'person',
   'car.fill': 'directions-car',
   'building.fill': 'business',
+  'bicycle': 'directions-bike',
   'gear': 'settings',
   'clock.fill': 'history',
 } as const satisfies Record<string, MaterialIconName>;
