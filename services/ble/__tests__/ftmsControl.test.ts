@@ -2,6 +2,7 @@ import {
   controlPayloadBase64,
   requestControl,
   setSimulationParameters,
+  simulationParametersEqual,
   setTargetPower,
   stopControl,
 } from '../ftmsControl';
@@ -64,5 +65,12 @@ describe('ftmsControl', () => {
 
     expect(bytes[5]).toBe(0xff);
     expect(bytes[6]).toBe(0xff);
+  });
+
+  it('compares SimulationParameters by full field equality', () => {
+    const a = { windSpeedMps: 0, gradePct: 6, crr: 0.004, cw: 0.4 };
+    expect(simulationParametersEqual(a, { ...a })).toBe(true);
+    expect(simulationParametersEqual(a, { ...a, gradePct: 7 })).toBe(false);
+    expect(simulationParametersEqual(a, { ...a, crr: 0.005 })).toBe(false);
   });
 });
