@@ -75,3 +75,27 @@ export function samples(
     sample(fromMs + i * stepMs, fields(i)),
   );
 }
+
+/**
+ * A coast: samples of a pure drag decay, `1/v = 1/v0 + decayPerM·t`, with the
+ * rider stopped. `decayPerM` is the retarding coefficient per unit effective
+ * mass, in 1/m — the quantity the analyser fits and compares between legs.
+ */
+export function coastSamples(
+  fromMs: number,
+  startKph: number,
+  decayPerM: number,
+  count: number,
+  stepMs = 1000,
+): ProbeEvent[] {
+  const v0 = startKph / 3.6;
+  return Array.from({ length: count }, (_, i) => {
+    const secs = (i * stepMs) / 1000;
+    const v = 1 / (1 / v0 + decayPerM * secs);
+    return sample(fromMs + i * stepMs, {
+      watts: 0,
+      cadenceRpm: 0,
+      speedKph: v * 3.6,
+    });
+  });
+}

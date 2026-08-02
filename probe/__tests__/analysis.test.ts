@@ -1,5 +1,34 @@
-import { analyseProbeTrace } from '@/probe/analysis';
-import { ack, sim, write, writeError } from '@/probe/testing/helpers';
+import { MIN_COAST_SAMPLES, analyseProbeTrace } from '@/probe/analysis';
+import {
+  ack,
+  coastSamples,
+  cue,
+  samples,
+  sim,
+  write,
+  writeError,
+} from '@/probe/testing/helpers';
+import type { CoastCondition, ProbeEvent } from '@/probe/types';
+import type { SimulationParameters } from '@/services/ble/ftmsControl';
+
+/** A whole leg: spin-up write, condition write, stop cue, then the coast. */
+function leg(
+  fromMs: number,
+  seq: number,
+  condition: CoastCondition,
+  params: SimulationParameters,
+  startKph: number,
+  decayPerM: number,
+  count = 20,
+): ProbeEvent[] {
+  return [
+    write(fromMs, seq, 'coastDown', sim(0, 0.33)),
+    ...samples(fromMs, 5, () => ({ watts: 200, cadenceRpm: 90, speedKph: startKph })),
+    write(fromMs + 5_000, seq + 1, 'coastDown', params, condition),
+    cue(fromMs + 10_000, 'STOP PEDALLING'),
+    ...coastSamples(fromMs + 11_000, startKph, decayPerM, count),
+  ];
+}
 
 describe('analyseProbeTrace', () => {
   it('reports a write that got neither an ack nor an error as lost', () => {
@@ -21,5 +50,106 @@ describe('analyseProbeTrace', () => {
     ]);
 
     expect(report.lostWriteSeqs).toEqual([]);
+  });
+});
+
+describe('coast detection', () => {
+  it('finds one coast per condition leg and reads its parameters off the write', () => {
+    const events = [
+      ...leg(0, 0, 'openCw', sim(0, 0.4), 40, 0.006),
+      ...leg(60_000, 2, 'draftCw', sim(0, 0.26), 40, 0.004),
+    ];
+
+    const coasts = analyseProbeTrace(events).coastDown!.coasts;
+
+    expect(coasts).toHaveLength(2);
+    expect(coasts.map((c) => c.condition)).toEqual(['openCw', 'draftCw']);
+    expect(coasts.map((c) => c.cw)).toEqual([0.4, 0.26]);
+    expect(coasts.every((c) => c.gradePct === 0)).toBe(true);
+  });
+
+  it('ignores the spin-up, keeping only the samples where the rider had stopped', () => {
+    const events = leg(0, 0, 'openCw', sim(0, 0.4), 40, 0.006);
+
+    const coast = analyseProbeTrace(events).coastDown!.coasts[0]!;
+
+    expect(coast.fromMs).toBe(11_000);
+    expect(coast.peakSpeedKph).toBeCloseTo(40, 5);
+    expect(coast.troughSpeedKph).toBeLessThan(40);
+  });
+
+  it('discards a leg where the rider never really stopped', () => {
+    const events = [
+      write(0, 0, 'coastDown', sim(0, 0.4), 'openCw'),
+      ...samples(1000, 20, () => ({ watts: 180, cadenceRpm: 85, speedKph: 38 })),
+    ];
+
+    expect(analyseProbeTrace(events).coastDown!.coasts).toEqual([]);
+  });
+
+  it('discards a coast too short to fit', () => {
+    const events = [
+      write(0, 0, 'coastDown', sim(0, 0.4), 'openCw'),
+      ...coastSamples(1000, 40, 0.006, MIN_COAST_SAMPLES - 1),
+    ];
+
+    expect(analyseProbeTrace(events).coastDown!.coasts).toEqual([]);
+  });
+
+  it('reports no coast-down result at all when the phase never ran', () => {
+    const report = analyseProbeTrace([write(0, 0, 'warmup', sim(0, 0.4))]);
+
+    expect(report.coastDown).toBeNull();
+  });
+});
+
+describe('the common speed band', () => {
+  it('spans the lowest peak and the highest trough, so every coast is compared over the same range', () => {
+    const events = [
+      ...leg(0, 0, 'openCw', sim(0, 0.4), 40, 0.006, 20),
+      ...leg(60_000, 2, 'draftCw', sim(0, 0.26), 36, 0.004, 12),
+    ];
+
+    const band = analyseProbeTrace(events).coastDown!.band!;
+
+    expect(band.fromKph).toBeCloseTo(36, 5);
+    expect(band.toKph).toBeGreaterThan(0);
+    expect(band.toKph).toBeLessThan(band.fromKph);
+  });
+
+  it('times a faster-decaying coast through the band as quicker', () => {
+    const events = [
+      ...leg(0, 0, 'openCw', sim(0, 0.4), 40, 0.006, 30),
+      ...leg(60_000, 2, 'draftCw', sim(0, 0.26), 40, 0.004, 30),
+    ];
+
+    const { coasts } = analyseProbeTrace(events).coastDown!;
+
+    expect(coasts[0]!.bandSecs).toBeLessThan(coasts[1]!.bandSecs!);
+  });
+
+  it('averages the band time over the repeats of a condition', () => {
+    const events = [
+      ...leg(0, 0, 'openCw', sim(0, 0.4), 40, 0.006, 30),
+      ...leg(60_000, 2, 'openCw', sim(0, 0.4), 40, 0.006, 30),
+      ...leg(120_000, 4, 'draftCw', sim(0, 0.26), 40, 0.004, 30),
+    ];
+
+    const { coasts, meanBandSecs } = analyseProbeTrace(events).coastDown!;
+
+    expect(meanBandSecs.openCw).toBeCloseTo(coasts[0]!.bandSecs!, 5);
+    expect(meanBandSecs.gradeControl).toBeNull();
+  });
+
+  it('reports no band when the coasts never overlapped in speed', () => {
+    const events = [
+      ...leg(0, 0, 'openCw', sim(0, 0.4), 40, 0.006, 6),
+      ...leg(60_000, 2, 'draftCw', sim(0, 0.26), 20, 0.004, 6),
+    ];
+
+    const { band, coasts } = analyseProbeTrace(events).coastDown!;
+
+    expect(band).toBeNull();
+    expect(coasts.every((c) => c.bandSecs === null)).toBe(true);
   });
 });

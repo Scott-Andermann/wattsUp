@@ -83,7 +83,43 @@ export type ProbeEvent =
   /** Rider tap, attributed to the write it was a response to. */
   | { t: number; kind: 'felt'; seq: number };
 
+export interface SpeedBand {
+  fromKph: number;
+  toKph: number;
+}
+
+/** One coast: the flywheel decaying with the rider stopped. */
+export interface CoastRun {
+  condition: CoastCondition;
+  gradePct: number;
+  cw: number;
+  fromMs: number;
+  toMs: number;
+  peakSpeedKph: number;
+  troughSpeedKph: number;
+  /** Seconds through the common band. Null when this coast never covered it. */
+  bandSecs: number | null;
+  /**
+   * Fitted `k/m` from `1/v = 1/v₀ + (k/m)·t`, in 1/m. The comparison that
+   * needs no effective mass — which matters because FTMS gives no way to set
+   * or read the one the trainer assumes.
+   */
+  decayPerM: number | null;
+  /**
+   * RMS residual of that fit, in s/m. Near zero means the speed readout is an
+   * analytic curve, i.e. model-derived rather than flywheel-derived.
+   */
+  fitResidual: number | null;
+}
+
+export interface CoastDownResult {
+  band: SpeedBand | null;
+  coasts: CoastRun[];
+  meanBandSecs: Record<CoastCondition, number | null>;
+}
+
 export interface ProbeReport {
+  coastDown: CoastDownResult | null;
   /** Writes that got neither an ack nor an error. */
   lostWriteSeqs: number[];
 }
