@@ -1,5 +1,6 @@
 import {
   initSimReconciler,
+  needsWrite,
   setDesired,
   beginWrite,
   onWriteSuccess,
@@ -77,6 +78,23 @@ describe('simReconciler', () => {
     expect(s.inFlight).toBeNull();
     expect(s.desired).toEqual(spike);
     expect(setDesired(s, spike).needsWrite).toBe(true);
+  });
+
+  it('reports the same need from state alone as the transitions do', () => {
+    expect(needsWrite(initSimReconciler())).toBe(false);
+
+    let s = setDesired(initSimReconciler(), spike).state;
+    expect(needsWrite(s)).toBe(true);
+
+    // Nothing to start while a write is open.
+    s = beginWrite(s, spike);
+    expect(needsWrite(s)).toBe(false);
+
+    s = onWriteSuccess(s).state;
+    expect(needsWrite(s)).toBe(false);
+
+    // A drop leaves the desired snapshot needing a write again.
+    expect(needsWrite(onDisconnect(s))).toBe(true);
   });
 
   it('clearing desired does not need a sim write', () => {

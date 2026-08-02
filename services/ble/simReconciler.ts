@@ -11,7 +11,11 @@ export function initSimReconciler(): SimReconcilerState {
   return { desired: null, applied: null, inFlight: null };
 }
 
-function needsWrite(state: SimReconcilerState): boolean {
+/**
+ * Whether the state alone calls for a write, so a caller driving the writes
+ * can ask instead of tracking a copy of the answer.
+ */
+export function needsWrite(state: SimReconcilerState): boolean {
   if (state.desired == null) return false;
   if (state.inFlight != null) return false;
   if (state.applied == null) return true;

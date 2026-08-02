@@ -25,6 +25,7 @@ import {
 import {
   beginWrite,
   initSimReconciler,
+  needsWrite as needsSimWrite,
   onDisconnect as simOnDisconnect,
   onWriteFailure,
   onWriteSuccess,
@@ -52,14 +53,6 @@ const DEFAULT_CONNECT_TIMEOUT_MS = 15000;
  * (§4.16.4) before we call it not applied. Matches Incyclist's client bound.
  */
 export const CONTROL_POINT_INDICATION_TIMEOUT_MS = 800;
-
-/**
- * Pause before reasserting simulation after a procedure failed, so a trainer
- * that refuses every write is not hammered as fast as ATT allows. A newer
- * desired snapshot cuts the pause short — a brake release must not queue
- * behind a backoff.
- */
-const SIM_REASSERT_DELAY_MS = 250;
 
 /** A newer desired snapshot replaced the one this Promise was waiting on. */
 export class SupersededError extends Error {
@@ -104,11 +97,11 @@ export class TrainerDevice implements Trainer {
   private indicationTimer: ReturnType<typeof setTimeout> | null = null;
 
   private sim: SimReconcilerState = initSimReconciler();
-  private simNeedsWrite = false;
   private simWaiters: SimWaiter[] = [];
   private simErrorMessage: string | null = null;
-  private pumping = false;
-  private wakeReassert: (() => void) | null = null;
+  /** Bumped on teardown so a pump from a dead link cannot block the next one. */
+  private connection = 0;
+  private pumpingConnection: number | null = null;
 
   get id(): string | null {
     return this.device?.id ?? null;
@@ -205,10 +198,7 @@ export class TrainerDevice implements Trainer {
 
     // A drop cleared `applied` but kept `desired`, so a reconnect converges to
     // whatever the ride wants now — typically post-brake or current terrain.
-    const reconciled = setDesired(this.sim, this.sim.desired);
-    this.sim = reconciled.state;
-    this.simNeedsWrite = reconciled.needsWrite;
-    if (this.simNeedsWrite) {
+    if (needsSimWrite(this.sim)) {
       void this.pumpSim();
     }
   }
@@ -298,10 +288,7 @@ export class TrainerDevice implements Trainer {
     // Anything still waiting on an older snapshot will never see it applied.
     this.rejectSimWaiters(new SupersededError(), params);
 
-    const next = setDesired(this.sim, params);
-    this.sim = next.state;
-    this.simNeedsWrite = next.needsWrite;
-    this.wakeReassert?.();
+    this.sim = setDesired(this.sim, params).state;
 
     // Already there, with no write in flight that would move it away again.
     if (
@@ -331,10 +318,7 @@ export class TrainerDevice implements Trainer {
   async releaseSim(): Promise<void> {
     if (!this.sim.desired && !this.sim.applied) return;
 
-    const cleared = setDesired(this.sim, null);
-    this.sim = cleared.state;
-    this.simNeedsWrite = cleared.needsWrite;
-    this.wakeReassert?.();
+    this.sim = setDesired(this.sim, null).state;
     this.rejectSimWaiters(new SupersededError());
 
     try {
@@ -437,17 +421,16 @@ export class TrainerDevice implements Trainer {
     if (!indication) return;
     if (this.procedure.phase !== 'awaitingIndication') return;
 
-    // A response that does not echo the op code we wrote is not this
-    // procedure's answer: end the procedure, but never call it applied.
+    // A response that does not echo the op code we wrote answers some earlier
+    // procedure — most likely one we already timed out. Ignoring it leaves the
+    // open procedure to its own indication or its timer; settling it here would
+    // fail a write on the strength of an answer to a different one.
     const pending = this.pendingProcedure;
-    const echoed = pending == null || pending.opCode === indication.requestOpCode;
+    if (pending && pending.opCode !== indication.requestOpCode) return;
 
     this.settleProcedure(
       { type: 'indication', success: indication.success },
-      {
-        success: echoed && indication.success,
-        resultCode: indication.resultCode,
-      },
+      { success: indication.success, resultCode: indication.resultCode },
     );
   }
 
@@ -468,26 +451,30 @@ export class TrainerDevice implements Trainer {
    * through.
    */
   private async pumpSim(): Promise<void> {
-    if (this.pumping) return;
-    this.pumping = true;
+    const connection = this.connection;
+    if (this.pumpingConnection === connection) return;
+    this.pumpingConnection = connection;
     try {
-      while (this.device && this.simNeedsWrite) {
-        const desired = this.sim.desired;
-        if (!desired) break;
-
+      while (this.isLive(connection) && needsSimWrite(this.sim)) {
         try {
           await this.ensureControl();
         } catch (e) {
-          if (!this.device) break;
+          if (!this.isLive(connection)) break;
           this.notifySimError(
             e instanceof Error ? e.message : 'Trainer refused simulation control',
           );
-          await this.waitBeforeReassert();
+          continue;
+        }
+
+        // Re-read desired: taking control is a procedure of its own, and a
+        // release published while it ran must not be overwritten by the grade
+        // that was desired before it.
+        const desired = this.sim.desired;
+        if (!this.isLive(connection) || !desired || !needsSimWrite(this.sim)) {
           continue;
         }
 
         this.sim = beginWrite(this.sim, desired);
-        this.simNeedsWrite = false;
 
         let result = failedProcedure();
         try {
@@ -500,7 +487,6 @@ export class TrainerDevice implements Trainer {
         if (result.success) {
           const next = onWriteSuccess(this.sim);
           this.sim = next.state;
-          this.simNeedsWrite = next.needsWrite;
           this.notifySimError(null);
           if (next.state.applied) {
             this.resolveSimWaiters(next.state.applied);
@@ -508,34 +494,23 @@ export class TrainerDevice implements Trainer {
           continue;
         }
 
-        const next = onWriteFailure(this.sim);
-        this.sim = next.state;
-        this.simNeedsWrite = next.needsWrite;
+        this.sim = onWriteFailure(this.sim).state;
         // A drop already settled this write and cleared the soft error; do not
         // raise a simulation complaint on top of the disconnect.
-        if (!this.device) break;
+        if (!this.isLive(connection)) break;
         this.noteControlLost(result);
         this.notifySimError(simFailureMessage(result));
-        await this.waitBeforeReassert();
       }
     } finally {
-      this.pumping = false;
+      if (this.pumpingConnection === connection) {
+        this.pumpingConnection = null;
+      }
     }
   }
 
-  /** Back off after a failed sim write, but yield at once to a newer desired. */
-  private waitBeforeReassert(): Promise<void> {
-    return new Promise((resolve) => {
-      const timer = setTimeout(() => {
-        this.wakeReassert = null;
-        resolve();
-      }, SIM_REASSERT_DELAY_MS);
-      this.wakeReassert = () => {
-        clearTimeout(timer);
-        this.wakeReassert = null;
-        resolve();
-      };
-    });
+  /** Still the same link this pump started on, and still up. */
+  private isLive(connection: number): boolean {
+    return this.device != null && this.connection === connection;
   }
 
   /** A refusal for want of control means the next write must re-request it. */
@@ -595,13 +570,13 @@ export class TrainerDevice implements Trainer {
     this.device = null;
     this.ergEnabled = false;
     this.hasControl = false;
+    // Any pump still unwinding belongs to the link that just went away.
+    this.connection += 1;
 
     this.settleProcedure({ type: 'disconnect' }, failedProcedure());
     // Applied state went with the link; desired survives so a reconnect
     // converges instead of leaving the rider on a stale grade.
     this.sim = simOnDisconnect(this.sim);
-    this.simNeedsWrite = false;
-    this.wakeReassert?.();
     this.rejectSimWaiters(new Error('Trainer disconnected'));
     this.notifySimError(null);
 
