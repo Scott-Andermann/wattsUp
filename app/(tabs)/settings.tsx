@@ -44,7 +44,6 @@ export default function SettingsScreen() {
           >
             <Text style={styles.profilePillText}>Profile</Text>
           </Pressable>
-
           <Pressable
             onPress={() => {
               signOut(getAuth()).catch((err) =>
