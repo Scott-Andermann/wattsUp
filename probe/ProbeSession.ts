@@ -7,6 +7,9 @@
  * GATT connection and writes opcode 0x11 itself. A trainer accepts one central
  * at a time, so the caller must disconnect the registry first.
  *
+ * The scripted protocol never returns the trainer to flat — `finish()` does,
+ * and it runs on an abort too.
+ *
  * Nothing here is unit-tested — it cannot be. The BLE Simulator does not
  * exist, and the mock trainer is the wrong instrument for a ticket asking what
  * real firmware does. The pure parts it leans on (`protocol`, `analysis`,
@@ -55,6 +58,8 @@ export interface ProbeSessionState {
   stepCount: number;
   writes: number;
   writeErrors: number;
+  /** The rider owes a FELT IT tap for the write in force. */
+  awaitingFelt: boolean;
   errorMessage?: string;
 }
 
@@ -67,6 +72,7 @@ const INITIAL_STATE: ProbeSessionState = {
   stepCount: 0,
   writes: 0,
   writeErrors: 0,
+  awaitingFelt: false,
 };
 
 type Listener = (state: ProbeSessionState) => void;
@@ -95,6 +101,8 @@ export class ProbeSession {
   private listeners = new Set<Listener>();
   private startedAt = 0;
   private seq = 0;
+  /** The write the rider is currently being asked to react to. */
+  private askSeq: number | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
 
   subscribe(listener: Listener): () => void {
@@ -122,6 +130,7 @@ export class ProbeSession {
 
     this.events = [];
     this.seq = 0;
+    this.askSeq = null;
     this.steps = buildProbeProtocol();
     this.patch({
       ...INITIAL_STATE,
@@ -185,6 +194,13 @@ export class ProbeSession {
     this.record({ t: this.elapsed(), kind: 'note', text });
   }
 
+  /** The rider felt the resistance change. Timed against the write in force. */
+  felt(): void {
+    if (this.askSeq === null || !this.state.awaitingFelt) return;
+    this.record({ t: this.elapsed(), kind: 'felt', seq: this.askSeq });
+    this.patch({ awaitingFelt: false });
+  }
+
   /** Stop early. The trace up to here is still worth analysing. */
   async abort(): Promise<void> {
     await this.finish('finished');
@@ -238,6 +254,19 @@ export class ProbeSession {
       this.record({ t: this.elapsed(), kind: 'phase', phase: step.phase });
     }
 
+    // A cue-only step: the parameters already in force must stay in force, and
+    // re-writing them would issue a payload identical to its predecessor.
+    if (step.params === null) {
+      this.record({ t: this.elapsed(), kind: 'cue', text: step.cue });
+      this.patch({
+        phase: step.phase,
+        cue: step.cue,
+        stepIndex: index + 1,
+        awaitingFelt: false,
+      });
+      return;
+    }
+
     const seq = this.seq++;
     const payload = setSimulationParameters(step.params);
     this.record({
@@ -247,13 +276,16 @@ export class ProbeSession {
       phase: step.phase,
       params: step.params,
       payload,
+      ...(step.condition === undefined ? {} : { condition: step.condition }),
     });
 
+    if (step.ask) this.askSeq = seq;
     this.patch({
       phase: step.phase,
       cue: step.cue,
       stepIndex: index + 1,
       writes: this.state.writes + 1,
+      awaitingFelt: step.ask !== undefined,
     });
 
     const startedAt = now();
@@ -307,7 +339,7 @@ export class ProbeSession {
     }
 
     await this.teardown();
-    this.patch({ status });
+    this.patch({ status, awaitingFelt: false });
   }
 
   private async teardown(): Promise<void> {

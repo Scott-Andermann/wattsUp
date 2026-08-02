@@ -58,6 +58,7 @@ export function useProbeSession() {
     elapsedMs,
     start,
     save,
+    felt: useCallback(() => session.felt(), [session]),
     abort: useCallback(() => session.abort(), [session]),
   };
 }
