@@ -36,13 +36,6 @@ import type {
   SensorTick,
 } from '@/utilities/types';
 
-/**
- * Belt-and-braces floor on control-point writes. Grade only changes at segment
- * boundaries, so the unchanged-grade check below already does the throttling;
- * this stops a pathological course of very short segments flooding the link.
- */
-const SIM_WRITE_MIN_INTERVAL_MS = 1000;
-
 export interface CourseSession {
   state: CourseRideState;
   course: Course;
@@ -158,22 +151,12 @@ export function useCourseSession(
     [state.segments, state.distanceM],
   );
 
-  // Hold the trainer on the current segment's gradient. Writes only on change,
-  // with a hard floor between them.
-  // `atMs: -Infinity` so the opening write — which puts the trainer on the
-  // first segment's gradient — is never swallowed by the interval floor.
-  const lastSimWrite = useRef({ gradePct: Number.NaN, atMs: -Infinity });
+  // Write on grade change only; dedupe and reassertion live in the BLE
+  // reconciler.
   const gradePct = position?.gradePct ?? 0;
 
   useEffect(() => {
     if (ended || !onSimGrade) return;
-
-    const now = Date.now();
-    const last = lastSimWrite.current;
-    if (gradePct === last.gradePct) return;
-    if (now - last.atMs < SIM_WRITE_MIN_INTERVAL_MS) return;
-
-    lastSimWrite.current = { gradePct, atMs: now };
     onSimGrade(gradePct);
   }, [ended, gradePct, onSimGrade]);
 

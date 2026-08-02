@@ -165,6 +165,38 @@ describe("useCourseSession", () => {
     expect(onSimGrade).toHaveBeenCalledTimes(1);
   });
 
+  it("writes consecutive grade changes without a 1s floor", async () => {
+    const tight: Course = {
+      ...course,
+      id: "course:tight",
+      segments: [
+        { id: "s0", name: "A", distanceM: 4, gradePct: 0 },
+        { id: "s1", name: "B", distanceM: 0.5, gradePct: 6 },
+        { id: "s2", name: "C", distanceM: 100, gradePct: 2 },
+      ],
+    };
+    const writes: Array<{ gradePct: number; atMs: number }> = [];
+    const onSimGrade = jest.fn((gradePct: number) => {
+      writes.push({ gradePct, atMs: Date.now() });
+    });
+    const { result } = await renderHook(
+      () => useCourseSession(tick(400), tight, { onSimGrade }),
+      { wrapper },
+    );
+    await flushProfileQuery();
+
+    await advance(1);
+    expect(result.current.segmentIndex).toBe(1);
+
+    // Keep the next ride-clock tick only 100 ms later in wall time.
+    jest.setSystemTime(100);
+    await advance(1);
+    expect(result.current.segmentIndex).toBe(2);
+
+    expect(writes.map(({ gradePct }) => gradePct)).toEqual([0, 6, 2]);
+    expect(writes[2].atMs - writes[1].atMs).toBeLessThan(1000);
+  });
+
   it("commits when the rider ends early", async () => {
     const { result } = await renderHook(
       () => useCourseSession(tick(200), course, {}),
