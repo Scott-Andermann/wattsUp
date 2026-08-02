@@ -86,6 +86,23 @@ describe('MockTrainerDevice', () => {
     expect(avg(climb)).toBeGreaterThan(avg(flat));
   });
 
+  it('setDesiredSim applies instantly and updates currentSimGradePct', async () => {
+    await device.setDesiredSim({
+      windSpeedMps: 0,
+      gradePct: 5,
+      crr: 0.004,
+      cw: 0.4,
+    });
+
+    expect(device.currentSimGradePct).toBe(5);
+  });
+
+  it('setSimGrade still works as a grade-only wrapper', async () => {
+    await device.setSimGrade(3);
+
+    expect(device.currentSimGradePct).toBe(3);
+  });
+
   it('clamps effort on an implausibly steep descent', async () => {
     await device.setSimGrade(-40);
     for (const s of ride(device, 30).slice(-5)) {

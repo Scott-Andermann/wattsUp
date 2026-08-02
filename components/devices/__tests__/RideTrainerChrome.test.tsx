@@ -45,8 +45,10 @@ function trainer(overrides: Partial<TrainerApi> = {}): TrainerApi {
     setErgEnabled,
     setTargetWatts,
     releaseErg: jest.fn(),
+    setDesiredSim: jest.fn(),
     setSimGrade: jest.fn(),
     releaseSim: jest.fn(),
+    onSimError: () => () => {},
     ...overrides,
   } as TrainerApi;
 }

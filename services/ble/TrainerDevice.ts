@@ -9,11 +9,13 @@ import {
   setTargetPower,
   stopControl,
 } from './ftmsControl';
+import type { SimulationParameters } from './ftmsControl';
 import { parseIndoorBikeData } from './ftmsParse';
 import type {
   DisconnectListener,
   IndoorBikeSample,
   SampleListener,
+  SimErrorListener,
   Trainer,
 } from '@/services/types';
 import { getBleManager } from './BleManagerProvider';
@@ -176,6 +178,10 @@ export class TrainerDevice implements Trainer {
    * ERG and simulation are mutually exclusive on the machine, so entering sim
    * releases any ERG hold first.
    */
+  async setDesiredSim(params: SimulationParameters): Promise<void> {
+    await this.setSimGrade(params.gradePct);
+  }
+
   async setSimGrade(gradePct: number): Promise<void> {
     if (!this.device) {
       throw new Error('Trainer not connected');
@@ -207,6 +213,10 @@ export class TrainerDevice implements Trainer {
       // best-effort release
     }
     this.hasControl = false;
+  }
+
+  onSimError(_listener: SimErrorListener): () => void {
+    return () => {};
   }
 
   private async ensureControl(): Promise<void> {
