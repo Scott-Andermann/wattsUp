@@ -120,6 +120,12 @@ fails if a citation stops resolving, so update this block in the same commit as 
   and the least that cracked them, over a rolling window. `game/capacity.ts#estimateCapacity`
 - **course** — a distance-and-grade route ridden instead of a power workout, optionally
   lapped. `utilities/types.ts#Course`
+- **track** — a closed circuit ridden in laps, authored as ordered elements rather
+  than as a polyline. `tracks/types.ts#AuthoredTrack`
+- **element** — the authored unit of a track: a straight or a corner, each with a
+  constant grade. `tracks/types.ts#TrackElement`
+- **corner** — a turn of fixed radius and signed angle. Radius is the physical
+  primitive, not a severity number. `tracks/geometry.ts#trackPolyline`
 - **virtual speed** — position derived from watts, grade and rider mass, because FTMS
   simulation mode carries no mass field. `game/coursePhysics.ts#advanceVirtualSpeed`
 - **split** — per-segment elapsed time and average watts on a course ride.

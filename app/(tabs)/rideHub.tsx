@@ -79,6 +79,13 @@ export default function RideHubScreen() {
           blurb="Distance and grade."
           onPress={() => router.push("/courses")}
         />
+        {__DEV__ && (
+          <RideCard
+            title="Race (prototype)"
+            blurb="Canned crit on The Block. No trainer, no physics."
+            onPress={() => router.push("/raceProto")}
+          />
+        )}
       </ScrollView>
 
       <ConnectTrainerModal visible={modalVisible} onCancel={cancel} />
