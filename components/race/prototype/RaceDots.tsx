@@ -13,6 +13,7 @@ import {
   PLAYER_ID,
   type RiderSample,
 } from "@/components/race/prototype/cannedRace";
+import { glide, NOMINAL_TICK_MS } from "@/components/race/prototype/glide";
 import { HUD } from "@/constants/hud";
 import { SCREEN_TABLE_STEP_M, type ScreenPoint } from "@/tracks/geometry";
 
@@ -20,9 +21,6 @@ const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
 const BOT_RADIUS = 5;
 const PLAYER_RADIUS = 6.5;
-/** The floor on a catch-up glide. Below this a late tick reads as a jump. */
-const MIN_GLIDE_MS = 250;
-const NOMINAL_TICK_MS = 1000;
 
 function RiderDot({
   sample,
@@ -48,8 +46,6 @@ function RiderDot({
   const isPlayer = sample.id === PLAYER_ID;
 
   useEffect(() => {
-    const target = sample.distanceM;
-
     // Returning from the background, or a deliberate jump: land, do not glide.
     // Reanimated does not run backgrounded, so animating the catch-up would
     // slide the dot across a third of a lap.
@@ -57,28 +53,35 @@ function RiderDot({
       lastSnap.current = snapToken;
       lastTickAt.current = tickAtMs;
       cancelAnimation(distance);
-      distance.value = target;
+      distance.value = sample.distanceM;
       if (isPlayer) {
         cancelAnimation(playerDistance);
-        playerDistance.value = target;
+        playerDistance.value = sample.distanceM;
       }
       return;
     }
-
-    // Race distance only increases. Refuse anything that would slide back.
-    if (target <= distance.value) return;
 
     // A late tick has eaten part of its own glide. Spend what is left rather
     // than stalling and then lurching.
     const lagMs = Math.max(0, tickAtMs - lastTickAt.current - NOMINAL_TICK_MS);
     lastTickAt.current = tickAtMs;
-    const duration = Math.max(MIN_GLIDE_MS, NOMINAL_TICK_MS - lagMs);
-    const config = { duration, easing: Easing.linear };
 
-    distance.value = withTiming(target, config);
-    if (isPlayer) playerDistance.value = withTiming(target, config);
+    const { targetM, durationMs } = glide(
+      sample.distanceM,
+      sample.speedMps,
+      lagMs,
+    );
+
+    // Race distance only increases. Refuse anything that would slide back.
+    if (targetM <= distance.value) return;
+
+    const config = { duration: durationMs, easing: Easing.linear };
+
+    distance.value = withTiming(targetM, config);
+    if (isPlayer) playerDistance.value = withTiming(targetM, config);
   }, [
     sample.distanceM,
+    sample.speedMps,
     tickAtMs,
     snapToken,
     isPlayer,
