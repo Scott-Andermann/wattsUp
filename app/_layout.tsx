@@ -58,6 +58,7 @@ export default function RootLayout() {
           <Stack.Screen name="ride" options={{ headerShown: false }} />
           <Stack.Screen name="freeRide" options={{ headerShown: false }} />
           <Stack.Screen name="courses" options={{ headerShown: false }} />
+          <Stack.Screen name="workouts" options={{ headerShown: false }} />
           <Stack.Screen name="course/[id]" options={{ headerShown: false }} />
           <Stack.Screen name="courseRide" options={{ headerShown: false }} />
           <Stack.Screen name="workout/[id]" options={{ headerShown: false }} />
