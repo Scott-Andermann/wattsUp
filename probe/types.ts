@@ -9,15 +9,35 @@
 
 import type { SimulationParameters } from '@/services/ble/ftmsControl';
 
-export type ProbePhaseId = 'warmup' | 'release';
+export type ProbePhaseId = 'warmup' | 'coastDown' | 'pedalledCw' | 'release';
 
-/** One scheduled control-point write, `atMs` after the run started. */
+/**
+ * Which leg of the coast-down a step belongs to. `gradeControl` is the positive
+ * control: a trainer that sheds resistance while freewheeling produces exactly
+ * the flat curve a trainer that ignores `cw` produces, so without a condition
+ * known to bite, a null result cannot be read.
+ */
+export type CoastCondition = 'openCw' | 'draftCw' | 'gradeControl';
+
+/** What the rider is asked to do at a step, beyond pedalling. */
+export type ProbeAsk =
+  /** Tap FELT IT if the resistance changes. */
+  'felt';
+
 export interface ProbeStep {
   atMs: number;
   phase: ProbePhaseId;
-  params: SimulationParameters;
+  /**
+   * Null for a cue-only step. The stop cue must not re-write the condition
+   * already in force: an identical consecutive payload can be suppressed, and a
+   * suppressed write is indistinguishable from a dropped one in the trace.
+   */
+  params: SimulationParameters | null;
   /** Shown to the rider while this step is in force. */
   cue: string;
+  ask?: ProbeAsk;
+  /** Set on the coast legs. Absent on the spin-ups between them. */
+  condition?: CoastCondition;
 }
 
 export type ProbeEvent =
@@ -36,6 +56,7 @@ export type ProbeEvent =
       phase: ProbePhaseId;
       params: SimulationParameters;
       payload: number[];
+      condition?: CoastCondition;
     }
   | { t: number; kind: 'writeAck'; seq: number; roundTripMs: number }
   | {
@@ -56,7 +77,11 @@ export type ProbeEvent =
       cadenceRpm?: number;
       speedKph?: number;
     }
-  | { t: number; kind: 'note'; text: string };
+  | { t: number; kind: 'note'; text: string }
+  /** A cue with no write behind it, so the trace says when the rider was told. */
+  | { t: number; kind: 'cue'; text: string }
+  /** Rider tap, attributed to the write it was a response to. */
+  | { t: number; kind: 'felt'; seq: number };
 
 export interface ProbeReport {
   /** Writes that got neither an ack nor an error. */

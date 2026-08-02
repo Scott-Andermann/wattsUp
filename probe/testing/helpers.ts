@@ -4,7 +4,7 @@ import type { SimulationParameters } from '@/services/ble/ftmsControl';
 import { setSimulationParameters } from '@/services/ble/ftmsControl';
 
 import { DEFAULT_PROBE_CONFIG } from '../protocol';
-import type { ProbeEvent, ProbePhaseId } from '../types';
+import type { CoastCondition, ProbeEvent, ProbePhaseId } from '../types';
 
 export function sim(
   gradePct: number,
@@ -23,6 +23,7 @@ export function write(
   seq: number,
   phase: ProbePhaseId,
   params: SimulationParameters,
+  condition?: CoastCondition,
 ): ProbeEvent {
   return {
     t,
@@ -31,7 +32,16 @@ export function write(
     phase,
     params,
     payload: setSimulationParameters(params),
+    ...(condition === undefined ? {} : { condition }),
   };
+}
+
+export function cue(t: number, text: string): ProbeEvent {
+  return { t, kind: 'cue', text };
+}
+
+export function felt(t: number, seq: number): ProbeEvent {
+  return { t, kind: 'felt', seq };
 }
 
 export function ack(t: number, seq: number, roundTripMs: number): ProbeEvent {
