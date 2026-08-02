@@ -60,6 +60,8 @@ export interface ProbeSessionState {
   writeErrors: number;
   /** The rider owes a FELT IT tap for the write in force. */
   awaitingFelt: boolean;
+  /** A coast is in force: the rider must stay still. */
+  coasting: boolean;
   errorMessage?: string;
 }
 
@@ -73,6 +75,7 @@ const INITIAL_STATE: ProbeSessionState = {
   writes: 0,
   writeErrors: 0,
   awaitingFelt: false,
+  coasting: false,
 };
 
 type Listener = (state: ProbeSessionState) => void;
@@ -263,6 +266,7 @@ export class ProbeSession {
         cue: step.cue,
         stepIndex: index + 1,
         awaitingFelt: false,
+        coasting: step.phase === 'coastDown',
       });
       return;
     }
@@ -286,6 +290,7 @@ export class ProbeSession {
       stepIndex: index + 1,
       writes: this.state.writes + 1,
       awaitingFelt: step.ask !== undefined,
+      coasting: false,
     });
 
     const startedAt = now();
@@ -339,7 +344,7 @@ export class ProbeSession {
     }
 
     await this.teardown();
-    this.patch({ status, awaitingFelt: false });
+    this.patch({ status, awaitingFelt: false, coasting: false });
   }
 
   private async teardown(): Promise<void> {

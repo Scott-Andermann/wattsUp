@@ -23,8 +23,12 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { HUD, HUD_MONO } from '@/constants/hud';
-import { probeDurationMs } from '@/probe/protocol';
-import { useProbeSession } from '@/probe/useProbeSession';
+import { DEFAULT_PROBE_CONFIG, probeDurationMs } from '@/probe/protocol';
+import {
+  listTraces,
+  useProbeSession,
+  type TraceFile,
+} from '@/probe/useProbeSession';
 import { SensorRegistry } from '@/services/sensors/SensorRegistry';
 import { loadLastDevice } from '@/services/sensors/persistence';
 import type { PersistedDevice } from '@/utilities/types';
@@ -39,12 +43,13 @@ export default function FtmsProbeScreen() {
   const insets = useSafeAreaInsets();
   useKeepAwake();
 
-  const { state, elapsedMs, start, save, abort } = useProbeSession();
+  const { state, elapsedMs, start, save, felt, abort } = useProbeSession();
   const [device, setDevice] = useState<PersistedDevice | null>(null);
   const [massText, setMassText] = useState('75');
   const [result, setResult] = useState<{ path: string; summary: string } | null>(
     null,
   );
+  const [traces, setTraces] = useState<TraceFile[]>([]);
 
   useEffect(() => {
     void loadLastDevice('trainer').then(setDevice);
@@ -54,6 +59,12 @@ export default function FtmsProbeScreen() {
   useEffect(() => {
     if (state.status === 'finished') setResult(save());
   }, [state.status, save]);
+
+  useEffect(() => {
+    if (state.status === 'idle' || state.status === 'finished') {
+      setTraces(listTraces());
+    }
+  }, [state.status]);
 
   if (!__DEV__) {
     return (
@@ -94,7 +105,7 @@ export default function FtmsProbeScreen() {
               : 'No saved trainer. Pair one in Settings first.'}
           </Text>
           <Text style={styles.muted}>
-            {`About ${Math.round(probeDurationMs() / 60000)} minutes on the bike.`}
+            {`About ${Math.round(probeDurationMs() / 60000)} minutes. ${DEFAULT_PROBE_CONFIG.coastOrder.length} hard spin-ups to ${DEFAULT_PROBE_CONFIG.targetSpeedKph} km/h, each followed by a full stop — sit still and let it coast until told otherwise. Fixed gear throughout.`}
           </Text>
 
           <View style={styles.field}>
@@ -121,6 +132,23 @@ export default function FtmsProbeScreen() {
           >
             <Text style={styles.primaryText}>Start probe</Text>
           </Pressable>
+
+          {traces.length > 0 ? (
+            <View style={styles.field}>
+              <Text style={styles.label}>Saved traces</Text>
+              {traces.map((trace) => (
+                <Pressable
+                  key={trace.uri}
+                  onPress={() => Share.share({ url: trace.uri })}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Share ${trace.name}`}
+                  style={styles.secondary}
+                >
+                  <Text style={styles.secondaryText}>{trace.name}</Text>
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
         </ScrollView>
       ) : null}
 
@@ -133,7 +161,22 @@ export default function FtmsProbeScreen() {
           <Text style={styles.phase}>
             {`${state.phase}  ·  ${state.stepIndex}/${state.stepCount}  ·  ${clock(elapsedMs)}`}
           </Text>
-          <Text style={styles.cue}>{state.cue}</Text>
+
+          <View style={[styles.cueCard, state.coasting && styles.cueCardActive]}>
+            <Text style={[styles.cue, state.coasting && styles.cueActive]}>
+              {state.cue}
+            </Text>
+          </View>
+
+          <Pressable
+            onPress={felt}
+            disabled={!state.awaitingFelt}
+            accessibilityRole="button"
+            accessibilityLabel="Felt it"
+            style={[styles.felt, !state.awaitingFelt && styles.disabled]}
+          >
+            <Text style={styles.feltText}>FELT IT</Text>
+          </Pressable>
 
           <Text style={styles.muted}>
             {`${state.writes} writes · ${state.writeErrors} rejected`}
@@ -161,6 +204,14 @@ export default function FtmsProbeScreen() {
             style={styles.primary}
           >
             <Text style={styles.primaryText}>Share summary</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => Share.share({ url: result.path })}
+            accessibilityRole="button"
+            accessibilityLabel="Share raw trace"
+            style={styles.secondary}
+          >
+            <Text style={styles.secondaryText}>Share raw trace</Text>
           </Pressable>
         </ScrollView>
       ) : null}
@@ -196,7 +247,29 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   phase: { color: HUD.muted, fontFamily: HUD_MONO, fontSize: 12 },
+  cueCard: {
+    backgroundColor: HUD.surface,
+    borderRadius: 18,
+    flex: 1,
+    justifyContent: 'center',
+    paddingHorizontal: 20,
+  },
+  cueCardActive: { backgroundColor: HUD.accent },
   cue: { color: HUD.text, fontFamily: HUD_MONO, fontSize: 20, lineHeight: 28 },
+  cueActive: { color: HUD.ink, fontSize: 34, lineHeight: 42 },
+  felt: {
+    alignItems: 'center',
+    backgroundColor: HUD.accent,
+    borderRadius: 18,
+    justifyContent: 'center',
+    paddingVertical: 32,
+  },
+  feltText: {
+    color: HUD.ink,
+    fontFamily: HUD_MONO,
+    fontSize: 24,
+    letterSpacing: 3,
+  },
   primary: {
     alignItems: 'center',
     backgroundColor: HUD.accent,

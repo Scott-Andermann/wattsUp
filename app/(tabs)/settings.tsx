@@ -49,13 +49,13 @@ export default function SettingsScreen() {
             <Pressable
               onPress={() => router.push('/dev/ftmsProbe')}
               accessibilityRole="button"
-              accessibilityLabel="FTMS response probe"
+              accessibilityLabel="FTMS cw probe"
               style={({ pressed }) => [
                 styles.profilePill,
                 pressed && styles.profilePillPressed,
               ]}
             >
-              <Text style={styles.profilePillText}>FTMS response probe</Text>
+              <Text style={styles.profilePillText}>FTMS cw probe</Text>
             </Pressable>
           ) : null}
 
