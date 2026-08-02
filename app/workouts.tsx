@@ -20,6 +20,7 @@ import { loadCatalog } from "@/workouts/catalog";
 import { deriveMetadata } from "@/workouts/derive";
 import { isGeneratedWorkout } from "@/workouts/types";
 import { FILTERABLE_ZONES } from "@/workouts/zones";
+import Ionicons from "@expo/vector-icons/build/Ionicons";
 
 const DURATION_FILTERS = [
   { label: "Any", maxSec: Infinity },
@@ -79,6 +80,14 @@ export default function WorkoutsScreen() {
   return (
     <View style={[styles.page, { paddingTop: insets.top + 8 }]}>
       <View style={styles.header}>
+        <Pressable
+          onPress={() => router.back()}
+          hitSlop={12}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+        >
+          <Ionicons name="chevron-back" size={18} color={HUD.muted} />
+        </Pressable>
         <Text style={styles.title}>Workouts</Text>
       </View>
 
@@ -252,6 +261,7 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     letterSpacing: -0.4,
     color: HUD.text,
+    marginTop: 8,
   },
   segmented: {
     flexDirection: "row",
@@ -345,5 +355,12 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: HUD.ink,
     lineHeight: 32,
+  },
+  kicker: {
+    fontFamily: HUD_MONO,
+    fontSize: 10,
+    letterSpacing: 2.5,
+    color: HUD.muted,
+    textTransform: "uppercase",
   },
 });

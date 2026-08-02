@@ -34,7 +34,6 @@ const CoursesScreen = () => {
         >
           <Ionicons name="chevron-back" size={18} color={HUD.muted} />
         </Pressable>
-        <Text style={styles.kicker}>Courses</Text>
         <View style={styles.headerSpacer} />
         <Pressable
           onPress={() => router.push("/course/import")}
@@ -45,6 +44,7 @@ const CoursesScreen = () => {
           <Ionicons name="add" size={22} color={HUD.accent} />
         </Pressable>
       </View>
+      <Text style={styles.title}>Courses</Text>
 
       {isLoading ? (
         <ActivityIndicator color={HUD.accent} />
@@ -96,12 +96,12 @@ const CoursesScreen = () => {
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: HUD.bg, paddingHorizontal: 18 },
   header: { flexDirection: "row", alignItems: "center", gap: 10, height: 40 },
-  kicker: {
-    fontFamily: HUD_MONO,
-    fontSize: 10,
-    letterSpacing: 2.5,
-    color: HUD.muted,
-    textTransform: "uppercase",
+  title: {
+    fontSize: 28,
+    fontWeight: "700",
+    letterSpacing: -0.4,
+    color: HUD.text,
+    marginTop: 8,
   },
   headerSpacer: { flex: 1 },
   scroll: { gap: 14, paddingTop: 8 },
