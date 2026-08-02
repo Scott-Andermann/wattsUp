@@ -1,9 +1,12 @@
 import { THE_BLOCK } from "@/tracks/theBlock";
 import {
   elementLengthM,
+  gradeAtDistance,
   netRiseM,
+  pointAtDistance,
   trackPolyline,
   validateTrack,
+  wrapDistanceM,
 } from "@/tracks/geometry";
 import type { AuthoredTrack } from "@/tracks/types";
 
@@ -170,5 +173,83 @@ describe("validateTrack", () => {
 
     expect(result.ok).toBe(false);
     expect(result.errors.join(" ")).toContain("elevation");
+  });
+});
+
+describe("wrapDistanceM", () => {
+  it("leaves a distance inside the lap alone", () => {
+    expect(wrapDistanceM(400, 1200)).toBe(400);
+  });
+
+  it("wraps a distance past the line", () => {
+    expect(wrapDistanceM(1300, 1200)).toBe(100);
+  });
+
+  it("wraps a negative distance forward", () => {
+    expect(wrapDistanceM(-100, 1200)).toBe(1100);
+  });
+});
+
+describe("pointAtDistance", () => {
+  const geometry = trackPolyline(THE_BLOCK);
+
+  it("puts zero on the start/finish line", () => {
+    const p = pointAtDistance(geometry, 0);
+    expect(p.x).toBeCloseTo(0, 9);
+    expect(p.y).toBeCloseTo(0, 9);
+  });
+
+  it("wraps a second lap onto the first", () => {
+    const first = pointAtDistance(geometry, 300);
+    const second = pointAtDistance(geometry, geometry.lapDistanceM + 300);
+    expect(second.x).toBeCloseTo(first.x, 6);
+    expect(second.y).toBeCloseTo(first.y, 6);
+  });
+
+  it("interpolates linearly along a straight", () => {
+    // Element 1 is 150 m due east from the line.
+    const p = pointAtDistance(geometry, 75);
+    expect(p.x).toBeCloseTo(75, 6);
+    expect(p.y).toBeCloseTo(0, 6);
+  });
+
+  it("stays on the arc through a corner", () => {
+    // T1 is r = 8 m, so every point on it is 8 m from the arc centre. The
+    // centre sits 8 m to the right of a due-east heading, at (150, −8).
+    const entry = geometry.runs[1].startDistanceM;
+    const mid = pointAtDistance(geometry, entry + geometry.runs[1].lengthM / 2);
+    expect(Math.hypot(mid.x - 150, mid.y - -8)).toBeCloseTo(8, 6);
+  });
+
+  it("advances monotonically around the lap", () => {
+    let prev = pointAtDistance(geometry, 0);
+    for (let d = 10; d < geometry.lapDistanceM; d += 10) {
+      const next = pointAtDistance(geometry, d);
+      // 10 m of road never moves the point more than 10 m as the crow flies.
+      expect(Math.hypot(next.x - prev.x, next.y - prev.y)).toBeLessThanOrEqual(10.001);
+      prev = next;
+    }
+  });
+});
+
+describe("gradeAtDistance", () => {
+  const geometry = trackPolyline(THE_BLOCK);
+
+  it("reads the −5% drop away from the line", () => {
+    expect(gradeAtDistance(geometry, 75)).toBe(-5);
+  });
+
+  it("reads 8% on the wall", () => {
+    const wall = geometry.runs[8];
+    expect(gradeAtDistance(geometry, wall.startDistanceM + 1)).toBe(8);
+  });
+
+  it("reads 0% through T1, which is flat at the foot of the descent", () => {
+    const t1 = geometry.runs[1];
+    expect(gradeAtDistance(geometry, t1.startDistanceM + 1)).toBe(0);
+  });
+
+  it("wraps", () => {
+    expect(gradeAtDistance(geometry, geometry.lapDistanceM + 75)).toBe(-5);
   });
 });

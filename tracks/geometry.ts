@@ -166,3 +166,50 @@ export function validateTrack(
 
   return { ok: errors.length === 0, errors };
 }
+
+/** Laps wrap, so any cumulative distance resolves onto the one lap that exists. */
+export function wrapDistanceM(distanceM: number, lapDistanceM: number): number {
+  if (lapDistanceM <= 0) return 0;
+  const wrapped = distanceM % lapDistanceM;
+  return wrapped < 0 ? wrapped + lapDistanceM : wrapped;
+}
+
+/** The run a lap-local distance falls in. Never returns undefined: a distance
+ *  past the final run's end can only be floating-point slop at the line. */
+export function runAtDistance(g: TrackGeometry, lapLocalM: number): TrackRun {
+  for (const run of g.runs) {
+    if (lapLocalM < run.startDistanceM + run.lengthM) return run;
+  }
+  return g.runs[g.runs.length - 1];
+}
+
+/**
+ * Where on the centreline a rider at this distance is.
+ *
+ * Points inside a run are evenly spaced by arc length — a straight is two
+ * points, and arcs are sampled at a constant angular step — so the fraction
+ * into the run indexes the point list directly, with no arc-length table.
+ */
+export function pointAtDistance(g: TrackGeometry, distanceM: number): TrackPoint {
+  const lapLocalM = wrapDistanceM(distanceM, g.lapDistanceM);
+  const run = runAtDistance(g, lapLocalM);
+  const span = run.points.length - 1;
+  if (span <= 0) return run.points[0];
+
+  const frac = run.lengthM > 0 ? (lapLocalM - run.startDistanceM) / run.lengthM : 0;
+  const t = Math.min(Math.max(frac, 0), 1) * span;
+  const i = Math.min(Math.floor(t), span - 1);
+  const local = t - i;
+  const a = run.points[i];
+  const b = run.points[i + 1];
+
+  return {
+    x: a.x + (b.x - a.x) * local,
+    y: a.y + (b.y - a.y) * local,
+  };
+}
+
+/** The grade a rider at this distance is on. Constant across an element. */
+export function gradeAtDistance(g: TrackGeometry, distanceM: number): number {
+  return runAtDistance(g, wrapDistanceM(distanceM, g.lapDistanceM)).gradePct;
+}
