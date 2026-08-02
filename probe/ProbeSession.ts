@@ -37,7 +37,6 @@ import type {
   ProbePhaseId,
   ProbeReport,
   ProbeStep,
-  SpikeRating,
 } from './types';
 
 export type ProbeStatus =
@@ -54,10 +53,6 @@ export interface ProbeSessionState {
   elapsedMs: number;
   stepIndex: number;
   stepCount: number;
-  /** The rider owes a FELT IT tap for the write in force. */
-  awaitingFelt: boolean;
-  /** The rider owes a deceleration rating for the spike in force. */
-  awaitingRating: boolean;
   writes: number;
   writeErrors: number;
   errorMessage?: string;
@@ -70,8 +65,6 @@ const INITIAL_STATE: ProbeSessionState = {
   elapsedMs: 0,
   stepIndex: 0,
   stepCount: 0,
-  awaitingFelt: false,
-  awaitingRating: false,
   writes: 0,
   writeErrors: 0,
 };
@@ -103,13 +96,6 @@ export class ProbeSession {
   private startedAt = 0;
   private seq = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
-  /** The write the rider is currently being asked to react to. */
-  private askSeq: number | null = null;
-  /**
-   * Tracked apart from `askSeq` because a rating outlives its spike, and by
-   * the time it arrives `askSeq` may have moved on to the release.
-   */
-  private ratingSeq: number | null = null;
 
   subscribe(listener: Listener): () => void {
     this.listeners.add(listener);
@@ -136,8 +122,6 @@ export class ProbeSession {
 
     this.events = [];
     this.seq = 0;
-    this.askSeq = null;
-    this.ratingSeq = null;
     this.steps = buildProbeProtocol();
     this.patch({
       ...INITIAL_STATE,
@@ -195,24 +179,6 @@ export class ProbeSession {
         errorMessage: e instanceof Error ? e.message : 'Failed to start probe',
       });
     }
-  }
-
-  /** The rider felt the resistance change. Timed against the write in force. */
-  felt(): void {
-    if (this.askSeq === null || !this.state.awaitingFelt) return;
-    this.record({ t: this.elapsed(), kind: 'felt', seq: this.askSeq });
-    this.patch({ awaitingFelt: false });
-  }
-
-  rate(value: SpikeRating): void {
-    if (this.ratingSeq === null || !this.state.awaitingRating) return;
-    this.record({
-      t: this.elapsed(),
-      kind: 'rating',
-      seq: this.ratingSeq,
-      value,
-    });
-    this.patch({ awaitingRating: false });
   }
 
   note(text: string): void {
@@ -281,28 +247,13 @@ export class ProbeSession {
       phase: step.phase,
       params: step.params,
       payload,
-      ...(step.rungMs === undefined ? {} : { rungMs: step.rungMs }),
     });
 
-    if (step.ask) {
-      this.askSeq = seq;
-    }
-    if (step.ask === 'feltAndRate') {
-      this.ratingSeq = seq;
-    }
     this.patch({
       phase: step.phase,
       cue: step.cue,
       stepIndex: index + 1,
       writes: this.state.writes + 1,
-      awaitingFelt: step.ask !== undefined,
-      // A rating outlives its spike: asking for one at 14 % with the legs full
-      // gets a worse answer. It stands through the release and settle, and
-      // lapses when the spike phase ends.
-      awaitingRating:
-        step.ask === 'feltAndRate'
-          ? true
-          : step.phase === 'gradeSpike' && this.state.awaitingRating,
     });
 
     const startedAt = now();
@@ -346,7 +297,7 @@ export class ProbeSession {
             windSpeedMps: 0,
             gradePct: 0,
             crr: DEFAULT_PROBE_CONFIG.crr,
-            cw: DEFAULT_PROBE_CONFIG.baselineCw,
+            cw: DEFAULT_PROBE_CONFIG.openCw,
           }),
         );
         await this.writeControlPoint(stopControl());
@@ -356,7 +307,7 @@ export class ProbeSession {
     }
 
     await this.teardown();
-    this.patch({ status, awaitingFelt: false, awaitingRating: false });
+    this.patch({ status });
   }
 
   private async teardown(): Promise<void> {

@@ -1,6 +1,6 @@
 /**
- * Dev-only harness for issue #6: does a real trainer honour a grade spike and
- * a `cw` change fast enough to carry the racing design?
+ * Dev-only harness for issue #18: does a real trainer honour a coast-down
+ * `cw` change fast enough to carry the racing design?
  *
  * Deliberately outside the ride pipeline. It writes opcode 0x11 straight at
  * the control point on its own GATT connection — no `game/`, no reducer, no
@@ -23,14 +23,11 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { HUD, HUD_MONO } from '@/constants/hud';
-import { DEFAULT_PROBE_CONFIG, probeDurationMs } from '@/probe/protocol';
+import { probeDurationMs } from '@/probe/protocol';
 import { useProbeSession } from '@/probe/useProbeSession';
-import type { SpikeRating } from '@/probe/types';
 import { SensorRegistry } from '@/services/sensors/SensorRegistry';
 import { loadLastDevice } from '@/services/sensors/persistence';
 import type { PersistedDevice } from '@/utilities/types';
-
-const RATINGS: SpikeRating[] = ['decisive', 'mushy', 'nothing'];
 
 function clock(ms: number): string {
   const total = Math.floor(ms / 1000);
@@ -42,8 +39,7 @@ export default function FtmsProbeScreen() {
   const insets = useSafeAreaInsets();
   useKeepAwake();
 
-  const { state, elapsedMs, start, save, felt, rate, abort } =
-    useProbeSession();
+  const { state, elapsedMs, start, save, abort } = useProbeSession();
   const [device, setDevice] = useState<PersistedDevice | null>(null);
   const [massText, setMassText] = useState('75');
   const [result, setResult] = useState<{ path: string; summary: string } | null>(
@@ -83,7 +79,7 @@ export default function FtmsProbeScreen() {
       ]}
     >
       <View style={styles.header}>
-        <Text style={styles.kicker}>Dev · issue #6</Text>
+        <Text style={styles.kicker}>Dev · issue #18</Text>
         <Text style={styles.title}>FTMS response probe</Text>
         <Pressable onPress={() => router.back()} hitSlop={12}>
           <Text style={styles.link}>Close</Text>
@@ -98,7 +94,7 @@ export default function FtmsProbeScreen() {
               : 'No saved trainer. Pair one in Settings first.'}
           </Text>
           <Text style={styles.muted}>
-            {`About ${Math.round(probeDurationMs() / 60000)} minutes on the bike. Warm up, then hold race pace throughout. Grade spikes to ${DEFAULT_PROBE_CONFIG.spikeGradePct}% — stay seated and hold the bars.`}
+            {`About ${Math.round(probeDurationMs() / 60000)} minutes on the bike.`}
           </Text>
 
           <View style={styles.field}>
@@ -138,32 +134,6 @@ export default function FtmsProbeScreen() {
             {`${state.phase}  ·  ${state.stepIndex}/${state.stepCount}  ·  ${clock(elapsedMs)}`}
           </Text>
           <Text style={styles.cue}>{state.cue}</Text>
-
-          <Pressable
-            onPress={felt}
-            disabled={!state.awaitingFelt}
-            accessibilityRole="button"
-            accessibilityLabel="Felt it"
-            style={[styles.felt, !state.awaitingFelt && styles.disabled]}
-          >
-            <Text style={styles.feltText}>FELT IT</Text>
-          </Pressable>
-
-          {state.awaitingRating ? (
-            <View style={styles.ratings}>
-              {RATINGS.map((value) => (
-                <Pressable
-                  key={value}
-                  onPress={() => rate(value)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Rate ${value}`}
-                  style={styles.rating}
-                >
-                  <Text style={styles.ratingText}>{value}</Text>
-                </Pressable>
-              ))}
-            </View>
-          ) : null}
 
           <Text style={styles.muted}>
             {`${state.writes} writes · ${state.writeErrors} rejected`}
@@ -227,32 +197,6 @@ const styles = StyleSheet.create({
   },
   phase: { color: HUD.muted, fontFamily: HUD_MONO, fontSize: 12 },
   cue: { color: HUD.text, fontFamily: HUD_MONO, fontSize: 20, lineHeight: 28 },
-  felt: {
-    alignItems: 'center',
-    backgroundColor: HUD.accent,
-    borderRadius: 18,
-    justifyContent: 'center',
-    paddingVertical: 44,
-  },
-  feltText: {
-    color: HUD.ink,
-    fontFamily: HUD_MONO,
-    fontSize: 28,
-    letterSpacing: 3,
-  },
-  ratings: { flexDirection: 'row', gap: 10 },
-  rating: {
-    backgroundColor: HUD.surface,
-    borderRadius: 12,
-    flex: 1,
-    paddingVertical: 18,
-  },
-  ratingText: {
-    color: HUD.text,
-    fontFamily: HUD_MONO,
-    fontSize: 13,
-    textAlign: 'center',
-  },
   primary: {
     alignItems: 'center',
     backgroundColor: HUD.accent,

@@ -5,7 +5,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { ProbeSession, type ProbeSessionState } from './ProbeSession';
 import { formatProbeReport, toTraceJsonl } from './trace';
-import type { SpikeRating } from './types';
 
 const TRACE_DIR = 'ftms-probe';
 
@@ -59,8 +58,6 @@ export function useProbeSession() {
     elapsedMs,
     start,
     save,
-    felt: useCallback(() => session.felt(), [session]),
-    rate: useCallback((value: SpikeRating) => session.rate(value), [session]),
     abort: useCallback(() => session.abort(), [session]),
   };
 }

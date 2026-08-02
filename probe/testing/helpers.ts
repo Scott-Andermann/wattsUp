@@ -4,11 +4,11 @@ import type { SimulationParameters } from '@/services/ble/ftmsControl';
 import { setSimulationParameters } from '@/services/ble/ftmsControl';
 
 import { DEFAULT_PROBE_CONFIG } from '../protocol';
-import type { ProbeEvent, ProbePhaseId, SpikeRating } from '../types';
+import type { ProbeEvent, ProbePhaseId } from '../types';
 
 export function sim(
   gradePct: number,
-  cw = DEFAULT_PROBE_CONFIG.baselineCw,
+  cw = DEFAULT_PROBE_CONFIG.openCw,
 ): SimulationParameters {
   return {
     windSpeedMps: 0,
@@ -23,7 +23,6 @@ export function write(
   seq: number,
   phase: ProbePhaseId,
   params: SimulationParameters,
-  rungMs?: number,
 ): ProbeEvent {
   return {
     t,
@@ -32,7 +31,6 @@ export function write(
     phase,
     params,
     payload: setSimulationParameters(params),
-    ...(rungMs === undefined ? {} : { rungMs }),
   };
 }
 
@@ -47,14 +45,6 @@ export function writeError(
   message: string,
 ): ProbeEvent {
   return { t, kind: 'writeError', seq, roundTripMs, message };
-}
-
-export function felt(t: number, seq: number): ProbeEvent {
-  return { t, kind: 'felt', seq };
-}
-
-export function rating(t: number, seq: number, value: SpikeRating): ProbeEvent {
-  return { t, kind: 'rating', seq, value };
 }
 
 export function sample(
