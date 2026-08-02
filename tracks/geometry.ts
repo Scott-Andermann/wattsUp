@@ -213,3 +213,73 @@ export function pointAtDistance(g: TrackGeometry, distanceM: number): TrackPoint
 export function gradeAtDistance(g: TrackGeometry, distanceM: number): number {
   return runAtDistance(g, wrapDistanceM(distanceM, g.lapDistanceM)).gradePct;
 }
+
+/** A point in SVG coordinates: pixels, `y` growing down. */
+export interface ScreenPoint {
+  x: number;
+  y: number;
+}
+
+/** The whole lap, fixed in view. Plain numbers rather than a closure, so the
+ *  layout can be asserted exactly. */
+export interface TrackViewport {
+  scale: number;
+  offsetX: number;
+  offsetY: number;
+}
+
+export function fitTrack(
+  bounds: TrackBounds,
+  widthPx: number,
+  heightPx: number,
+  padPx: number,
+): TrackViewport {
+  const spanX = bounds.maxX - bounds.minX;
+  const spanY = bounds.maxY - bounds.minY;
+  const usableW = widthPx - padPx * 2;
+  const usableH = heightPx - padPx * 2;
+
+  const candidates = [
+    spanX > 0 ? usableW / spanX : Infinity,
+    spanY > 0 ? usableH / spanY : Infinity,
+  ];
+  const fitted = Math.min(...candidates);
+  const scale = Number.isFinite(fitted) ? fitted : 1;
+
+  return {
+    scale,
+    offsetX: padPx + (usableW - spanX * scale) / 2 - bounds.minX * scale,
+    offsetY: padPx + (usableH - spanY * scale) / 2 + bounds.maxY * scale,
+  };
+}
+
+/** Model metres to SVG pixels. The y flip lives here and nowhere else. */
+export function projectPoint(p: TrackPoint, v: TrackViewport): ScreenPoint {
+  return {
+    x: p.x * v.scale + v.offsetX,
+    y: v.offsetY - p.y * v.scale,
+  };
+}
+
+/** One metre is well under a pixel at whole-lap scale, so this is finer than
+ *  the screen can show. */
+export const SCREEN_TABLE_STEP_M = 1;
+
+/**
+ * The whole lap pre-projected, one entry per `SCREEN_TABLE_STEP_M`.
+ *
+ * The gliding dots run on Reanimated's UI thread, which cannot call back into
+ * this module. Handing the worklet a flat array lets it find a rider with an
+ * index and a lerp, and keeps `tracks/` free of any Reanimated syntax.
+ */
+export function screenPointTable(
+  g: TrackGeometry,
+  v: TrackViewport,
+): ScreenPoint[] {
+  const count = Math.ceil(g.lapDistanceM / SCREEN_TABLE_STEP_M);
+  const table: ScreenPoint[] = [];
+  for (let i = 0; i < count; i++) {
+    table.push(projectPoint(pointAtDistance(g, i * SCREEN_TABLE_STEP_M), v));
+  }
+  return table;
+}

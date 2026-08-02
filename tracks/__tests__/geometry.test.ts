@@ -1,9 +1,13 @@
 import { THE_BLOCK } from "@/tracks/theBlock";
 import {
   elementLengthM,
+  fitTrack,
   gradeAtDistance,
   netRiseM,
   pointAtDistance,
+  projectPoint,
+  SCREEN_TABLE_STEP_M,
+  screenPointTable,
   trackPolyline,
   validateTrack,
   wrapDistanceM,
@@ -251,5 +255,74 @@ describe("gradeAtDistance", () => {
 
   it("wraps", () => {
     expect(gradeAtDistance(geometry, geometry.lapDistanceM + 75)).toBe(-5);
+  });
+});
+
+describe("fitTrack", () => {
+  const square = { minX: 0, minY: 0, maxX: 100, maxY: 100 };
+
+  it("scales to the constraining axis", () => {
+    const wide = { minX: 0, minY: 0, maxX: 200, maxY: 100 };
+    // 400 px of usable width over 200 m, versus 400 px of height over 100 m.
+    const v = fitTrack(wide, 420, 420, 10);
+    expect(v.scale).toBeCloseTo(2, 9);
+  });
+
+  it("centres on the unconstrained axis", () => {
+    const wide = { minX: 0, minY: 0, maxX: 200, maxY: 100 };
+    const v = fitTrack(wide, 420, 420, 10);
+    const top = projectPoint({ x: 0, y: 100 }, v);
+    const bottom = projectPoint({ x: 0, y: 0 }, v);
+    // 200 px of drawn height inside 400 px of usable height leaves 100 px above.
+    expect(top.y).toBeCloseTo(110, 6);
+    expect(bottom.y).toBeCloseTo(310, 6);
+  });
+
+  it("honours the padding", () => {
+    const v = fitTrack(square, 420, 420, 10);
+    expect(projectPoint({ x: 0, y: 100 }, v).x).toBeCloseTo(10, 6);
+    expect(projectPoint({ x: 100, y: 0 }, v).x).toBeCloseTo(410, 6);
+  });
+
+  it("does not divide by a zero span", () => {
+    const v = fitTrack({ minX: 5, minY: 5, maxX: 5, maxY: 5 }, 100, 100, 10);
+    expect(Number.isFinite(v.scale)).toBe(true);
+    const p = projectPoint({ x: 5, y: 5 }, v);
+    expect(Number.isFinite(p.x)).toBe(true);
+    expect(Number.isFinite(p.y)).toBe(true);
+  });
+});
+
+describe("projectPoint", () => {
+  it("flips y, because the model grows north and SVG grows down", () => {
+    const v = fitTrack({ minX: 0, minY: 0, maxX: 100, maxY: 100 }, 120, 120, 10);
+    const north = projectPoint({ x: 50, y: 100 }, v);
+    const south = projectPoint({ x: 50, y: 0 }, v);
+    expect(north.y).toBeLessThan(south.y);
+  });
+});
+
+describe("screenPointTable", () => {
+  const geometry = trackPolyline(THE_BLOCK);
+  const viewport = fitTrack(geometry.bounds, 390, 390, 24);
+  const table = screenPointTable(geometry, viewport);
+
+  it("covers the lap at the table step", () => {
+    expect(table).toHaveLength(Math.ceil(geometry.lapDistanceM / SCREEN_TABLE_STEP_M));
+  });
+
+  it("agrees with projecting the point directly", () => {
+    for (const d of [0, 137, 600, 1100]) {
+      const direct = projectPoint(pointAtDistance(geometry, d), viewport);
+      const fromTable = table[Math.round(d / SCREEN_TABLE_STEP_M) % table.length];
+      expect(fromTable.x).toBeCloseTo(direct.x, 1);
+      expect(fromTable.y).toBeCloseTo(direct.y, 1);
+    }
+  });
+
+  it("starts on the start/finish line", () => {
+    const direct = projectPoint(pointAtDistance(geometry, 0), viewport);
+    expect(table[0].x).toBeCloseTo(direct.x, 9);
+    expect(table[0].y).toBeCloseTo(direct.y, 9);
   });
 });
