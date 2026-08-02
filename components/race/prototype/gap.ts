@@ -1,5 +1,6 @@
 /**
- * The gap to the rider ahead, and which rider that is.
+ * The gap to the rider ahead and the gap to the leader, and which riders
+ * those are.
  *
  * PROTOTYPE — throwaway, but pure and tested, because both halves of it are
  * jitter suppression and jitter is invisible in a screenshot. A raw per-tick
@@ -96,4 +97,43 @@ export function updateAhead(
     prev.riderId === riderId ? smoothGapM(prev.gapM, rawGapM, dtSec) : rawGapM;
 
   return { riderId, challengerId, challengerTicks, gapM };
+}
+
+export interface LeaderState {
+  /** Null when the player is the leader. */
+  riderId: string | null;
+  /** Smoothed, in metres. */
+  gapM: number;
+}
+
+export const INITIAL_LEADER: LeaderState = { riderId: null, gapM: 0 };
+
+/**
+ * The gap to the race leader. No hysteresis: the leader is whoever is
+ * furthest up the road, and a change of leader is the event the readout
+ * exists to show. Only the distance is smoothed.
+ */
+export function updateLeader(
+  prev: LeaderState,
+  riders: RiderSnapshot[],
+  playerId: string,
+  dtSec: number,
+): LeaderState {
+  const player = riders.find((r) => r.id === playerId);
+  if (!player) return INITIAL_LEADER;
+
+  const leader = riders
+    .filter((r) => r.id !== playerId)
+    .reduce<RiderSnapshot | null>(
+      (best, r) => (best && best.distanceM >= r.distanceM ? best : r),
+      null,
+    );
+
+  if (!leader || leader.distanceM <= player.distanceM) return INITIAL_LEADER;
+
+  const rawGapM = leader.distanceM - player.distanceM;
+  const gapM =
+    prev.riderId === leader.id ? smoothGapM(prev.gapM, rawGapM, dtSec) : rawGapM;
+
+  return { riderId: leader.id, gapM };
 }

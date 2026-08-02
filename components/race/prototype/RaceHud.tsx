@@ -22,6 +22,11 @@ function DraftIndicator({ shelter }: { shelter: number }) {
   );
 }
 
+/** Seconds, or an em dash holding the row's place when there is no rider. */
+function gapText(label: string, seconds: number | null): string {
+  return seconds === null ? `${label} —` : `${label} +${seconds.toFixed(1)}`;
+}
+
 export function RaceHud({
   lap,
   laps,
@@ -31,6 +36,8 @@ export function RaceHud({
   speedKph,
   gradePct,
   shelter,
+  gapLeaderS,
+  gapAheadS,
 }: {
   lap: number;
   laps: number;
@@ -40,6 +47,10 @@ export function RaceHud({
   speedKph: number;
   gradePct: number;
   shelter: number;
+  /** Null when the player leads the race. */
+  gapLeaderS: number | null;
+  /** Null when there is nobody between the player and the front. */
+  gapAheadS: number | null;
 }) {
   return (
     <>
@@ -48,6 +59,12 @@ export function RaceHud({
       </View>
       <View style={styles.topRight} pointerEvents="none">
         <Text style={styles.corner}>{`P ${position}/${fieldSize}`}</Text>
+        {/* Fixed in the corner, not pinned to a dot: a figure that travels
+            with the pack is unreadable exactly when the pack is interesting. */}
+        <Text style={[styles.gap, styles.gapFirst]}>
+          {gapText("LEADER", gapLeaderS)}
+        </Text>
+        <Text style={styles.gap}>{gapText("AHEAD", gapAheadS)}</Text>
       </View>
 
       <View style={styles.bar} pointerEvents="none">
@@ -62,13 +79,21 @@ export function RaceHud({
 
 const styles = StyleSheet.create({
   topLeft: { position: "absolute", top: 0, left: 0 },
-  topRight: { position: "absolute", top: 0, right: 0 },
+  topRight: { position: "absolute", top: 0, right: 0, alignItems: "flex-end" },
   corner: {
     fontFamily: HUD_MONO,
     fontSize: 11,
     letterSpacing: 2,
     color: HUD.text,
   },
+  gap: {
+    fontFamily: HUD_MONO,
+    fontSize: 11,
+    letterSpacing: 1,
+    color: HUD.muted,
+    marginTop: 4,
+  },
+  gapFirst: { marginTop: 10 },
   bar: {
     position: "absolute",
     left: 0,

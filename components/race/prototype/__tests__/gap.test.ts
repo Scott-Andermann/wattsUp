@@ -2,8 +2,10 @@ import {
   AHEAD_HOLD_TICKS,
   gapSeconds,
   INITIAL_AHEAD,
+  INITIAL_LEADER,
   smoothGapM,
   updateAhead,
+  updateLeader,
   type RiderSnapshot,
 } from "@/components/race/prototype/gap";
 
@@ -133,5 +135,64 @@ describe("updateAhead", () => {
     state = updateAhead(state, riders(["you", 120], ["a", 110], ["b", 200]), "you", 1);
     expect(state.riderId).toBe("b");
     expect(state.gapM).toBeCloseTo(80, 6);
+  });
+});
+
+describe("updateLeader", () => {
+  it("measures to the rider furthest up the road, not the nearest", () => {
+    const state = updateLeader(
+      INITIAL_LEADER,
+      riders(["you", 100], ["a", 130], ["b", 105]),
+      "you",
+      1,
+    );
+    expect(state.riderId).toBe("a");
+    expect(state.gapM).toBeCloseTo(30, 6);
+  });
+
+  it("reports nobody, and no gap, when the player leads", () => {
+    const state = updateLeader(
+      INITIAL_LEADER,
+      riders(["you", 200], ["a", 190], ["b", 180]),
+      "you",
+      1,
+    );
+    expect(state.riderId).toBeNull();
+    expect(state.gapM).toBe(0);
+  });
+
+  it("smooths the gap to a held leader", () => {
+    let state = updateLeader(
+      INITIAL_LEADER,
+      riders(["you", 100], ["a", 130]),
+      "you",
+      1,
+    );
+    state = updateLeader(state, riders(["you", 100], ["a", 160]), "you", 1);
+    expect(state.gapM).toBeGreaterThan(30);
+    expect(state.gapM).toBeLessThan(60);
+  });
+
+  it("takes the raw gap when the lead changes hands", () => {
+    let state = updateLeader(
+      INITIAL_LEADER,
+      riders(["you", 100], ["a", 130], ["b", 120]),
+      "you",
+      1,
+    );
+    state = updateLeader(state, riders(["you", 100], ["a", 130], ["b", 180]), "you", 1);
+    expect(state.riderId).toBe("b");
+    expect(state.gapM).toBeCloseTo(80, 6);
+  });
+
+  it("does not smooth in from the leaderless state when the player is caught", () => {
+    let state = updateLeader(
+      INITIAL_LEADER,
+      riders(["you", 200], ["a", 190]),
+      "you",
+      1,
+    );
+    state = updateLeader(state, riders(["you", 200], ["a", 240]), "you", 1);
+    expect(state.gapM).toBeCloseTo(40, 6);
   });
 });

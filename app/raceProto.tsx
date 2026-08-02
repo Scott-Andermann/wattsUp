@@ -2,7 +2,6 @@ import { useRouter } from "expo-router";
 import React, { useMemo, useRef, useState } from "react";
 import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { G, Text as SvgText } from "react-native-svg";
 
 import {
   PLAYER_ID,
@@ -12,8 +11,11 @@ import {
 import {
   gapSeconds,
   INITIAL_AHEAD,
+  INITIAL_LEADER,
   updateAhead,
+  updateLeader,
   type AheadState,
+  type LeaderState,
 } from "@/components/race/prototype/gap";
 import { RaceDevControls } from "@/components/race/prototype/RaceDevControls";
 import { RaceDots } from "@/components/race/prototype/RaceDots";
@@ -23,8 +25,6 @@ import { useCannedRace } from "@/components/race/prototype/useCannedRace";
 import { HUD, HUD_MONO } from "@/constants/hud";
 import {
   fitTrack,
-  projectPoint,
-  pointAtDistance,
   screenPointTable,
   trackPolyline,
 } from "@/tracks/geometry";
@@ -63,15 +63,23 @@ export default function RaceProtoScreen() {
 
   const player = race.samples.find((s) => s.id === PLAYER_ID)!;
 
-  // Threaded tick to tick, so the gap figure and the rider it names both hold
-  // still. A ref rather than state: it changes on every tick and nothing
-  // renders off it except the label below.
+  // Threaded tick to tick, so the gap figures and the rider each one names
+  // hold still. Refs rather than state: they change on every tick and nothing
+  // renders off them except the two HUD readouts.
   const aheadRef = useRef<AheadState>(INITIAL_AHEAD);
+  const leaderRef = useRef<LeaderState>(INITIAL_LEADER);
   const lastTRef = useRef(0);
   const dt = Math.max(race.tSec - lastTRef.current, 0.001);
   lastTRef.current = race.tSec;
   aheadRef.current = updateAhead(aheadRef.current, race.samples, PLAYER_ID, dt);
+  leaderRef.current = updateLeader(
+    leaderRef.current,
+    race.samples,
+    PLAYER_ID,
+    dt,
+  );
   const ahead = aheadRef.current;
+  const leader = leaderRef.current;
 
   const lap = Math.min(
     RACE_LAPS,
@@ -82,12 +90,14 @@ export default function RaceProtoScreen() {
       .sort((a, b) => b.distanceM - a.distanceM)
       .findIndex((s) => s.id === PLAYER_ID) + 1;
 
-  // The gap is drawn inside the SVG so it travels with the dot. Whether that
-  // stays readable as it crosses the line is one of the things to find out.
-  const gapAnchor = projectPoint(
-    pointAtDistance(geometry, player.distanceM),
-    viewport,
-  );
+  // Both gaps are seconds at the player's own speed: metres mean nothing to a
+  // rider deciding whether a wheel is reachable.
+  const gapLeaderS = leader.riderId
+    ? gapSeconds(leader.gapM, player.speedMps)
+    : null;
+  const gapAheadS = ahead.riderId
+    ? gapSeconds(ahead.gapM, player.speedMps)
+    : null;
 
   return (
     <View style={[styles.page, { paddingTop: insets.top }]}>
@@ -106,20 +116,6 @@ export default function RaceProtoScreen() {
             tickAtMs={race.tickAtMs}
             snapToken={race.snapToken}
           />
-          {ahead.riderId && (
-            <G>
-              <SvgText
-                x={gapAnchor.x}
-                y={gapAnchor.y - 14}
-                fill={HUD.text}
-                fontFamily={HUD_MONO}
-                fontSize={11}
-                textAnchor="middle"
-              >
-                {`+${gapSeconds(ahead.gapM, player.speedMps).toFixed(1)}s`}
-              </SvgText>
-            </G>
-          )}
         </RaceMap>
 
         <View style={styles.hud} pointerEvents="box-none">
@@ -132,6 +128,8 @@ export default function RaceProtoScreen() {
             speedKph={player.speedMps * 3.6}
             gradePct={player.gradePct}
             shelter={player.shelter}
+            gapLeaderS={gapLeaderS}
+            gapAheadS={gapAheadS}
           />
         </View>
       </View>
