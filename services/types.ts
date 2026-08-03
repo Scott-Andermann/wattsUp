@@ -11,6 +11,8 @@
  * persisted-document shapes — live in `utilities/types.ts`.
  */
 
+import type { SimulationParameters } from '@/services/ble/ftmsControl';
+
 /** One decoded FTMS Indoor Bike Data notification. */
 export interface IndoorBikeSample {
   watts?: number;
@@ -20,6 +22,7 @@ export interface IndoorBikeSample {
 
 export type SampleListener = (sample: IndoorBikeSample) => void;
 export type DisconnectListener = (error?: Error) => void;
+export type SimErrorListener = (message: string | null) => void;
 
 /**
  * What the app needs from a trainer. Implemented by the real BLE
@@ -39,6 +42,8 @@ export interface Trainer {
   disconnect(): Promise<void>;
   setTargetWatts(watts: number): Promise<void>;
   setErgEnabled(enabled: boolean): Promise<void>;
+  setDesiredSim(params: SimulationParameters): Promise<void>;
   setSimGrade(gradePct: number): Promise<void>;
   releaseSim(): Promise<void>;
+  onSimError(listener: SimErrorListener): () => void;
 }

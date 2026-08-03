@@ -21,8 +21,10 @@ jest.mock("@/hooks/useTrainer", () => ({
     autoConnect: jest.fn().mockResolvedValue(undefined),
     reconnect: jest.fn().mockResolvedValue(undefined),
     releaseErg: mockReleaseErg,
+    setDesiredSim: jest.fn().mockResolvedValue(undefined),
     setSimGrade: mockSetSimGrade,
     releaseSim: mockReleaseSim,
+    onSimError: () => () => {},
   }),
 }));
 

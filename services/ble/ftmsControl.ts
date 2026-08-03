@@ -54,6 +54,18 @@ export interface SimulationParameters {
   cw: number;
 }
 
+export function simulationParametersEqual(
+  a: SimulationParameters,
+  b: SimulationParameters,
+): boolean {
+  return (
+    a.windSpeedMps === b.windSpeedMps &&
+    a.gradePct === b.gradePct &&
+    a.crr === b.crr &&
+    a.cw === b.cw
+  );
+}
+
 /**
  * Opcode 0x11 — set indoor bike simulation parameters.
  * @see Bluetooth SIG Fitness Machine Service 1.0 §4.16.2.18

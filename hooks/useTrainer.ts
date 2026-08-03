@@ -16,6 +16,8 @@ import type {
   SensorTick,
 } from '@/utilities/types';
 
+import type { SimulationParameters } from '@/services/ble/ftmsControl';
+
 export function useTrainer() {
   const [status, setStatus] = useState<ConnectionStatus>(
     SensorRegistry.getStatus(),
@@ -70,6 +72,10 @@ export function useTrainer() {
       stopFeed();
     };
   }, []);
+
+  useEffect(() => {
+    return SensorRegistry.getTrainer().onSimError(setSimError);
+  }, [connectedDevice?.deviceId, mockEnabled]);
 
   const scan = useCallback(async () => {
     await SensorRegistry.startScan();
@@ -139,6 +145,19 @@ export function useTrainer() {
       await SensorRegistry.getTrainer().setSimGrade(gradePct);
       setSimError(null);
     } catch (e) {
+      if (e instanceof Error && e.name === 'Superseded') return;
+      setSimError(
+        e instanceof Error ? e.message : 'Simulation rejected by trainer',
+      );
+    }
+  }, []);
+
+  const setDesiredSim = useCallback(async (params: SimulationParameters) => {
+    try {
+      await SensorRegistry.getTrainer().setDesiredSim(params);
+      setSimError(null);
+    } catch (e) {
+      if (e instanceof Error && e.name === 'Superseded') return;
       setSimError(
         e instanceof Error ? e.message : 'Simulation rejected by trainer',
       );
@@ -193,6 +212,7 @@ export function useTrainer() {
     setTargetWatts,
     releaseErg,
     setSimGrade,
+    setDesiredSim,
     releaseSim,
   };
 }

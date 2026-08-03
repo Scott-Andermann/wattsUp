@@ -1,14 +1,18 @@
 import {
   advanceVirtualSpeed,
   mpsToKph,
+  SIM_CRR,
+  SIM_CW_KG_PER_M,
   totalMassKg,
 } from '@/game/coursePhysics';
 import { mulberry32 } from '@/game/storySignature';
 
+import type { SimulationParameters } from '@/services/ble/ftmsControl';
 import type {
   DisconnectListener,
   IndoorBikeSample,
   SampleListener,
+  SimErrorListener,
   Trainer,
 } from '@/services/types';
 
@@ -142,13 +146,26 @@ export class MockTrainerDevice implements Trainer {
     }
   }
 
-  async setSimGrade(gradePct: number): Promise<void> {
+  async setDesiredSim(params: SimulationParameters): Promise<void> {
     this.ergEnabled = false;
-    this.simGradePct = gradePct;
+    this.simGradePct = params.gradePct;
+  }
+
+  async setSimGrade(gradePct: number): Promise<void> {
+    await this.setDesiredSim({
+      windSpeedMps: 0,
+      gradePct,
+      crr: SIM_CRR,
+      cw: SIM_CW_KG_PER_M,
+    });
   }
 
   async releaseSim(): Promise<void> {
     this.simGradePct = null;
+  }
+
+  onSimError(_listener: SimErrorListener): () => void {
+    return () => {};
   }
 
   setBiasWatts(watts: number): void {
