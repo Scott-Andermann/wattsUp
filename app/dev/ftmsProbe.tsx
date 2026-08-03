@@ -7,9 +7,9 @@
  * `SensorRegistry`. Delete this route with `probe/` once the numbers are in.
  */
 
-import { useRouter } from 'expo-router';
-import { useKeepAwake } from 'expo-keep-awake';
-import { useEffect, useState } from 'react';
+import { useKeepAwake } from "expo-keep-awake";
+import { useRouter } from "expo-router";
+import { useEffect, useState } from "react";
 import {
   Pressable,
   ScrollView,
@@ -18,22 +18,22 @@ import {
   Text,
   TextInput,
   View,
-} from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { HUD, HUD_MONO } from '@/constants/hud';
-import { probeDurationMs } from '@/probe/protocol';
-import { useProbeSession } from '@/probe/useProbeSession';
-import type { PerceptibilityRating } from '@/probe/types';
-import { SensorRegistry } from '@/services/sensors/SensorRegistry';
-import { loadLastDevice } from '@/services/sensors/persistence';
-import type { PersistedDevice } from '@/utilities/types';
+import { HUD, HUD_MONO } from "@/constants/hud";
+import { probeDurationMs } from "@/probe/protocol";
+import type { PerceptibilityRating } from "@/probe/types";
+import { useProbeSession } from "@/probe/useProbeSession";
+import { SensorRegistry } from "@/services/sensors/SensorRegistry";
+import { loadLastDevice } from "@/services/sensors/persistence";
+import type { PersistedDevice } from "@/utilities/types";
 
-const RATINGS: PerceptibilityRating[] = ['felt', 'maybe', 'nothing'];
+const RATINGS: PerceptibilityRating[] = ["felt", "maybe", "nothing"];
 
 function clock(ms: number): string {
   const total = Math.floor(ms / 1000);
-  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+  return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
 }
 
 export default function FtmsProbeScreen() {
@@ -44,18 +44,19 @@ export default function FtmsProbeScreen() {
   const { state, elapsedMs, start, save, felt, rate, abort } =
     useProbeSession();
   const [device, setDevice] = useState<PersistedDevice | null>(null);
-  const [massText, setMassText] = useState('75');
-  const [result, setResult] = useState<{ path: string; summary: string } | null>(
-    null,
-  );
+  const [massText, setMassText] = useState("75");
+  const [result, setResult] = useState<{
+    path: string;
+    summary: string;
+  } | null>(null);
 
   useEffect(() => {
-    void loadLastDevice('trainer').then(setDevice);
+    void loadLastDevice("trainer").then(setDevice);
   }, []);
 
   // The probe holds its own connection, and a trainer accepts one central.
   useEffect(() => {
-    if (state.status === 'finished') setResult(save());
+    if (state.status === "finished") setResult(save());
   }, [state.status, save]);
 
   if (!__DEV__) {
@@ -83,21 +84,21 @@ export default function FtmsProbeScreen() {
     >
       <View style={styles.header}>
         <Text style={styles.kicker}>Dev · issue #24</Text>
-        <Text style={styles.title}>Draft-grade perceptibility probe</Text>
+        <Text style={styles.title}>Draft-grade perceptibility</Text>
         <Pressable onPress={() => router.back()} hitSlop={12}>
           <Text style={styles.link}>Close</Text>
         </Pressable>
       </View>
 
-      {state.status === 'idle' || state.status === 'error' ? (
+      {state.status === "idle" || state.status === "error" ? (
         <ScrollView contentContainerStyle={styles.scroll}>
           <Text style={styles.body}>
             {device
               ? `Trainer: ${device.name}`
-              : 'No saved trainer. Pair one in Settings first.'}
+              : "No saved trainer. Pair one in Settings first."}
           </Text>
           <Text style={styles.muted}>
-            {`About ${Math.round(probeDurationMs() / 60000)} minutes on the bike. Spin up to ~40 km/h, then hold steady. Sub-percent grade steps (0.5–1.0 %) in both directions — tap FELT IT and rate each change.`}
+            {`About ${Math.round(probeDurationMs() / 60000)} minutes on the bike. Spin up to ~40 km/h, then hold steady. Sub-percent grade steps (0.5–1.0 %) in both directions — tap FELT IT when resistance changes, then rate felt, maybe, or nothing. Some steps are shams; treat every step the same.`}
           </Text>
 
           <View style={styles.field}>
@@ -127,17 +128,21 @@ export default function FtmsProbeScreen() {
         </ScrollView>
       ) : null}
 
-      {state.status === 'connecting' ? (
+      {state.status === "connecting" ? (
         <Text style={styles.body}>Connecting…</Text>
       ) : null}
 
-      {state.status === 'running' ? (
+      {state.status === "running" ? (
         <View style={styles.run}>
           <Text style={styles.phase}>
             {`${state.phase}  ·  ${state.stepIndex}/${state.stepCount}  ·  ${clock(elapsedMs)}`}
           </Text>
           <Text style={styles.cue}>{state.cue}</Text>
-
+          <Text style={styles.speed}>
+            {state.speedKph == null
+              ? "— km/h"
+              : `${state.speedKph.toFixed(1)} km/h`}
+          </Text>
           <Pressable
             onPress={felt}
             disabled={!state.awaitingFelt}
@@ -179,7 +184,7 @@ export default function FtmsProbeScreen() {
         </View>
       ) : null}
 
-      {state.status === 'finished' && result ? (
+      {state.status === "finished" && result ? (
         <ScrollView contentContainerStyle={styles.scroll}>
           <Text style={styles.summary}>{result.summary}</Text>
           <Text style={styles.muted}>{`Trace: ${result.path}`}</Text>
@@ -211,7 +216,12 @@ const styles = StyleSheet.create({
   scroll: { gap: 16, paddingBottom: 40 },
   run: { flex: 1, gap: 16 },
   body: { color: HUD.text, fontFamily: HUD_MONO, fontSize: 14 },
-  muted: { color: HUD.muted, fontFamily: HUD_MONO, fontSize: 12, lineHeight: 18 },
+  muted: {
+    color: HUD.muted,
+    fontFamily: HUD_MONO,
+    fontSize: 12,
+    lineHeight: 18,
+  },
   error: { color: HUD.over, fontFamily: HUD_MONO, fontSize: 13 },
   field: { gap: 6 },
   label: { color: HUD.muted, fontFamily: HUD_MONO, fontSize: 11 },
@@ -226,11 +236,12 @@ const styles = StyleSheet.create({
   },
   phase: { color: HUD.muted, fontFamily: HUD_MONO, fontSize: 12 },
   cue: { color: HUD.text, fontFamily: HUD_MONO, fontSize: 20, lineHeight: 28 },
+  speed: { color: HUD.accent, fontFamily: HUD_MONO, fontSize: 32 },
   felt: {
-    alignItems: 'center',
+    alignItems: "center",
     backgroundColor: HUD.accent,
     borderRadius: 18,
-    justifyContent: 'center',
+    justifyContent: "center",
     paddingVertical: 44,
   },
   feltText: {
@@ -239,7 +250,7 @@ const styles = StyleSheet.create({
     fontSize: 28,
     letterSpacing: 3,
   },
-  ratings: { flexDirection: 'row', gap: 10 },
+  ratings: { flexDirection: "row", gap: 10 },
   rating: {
     backgroundColor: HUD.surface,
     borderRadius: 12,
@@ -250,17 +261,17 @@ const styles = StyleSheet.create({
     color: HUD.text,
     fontFamily: HUD_MONO,
     fontSize: 13,
-    textAlign: 'center',
+    textAlign: "center",
   },
   primary: {
-    alignItems: 'center',
+    alignItems: "center",
     backgroundColor: HUD.accent,
     borderRadius: 14,
     paddingVertical: 16,
   },
   primaryText: { color: HUD.ink, fontFamily: HUD_MONO, fontSize: 15 },
   secondary: {
-    alignItems: 'center',
+    alignItems: "center",
     borderColor: HUD.hairline,
     borderRadius: 14,
     borderWidth: 1,

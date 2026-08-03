@@ -54,6 +54,7 @@ export interface ProbeSessionState {
   elapsedMs: number;
   stepIndex: number;
   stepCount: number;
+  speedKph: number | null;
   /** The rider owes a FELT IT tap for the write in force. */
   awaitingFelt: boolean;
   /** The rider owes a perceptibility rating for the step in force. */
@@ -70,6 +71,7 @@ const INITIAL_STATE: ProbeSessionState = {
   elapsedMs: 0,
   stepIndex: 0,
   stepCount: 0,
+  speedKph: null,
   awaitingFelt: false,
   awaitingRating: false,
   writes: 0,
@@ -160,7 +162,11 @@ export class ProbeSession {
 
       this.monitor(INDOOR_BIKE_DATA_UUID, (value) => {
         const sample = parseIndoorBikeData(value);
-        if (sample) this.record({ t: this.elapsed(), kind: 'sample', ...sample });
+        if (!sample) return;
+        this.record({ t: this.elapsed(), kind: 'sample', ...sample });
+        if (sample.speedKph !== undefined) {
+          this.patch({ speedKph: sample.speedKph });
+        }
       });
       // Response codes to our writes — the protocol half of the latency the
       // research doc separates from actuation.
