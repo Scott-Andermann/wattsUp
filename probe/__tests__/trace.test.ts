@@ -36,10 +36,51 @@ describe('probe trace serialisation', () => {
 });
 
 describe('formatProbeReport', () => {
-  it('leads with the #24 perceptibility header and stub note', () => {
+  const sample = {
+    cells: [
+      {
+        deltaPct: 0.5,
+        direction: 'plus' as const,
+        on: { felt: 2, maybe: 0, nothing: 0, unrated: 0 },
+        off: { felt: 1, maybe: 1, nothing: 0, unrated: 0 },
+        medianFeltLatencyOnMs: 1800,
+        medianFeltLatencyOffMs: 2100,
+      },
+    ],
+    sham: {
+      trials: 3,
+      falsePositives: 0,
+      rate: 0,
+      voidsSubjective: false,
+    },
+    recommendedDeadBandPct: 0.5,
+    recommendedNote:
+      'Lowest clear on-leg rung is 0.5%; write when |Δg| ≥ 0.5%.',
+    lostWriteSeqs: [],
+  };
+
+  it('leads with the recommended dead-band and lists cells', () => {
+    const text = formatProbeReport(sample);
+
+    expect(text).toMatch(/dead-band/i);
+    expect(text).toMatch(/0\.5%/);
+    expect(text).toMatch(/sham/i);
+    expect(text).toMatch(/\+0\.5%/);
+  });
+
+  it('says what was not measured rather than staying silent', () => {
     const text = formatProbeReport(analyseProbeTrace([]));
 
-    expect(text.toLowerCase()).toMatch(/#24|perceptibility/);
     expect(text).toContain('not measured');
+  });
+
+  it('says so when no write was lost', () => {
+    expect(formatProbeReport(sample)).toContain('Lost writes: none');
+  });
+
+  it('names the writes that were lost', () => {
+    expect(formatProbeReport({ ...sample, lostWriteSeqs: [3, 7] })).toContain(
+      'Lost writes: 3, 7',
+    );
   });
 });

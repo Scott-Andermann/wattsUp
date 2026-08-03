@@ -8,7 +8,43 @@
  * second trainer turns up.
  */
 
-import type { ProbeEvent, ProbeReport } from './types';
+import type { GradeStepCell, ProbeEvent, ProbeReport } from './types';
+
+function formatDeltaLabel(cell: GradeStepCell): string {
+  const sign = cell.direction === 'plus' ? '+' : '−';
+  return `${sign}${cell.deltaPct}%`;
+}
+
+function formatRatingCounts(counts: GradeStepCell['on']): string {
+  return `felt=${counts.felt} maybe=${counts.maybe} nothing=${counts.nothing} unrated=${counts.unrated}`;
+}
+
+function formatCellLine(cell: GradeStepCell): string {
+  const onLatency =
+    cell.medianFeltLatencyOnMs === null
+      ? '—'
+      : `${cell.medianFeltLatencyOnMs}ms`;
+  const offLatency =
+    cell.medianFeltLatencyOffMs === null
+      ? '—'
+      : `${cell.medianFeltLatencyOffMs}ms`;
+
+  return [
+    `${formatDeltaLabel(cell)}:`,
+    `on ${formatRatingCounts(cell.on)}`,
+    `| off ${formatRatingCounts(cell.off)}`,
+    `| median felt on=${onLatency} off=${offLatency}`,
+  ].join(' ');
+}
+
+function formatShamLine(report: ProbeReport): string {
+  const { sham } = report;
+  const rateText =
+    sham.rate === null ? '—' : `${Math.round(sham.rate * 100)}%`;
+  const voidSuffix = sham.voidsSubjective ? ' — voids subjective ladder' : '';
+
+  return `Sham: ${sham.falsePositives}/${sham.trials} false positives (${rateText})${voidSuffix}`;
+}
 
 export function toTraceJsonl(events: ProbeEvent[]): string {
   return events.map((event) => JSON.stringify(event)).join('\n') + '\n';
@@ -29,17 +65,26 @@ export function parseTraceJsonl(text: string): ProbeEvent[] {
 }
 
 export function formatProbeReport(report: ProbeReport): string {
-  const lines: string[] = [
-    'Draft-grade perceptibility (#24)',
-    '',
-    report.recommendedNote,
+  const lines: string[] = ['Draft-grade perceptibility (#24)', ''];
+
+  if (report.recommendedDeadBandPct !== null) {
+    lines.push(`Dead-band: ${report.recommendedDeadBandPct}%`);
+  }
+  lines.push(report.recommendedNote, '', formatShamLine(report));
+
+  if (report.cells.length > 0) {
+    lines.push('');
+    lines.push(...report.cells.map(formatCellLine));
+  }
+
+  lines.push(
     '',
     `Lost writes: ${
       report.lostWriteSeqs.length === 0
         ? 'none'
         : report.lostWriteSeqs.join(', ')
     }`,
-  ];
+  );
 
   return lines.join('\n');
 }
