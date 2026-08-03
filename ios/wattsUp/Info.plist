@@ -57,12 +57,12 @@
       <key>NSAllowsLocalNetworking</key>
       <true/>
     </dict>
+    <key>NSBluetoothAlwaysUsageDescription</key>
+    <string>Allow wattsUp to connect to your indoor trainer.</string>
     <key>NSBonjourServices</key>
     <array>
       <string>_expo._tcp</string>
     </array>
-    <key>NSBluetoothAlwaysUsageDescription</key>
-    <string>Allow wattsUp to connect to your indoor trainer.</string>
     <key>NSCameraUsageDescription</key>
     <string>Allow $(PRODUCT_NAME) to access your camera</string>
     <key>NSLocalNetworkUsageDescription</key>
@@ -77,6 +77,10 @@
     </array>
     <key>RCTNewArchEnabled</key>
     <true/>
+    <key>UIBackgroundModes</key>
+    <array>
+      <string>bluetooth-central</string>
+    </array>
     <key>UILaunchStoryboardName</key>
     <string>SplashScreen</string>
     <key>UIRequiredDeviceCapabilities</key>

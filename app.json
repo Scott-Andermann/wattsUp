@@ -34,7 +34,7 @@
           "image": "./assets/images/wattsUpIcon.png",
           "imageWidth": 200,
           "resizeMode": "contain",
-          "backgroundColor": "#ffffff"
+          "backgroundColor": "#10171F"
         }
       ],
       "@react-native-firebase/app",
