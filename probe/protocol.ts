@@ -41,6 +41,9 @@ export const DEFAULT_PROBE_CONFIG: ProbeConfig = {
 export function buildProbeProtocol(
   config: ProbeConfig = DEFAULT_PROBE_CONFIG,
 ): ProbeStep[] {
+  const steps: ProbeStep[] = [];
+  let t = 0;
+
   const sim = (gradePct: number, cw: number) => ({
     windSpeedMps: 0,
     gradePct,
@@ -48,20 +51,62 @@ export function buildProbeProtocol(
     cw,
   });
 
-  return [
-    {
-      atMs: 0,
-      phase: 'warmup',
-      params: sim(config.baselineGradePct, config.baselineCw),
-      cue: 'Spin up to ~40 km/h in a gear you can hold. Nothing measured yet.',
-    },
-    {
-      atMs: config.warmupMs,
-      phase: 'release',
-      params: { ...sim(0, config.baselineCw), windSpeedMps: 0.001 },
-      cue: 'Done. Spin down.',
-    },
-  ];
+  steps.push({
+    atMs: t,
+    phase: 'warmup',
+    params: sim(config.baselineGradePct, config.baselineCw),
+    cue: 'Spin up to ~40 km/h in a gear you can hold. Nothing measured yet.',
+  });
+  t += config.warmupMs;
+
+  for (const deltaPct of config.deltaPcts) {
+    // pairsPerDirection times: plus on/off, then minus on/off, repeated.
+    for (let i = 0; i < config.pairsPerDirection; i++) {
+      for (const direction of ['plus', 'minus'] as const) {
+        const signed = direction === 'plus' ? deltaPct : -deltaPct;
+        steps.push({
+          atMs: t,
+          phase: 'gradeStep',
+          params: sim(signed, config.baselineCw),
+          cue: `Grade ${signed > 0 ? '+' : ''}${signed}% — tap FELT IT, then rate.`,
+          ask: 'feltAndRate',
+          trial: { kind: 'grade', deltaPct, direction, leg: 'on' },
+        });
+        t += config.holdMs;
+
+        steps.push({
+          atMs: t,
+          phase: 'gradeStep',
+          params: sim(config.baselineGradePct, config.baselineCw),
+          cue: `Back to ${config.baselineGradePct}% — tap FELT IT, then rate.`,
+          ask: 'feltAndRate',
+          trial: { kind: 'grade', deltaPct, direction, leg: 'off' },
+        });
+        t += config.holdMs;
+      }
+    }
+
+    const shamCw = config.shamCw;
+    // Off-leg always leaves grade 0 + baselineCw, so shamCw always differs.
+    steps.push({
+      atMs: t,
+      phase: 'sham',
+      params: sim(0, shamCw),
+      cue: 'Hold steady — tap FELT IT if anything changes, then rate.',
+      ask: 'feltAndRate',
+      trial: { kind: 'sham' },
+    });
+    t += config.holdMs;
+  }
+
+  steps.push({
+    atMs: t,
+    phase: 'release',
+    params: sim(0, config.baselineCw),
+    cue: 'Done. Spin down.',
+  });
+
+  return steps;
 }
 
 export function probeDurationMs(
