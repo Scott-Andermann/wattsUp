@@ -38,9 +38,13 @@ describe('buildProbeProtocol', () => {
   });
 
   it('uses ascending delta blocks 0.5, 0.75, 1.0', () => {
-    const deltas = stepsIn(buildProbeProtocol(), 'gradeStep')
-      .filter((s) => s.trial?.kind === 'grade' && s.trial.leg === 'on')
-      .map((s) => (s.trial!.kind === 'grade' ? s.trial.deltaPct : -1));
+    const deltas = stepsIn(buildProbeProtocol(), 'gradeStep').flatMap((s) => {
+      const trial = s.trial;
+      if (trial?.kind === 'grade' && trial.leg === 'on') {
+        return [trial.deltaPct];
+      }
+      return [];
+    });
     // 2 plus + 2 minus ons per block × 3 blocks
     expect(deltas).toEqual([
       0.5, 0.5, 0.5, 0.5, 0.75, 0.75, 0.75, 0.75, 1.0, 1.0, 1.0, 1.0,
@@ -48,14 +52,19 @@ describe('buildProbeProtocol', () => {
   });
 
   it('alternates plus/minus pairs within a block, starting with plus', () => {
-    const firstBlockOns = stepsIn(buildProbeProtocol(), 'gradeStep')
-      .filter(
-        (s) =>
-          s.trial?.kind === 'grade' &&
-          s.trial.leg === 'on' &&
-          s.trial.deltaPct === 0.5,
-      )
-      .map((s) => (s.trial!.kind === 'grade' ? s.trial.direction : null));
+    const firstBlockOns = stepsIn(buildProbeProtocol(), 'gradeStep').flatMap(
+      (s) => {
+        const trial = s.trial;
+        if (
+          trial?.kind === 'grade' &&
+          trial.leg === 'on' &&
+          trial.deltaPct === 0.5
+        ) {
+          return [trial.direction];
+        }
+        return [];
+      },
+    );
     expect(firstBlockOns).toEqual(['plus', 'minus', 'plus', 'minus']);
   });
 

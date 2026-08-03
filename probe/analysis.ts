@@ -50,14 +50,10 @@ function recommendDeadBand(
   const deltas = [...new Set(cells.map((c) => c.deltaPct))].sort((a, b) => a - b);
 
   for (const delta of deltas) {
-    const plus = cells.find((c) => c.deltaPct === delta && c.direction === 'plus');
-    const minus = cells.find((c) => c.deltaPct === delta && c.direction === 'minus');
-    if (
-      plus &&
-      minus &&
-      isClearOnLeg(plus.on) &&
-      isClearOnLeg(minus.on)
-    ) {
+    const hasClearOnLeg = cells.some(
+      (c) => c.deltaPct === delta && isClearOnLeg(c.on),
+    );
+    if (hasClearOnLeg) {
       return {
         pct: delta,
         note: `Lowest clear on-leg rung is ${delta}%; write when |Δg| ≥ ${delta}%.`,

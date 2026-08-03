@@ -126,4 +126,30 @@ describe('analyseProbeTrace — dead-band recommendation', () => {
     expect(report.recommendedDeadBandPct).toBe(0.5);
     expect(report.recommendedNote).toMatch(/0\.5/);
   });
+
+  it('recommends delta when only one direction is clear on-leg', () => {
+    const on = (
+      deltaPct: number,
+      direction: 'plus' | 'minus',
+    ): {
+      kind: 'grade';
+      deltaPct: number;
+      direction: 'plus' | 'minus';
+      leg: 'on';
+    } => ({ kind: 'grade', deltaPct, direction, leg: 'on' });
+
+    const events = [
+      write(0, 0, 'warmup', sim(0)),
+      write(1000, 1, 'gradeStep', sim(0.5), on(0.5, 'plus')),
+      rating(1100, 1, 'felt'),
+      write(2000, 2, 'gradeStep', sim(0.5), on(0.5, 'plus')),
+      rating(2100, 2, 'felt'),
+      write(3000, 3, 'gradeStep', sim(-0.5), on(0.5, 'minus')),
+      rating(3100, 3, 'maybe'),
+      write(4000, 4, 'gradeStep', sim(-0.5), on(0.5, 'minus')),
+      rating(4100, 4, 'maybe'),
+    ];
+
+    expect(analyseProbeTrace(events).recommendedDeadBandPct).toBe(0.5);
+  });
 });
