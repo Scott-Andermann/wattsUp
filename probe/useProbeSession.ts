@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { ProbeSession, type ProbeSessionState } from './ProbeSession';
 import { formatProbeReport, toTraceJsonl } from './trace';
-import type { SpikeRating } from './types';
+import type { PerceptibilityRating } from './types';
 
 const TRACE_DIR = 'ftms-probe';
 
@@ -40,7 +40,7 @@ export function useProbeSession() {
   /**
    * Persist the trace and hand back the summary. The raw JSONL stays in the
    * app's document directory; the summary is the part meant to be pasted onto
-   * issue #6.
+   * issue #24.
    */
   const save = useCallback((): { path: string; summary: string } => {
     const directory = new Directory(Paths.document, TRACE_DIR);
@@ -60,7 +60,10 @@ export function useProbeSession() {
     start,
     save,
     felt: useCallback(() => session.felt(), [session]),
-    rate: useCallback((value: SpikeRating) => session.rate(value), [session]),
+    rate: useCallback(
+      (value: PerceptibilityRating) => session.rate(value),
+      [session],
+    ),
     abort: useCallback(() => session.abort(), [session]),
   };
 }

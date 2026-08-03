@@ -3,7 +3,7 @@
  *
  * This deliberately does not go through `TrainerDevice` or `SensorRegistry`:
  * those clamp `cw` to `SIM_CW_KG_PER_M` and hide the control-point round trip,
- * and both are exactly what issue #6 needs to see. The session owns its own
+ * and both are exactly what issue #24 needs to see. The session owns its own
  * GATT connection and writes opcode 0x11 itself. A trainer accepts one central
  * at a time, so the caller must disconnect the registry first.
  *
@@ -37,7 +37,7 @@ import type {
   ProbePhaseId,
   ProbeReport,
   ProbeStep,
-  SpikeRating,
+  PerceptibilityRating,
 } from './types';
 
 export type ProbeStatus =
@@ -56,7 +56,7 @@ export interface ProbeSessionState {
   stepCount: number;
   /** The rider owes a FELT IT tap for the write in force. */
   awaitingFelt: boolean;
-  /** The rider owes a deceleration rating for the spike in force. */
+  /** The rider owes a perceptibility rating for the step in force. */
   awaitingRating: boolean;
   writes: number;
   writeErrors: number;
@@ -105,10 +105,7 @@ export class ProbeSession {
   private timer: ReturnType<typeof setTimeout> | null = null;
   /** The write the rider is currently being asked to react to. */
   private askSeq: number | null = null;
-  /**
-   * Tracked apart from `askSeq` because a rating outlives its spike, and by
-   * the time it arrives `askSeq` may have moved on to the release.
-   */
+  /** The write the rider is being asked to rate. */
   private ratingSeq: number | null = null;
 
   subscribe(listener: Listener): () => void {
@@ -204,7 +201,7 @@ export class ProbeSession {
     this.patch({ awaitingFelt: false });
   }
 
-  rate(value: SpikeRating): void {
+  rate(value: PerceptibilityRating): void {
     if (this.ratingSeq === null || !this.state.awaitingRating) return;
     this.record({
       t: this.elapsed(),
@@ -281,13 +278,11 @@ export class ProbeSession {
       phase: step.phase,
       params: step.params,
       payload,
-      ...(step.rungMs === undefined ? {} : { rungMs: step.rungMs }),
+      ...(step.trial === undefined ? {} : { trial: step.trial }),
     });
 
-    if (step.ask) {
-      this.askSeq = seq;
-    }
     if (step.ask === 'feltAndRate') {
+      this.askSeq = seq;
       this.ratingSeq = seq;
     }
     this.patch({
@@ -295,14 +290,8 @@ export class ProbeSession {
       cue: step.cue,
       stepIndex: index + 1,
       writes: this.state.writes + 1,
-      awaitingFelt: step.ask !== undefined,
-      // A rating outlives its spike: asking for one at 14 % with the legs full
-      // gets a worse answer. It stands through the release and settle, and
-      // lapses when the spike phase ends.
-      awaitingRating:
-        step.ask === 'feltAndRate'
-          ? true
-          : step.phase === 'gradeSpike' && this.state.awaitingRating,
+      awaitingFelt: step.ask === 'feltAndRate',
+      awaitingRating: step.ask === 'feltAndRate',
     });
 
     const startedAt = now();

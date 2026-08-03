@@ -1,11 +1,10 @@
 /**
- * Dev-only harness for issue #6: does a real trainer honour a grade spike and
- * a `cw` change fast enough to carry the racing design?
+ * Dev-only harness for issue #24: how small a grade step is perceptible at
+ * crit speed on this hardware?
  *
  * Deliberately outside the ride pipeline. It writes opcode 0x11 straight at
  * the control point on its own GATT connection — no `game/`, no reducer, no
- * `SensorRegistry`. Delete this route with `probe/` once the numbers are in
- * `docs/research/ftms-trainer-response.md`.
+ * `SensorRegistry`. Delete this route with `probe/` once the numbers are in.
  */
 
 import { useRouter } from 'expo-router';
@@ -23,14 +22,14 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { HUD, HUD_MONO } from '@/constants/hud';
-import { DEFAULT_PROBE_CONFIG, probeDurationMs } from '@/probe/protocol';
+import { probeDurationMs } from '@/probe/protocol';
 import { useProbeSession } from '@/probe/useProbeSession';
-import type { SpikeRating } from '@/probe/types';
+import type { PerceptibilityRating } from '@/probe/types';
 import { SensorRegistry } from '@/services/sensors/SensorRegistry';
 import { loadLastDevice } from '@/services/sensors/persistence';
 import type { PersistedDevice } from '@/utilities/types';
 
-const RATINGS: SpikeRating[] = ['decisive', 'mushy', 'nothing'];
+const RATINGS: PerceptibilityRating[] = ['felt', 'maybe', 'nothing'];
 
 function clock(ms: number): string {
   const total = Math.floor(ms / 1000);
@@ -83,8 +82,8 @@ export default function FtmsProbeScreen() {
       ]}
     >
       <View style={styles.header}>
-        <Text style={styles.kicker}>Dev · issue #6</Text>
-        <Text style={styles.title}>FTMS response probe</Text>
+        <Text style={styles.kicker}>Dev · issue #24</Text>
+        <Text style={styles.title}>Draft-grade perceptibility probe</Text>
         <Pressable onPress={() => router.back()} hitSlop={12}>
           <Text style={styles.link}>Close</Text>
         </Pressable>
@@ -98,7 +97,7 @@ export default function FtmsProbeScreen() {
               : 'No saved trainer. Pair one in Settings first.'}
           </Text>
           <Text style={styles.muted}>
-            {`About ${Math.round(probeDurationMs() / 60000)} minutes on the bike. Warm up, then hold race pace throughout. Grade spikes to ${DEFAULT_PROBE_CONFIG.spikeGradePct}% — stay seated and hold the bars.`}
+            {`About ${Math.round(probeDurationMs() / 60000)} minutes on the bike. Spin up to ~40 km/h, then hold steady. Sub-percent grade steps (0.5–1.0 %) in both directions — tap FELT IT and rate each change.`}
           </Text>
 
           <View style={styles.field}>

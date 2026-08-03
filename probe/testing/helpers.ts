@@ -4,7 +4,12 @@ import type { SimulationParameters } from '@/services/ble/ftmsControl';
 import { setSimulationParameters } from '@/services/ble/ftmsControl';
 
 import { DEFAULT_PROBE_CONFIG } from '../protocol';
-import type { ProbeEvent, ProbePhaseId, SpikeRating } from '../types';
+import type {
+  PerceptibilityRating,
+  ProbeEvent,
+  ProbePhaseId,
+  StepTrial,
+} from '../types';
 
 export function sim(
   gradePct: number,
@@ -23,7 +28,7 @@ export function write(
   seq: number,
   phase: ProbePhaseId,
   params: SimulationParameters,
-  rungMs?: number,
+  trial?: StepTrial,
 ): ProbeEvent {
   return {
     t,
@@ -32,7 +37,7 @@ export function write(
     phase,
     params,
     payload: setSimulationParameters(params),
-    ...(rungMs === undefined ? {} : { rungMs }),
+    ...(trial === undefined ? {} : { trial }),
   };
 }
 
@@ -53,7 +58,11 @@ export function felt(t: number, seq: number): ProbeEvent {
   return { t, kind: 'felt', seq };
 }
 
-export function rating(t: number, seq: number, value: SpikeRating): ProbeEvent {
+export function rating(
+  t: number,
+  seq: number,
+  value: PerceptibilityRating,
+): ProbeEvent {
   return { t, kind: 'rating', seq, value };
 }
 
