@@ -48,6 +48,12 @@ Protocol and analysis rationale in
    [Draft scaling factor](#draft-scaling-factor) — one tunable gain, κ=1 recovers pure
    physics, model/gap/HUD stay at κ=1 so decision 2's single kernel is untouched.
 
+7. **κ is settled by racing, under blind conditions, on a falsifiable question.** Runtime
+   value and recorded per ride, or the races are not comparable; κ=1 as control; judged on
+   "can you tell when you lose the wheel without looking at the HUD?" See
+   [Tuning κ in the first races](#tuning-κ-in-the-first-races). The sham result in this probe
+   is the standing warning — a dial the rider can see is a dial the rider will rationalise.
+
 ---
 
 ## Raw result
@@ -259,12 +265,48 @@ why the recommendation is 1.5–2.0 and not 4.
 
 4. **Non-goals.** Held: no `cw` retest, no second trainer, no draft write path implemented here.
 
+## Tuning κ in the first races
+
+κ is sized here, not measured. It is settled by riding, and the ride that settles it is a feel
+comparison against a bot — **not** a re-run of this ladder. The threshold is already good enough
+to size the dead-band, and κ makes the exact figure non-critical, so sharpening 0.5 % vs 0.75 %
+buys little.
+
+Three things must be true before the first tuning race, or the sessions are not comparable to
+each other and the exercise evaporates:
+
+1. **κ is a runtime value, not a `const`.** Settings → Devices alongside the simulated trainer,
+   `__DEV__` only. Deliberately **not** a user-facing slider — a shipped κ control is a
+   difficulty setting in disguise, and nothing in #22 or #11 asks for one.
+
+2. **κ is recorded in the ride commit.** `buildRideCommit` builds from reducer state, so κ has
+   to live in that state to reach the record. One number. Without it, race *n* and race *n+1*
+   are unrelated data points and no comparison is possible after the fact — which is the whole
+   reason to tune across races rather than within one.
+
+3. **Ride κ = 1 / 1.5 / 2.0, with κ = 1 as the control.** Without a control the middle value
+   wins by default. Expect the control to feel like **no trainer-side draft at all** across much
+   of the race: at κ = 1 the term only clears the 0.5 % dead-band above ~35 km/h at 35 % shelter
+   (**Calculated**, table above). That is the finding, not a bug — record it as the baseline
+   rather than debugging it.
+
+### Blind, and on a falsifiable question
+
+The sham result in this very probe is what an 8 s expectancy metronome does to a motivated
+rider: 2/3 false positives from someone who was, by the ladder's own ordering, discriminating
+correctly. That rider is the same person who will be turning the κ knob, in a race, while
+knowing which way it points. **A dial you can see is a dial you will rationalise.**
+
+- **Preset κ per race; do not adjust mid-ride.** Rank the races afterward.
+- **Judge on "can you tell when you lose the wheel without looking at the HUD?"** — not on "does
+  it feel like a draft", which has no answer. Detectability and gradation are exactly what κ
+  buys, and that question has a yes/no.
+- **Expect ~3 s of lag in the answer** (**Measured**, latency table above). Losing the wheel
+  will not register as an event; it registers as the load having changed, seconds late. Judging
+  κ on immediacy would be judging it on something the actuator cannot deliver at any gain.
+
 ## Follow-ons
 
-- **Tuning ride for κ**, not a re-run of this ladder. The threshold is good enough to size the
-  dead-band, and κ makes the exact figure non-critical — a re-ride to sharpen 0.5 % vs 0.75 %
-  buys little. What is worth an hour is riding κ = 1 / 1.5 / 2.0 blind against a bot and
-  picking by feel.
 - **If the ladder is ever re-run**, fix the sham: ~30 % sham rate, shams interleaved at random
   rather than always block-terminal, ≥12 s holds so actuation settles, and replace the
   `rate > 0.5` gate in `probe/analysis.ts` with a hit-rate-vs-false-alarm comparison per rung.
