@@ -4,10 +4,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 const mockCommitOutcome = jest.fn().mockResolvedValue(undefined);
 const mockCommitRecords = jest.fn().mockResolvedValue(undefined);
+const mockSaveCourseRecordDelta = jest.fn().mockResolvedValue(undefined);
 
 jest.mock("@/services/effortRecords", () => ({
   commitRideOutcome: (...args: unknown[]) => mockCommitOutcome(...args),
   commitRideRecords: (...args: unknown[]) => mockCommitRecords(...args),
+  saveCourseRecordDelta: (...args: unknown[]) =>
+    mockSaveCourseRecordDelta(...args),
 }));
 
 const mockCommitCourseRecords = jest.fn().mockResolvedValue({
@@ -95,6 +98,7 @@ beforeEach(() => {
   mockCommitRecords.mockClear();
   mockCommitCourseRecords.mockClear();
   mockSaveRideSamples.mockClear();
+  mockSaveCourseRecordDelta.mockClear();
 });
 
 afterEach(() => {
@@ -265,5 +269,42 @@ describe("useCourseSession", () => {
 
     expect(result.current.commitStatus).toBe("saved");
     expect(result.current.recordDelta).toBeNull();
+    expect(mockSaveCourseRecordDelta).not.toHaveBeenCalled();
+  });
+
+  it("writes the course record delta to the outcome after the record fold", async () => {
+    const { result } = await renderHook(
+      () => useCourseSession(tick(200), course, {}),
+      { wrapper },
+    );
+    await flushProfileQuery();
+    await advance(3);
+
+    await act(async () => {
+      result.current.end();
+    });
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(mockCommitCourseRecords).toHaveBeenCalledTimes(1);
+    expect(mockSaveCourseRecordDelta).toHaveBeenCalledTimes(1);
+    // The delta lands on the same ride document the fold attributed the record
+    // to, and only after the fold resolved.
+    expect(mockSaveCourseRecordDelta.mock.calls[0][0]).toBe(
+      mockCommitCourseRecords.mock.calls[0][0],
+    );
+    expect(mockSaveCourseRecordDelta.mock.calls[0][1]).toEqual({
+      finishTimeIsPR: true,
+      previousFinishTimeSec: null,
+      segmentPRs: [],
+    });
+    expect(result.current.recordDelta).toEqual({
+      finishTimeIsPR: true,
+      previousFinishTimeSec: null,
+      segmentPRs: [],
+    });
   });
 });
