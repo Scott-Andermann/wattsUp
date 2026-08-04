@@ -506,6 +506,18 @@ export type StoredRideOutcome = RideOutcome & {
    * distance at all. Always written for new rides.
    */
   distanceM?: number;
+  /**
+   * Effort-set records this ride set, frozen at commit time. Stored rather
+   * than looked up so a medal survives the record being beaten later.
+   * Absent on every ride committed before this field existed.
+   */
+  records?: RideCommitRecord[];
+  /**
+   * Course records this ride set. Written by `saveCourseRecordDelta` after the
+   * outcome itself, because the delta is only known once the ride has been
+   * folded into the course's record document.
+   */
+  courseRecord?: CourseRecordDelta;
   /** Present only on a course ride. */
   courseResult?: CourseResult;
 };

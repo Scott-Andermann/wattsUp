@@ -2,6 +2,7 @@ import firestore from '@react-native-firebase/firestore';
 
 import { userDoc } from '@/services/userDoc';
 import type {
+  CourseRecordDelta,
   CourseResult,
   RideCommit,
   RideOutcome,
@@ -99,6 +100,7 @@ export const commitRideOutcome = async (commit: RideCommit): Promise<void> => {
     distanceM: commit.distanceM,
     endReason: commit.endReason,
     freeRide: commit.freeRide,
+    records: commit.records,
   };
 
   if (commit.courseResult) {
@@ -138,4 +140,21 @@ export const loadRideOutcome = async (
   const snapshot = await userDoc().collection('rideOutcomes').doc(rideId).get();
   if (!snapshot.exists()) return null;
   return snapshot.data() as StoredRideOutcome;
+};
+
+/**
+ * Attach the course records this ride set to its outcome document.
+ *
+ * A second write rather than a field on the payload: the delta only exists
+ * once `commitCourseRecords` has folded the ride into the course's record
+ * document, which happens after the outcome is already saved.
+ */
+export const saveCourseRecordDelta = async (
+  rideId: string,
+  delta: CourseRecordDelta,
+): Promise<void> => {
+  await userDoc()
+    .collection('rideOutcomes')
+    .doc(rideId)
+    .set({ courseRecord: delta }, { merge: true });
 };

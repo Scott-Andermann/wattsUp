@@ -27,7 +27,7 @@ import { useRideClock } from '@/hooks/useRideClock';
 import { saveSamplesQuietly, useRideRecorder } from '@/hooks/useRideRecorder';
 import type { CommitStatus } from '@/hooks/useRideSession';
 import { commitCourseRecords } from '@/services/courseRecords';
-import { commitRideOutcome, commitRideRecords } from '@/services/effortRecords';
+import { commitRideOutcome, commitRideRecords, saveCourseRecordDelta } from '@/services/effortRecords';
 import { getUserProfile } from '@/services/firestore';
 import type {
   Course,
@@ -208,7 +208,9 @@ export function useCourseSession(
     // Records are supplementary, like samples: by the time this runs the ride
     // is already saved, so a failure here must not report it as lost.
     try {
-      setRecordDelta(await commitCourseRecords(rideId, result));
+      const delta = await commitCourseRecords(rideId, result);
+      setRecordDelta(delta);
+      await saveCourseRecordDelta(rideId, delta);
     } catch (e) {
       console.error('Failed to save course records', e);
       setRecordDelta(null);
