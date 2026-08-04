@@ -6,6 +6,13 @@ import RaceRideScreen from "@/app/raceRide";
 import { RACE_FIELD_SIZE, RACE_LAPS } from "@/game/raceFormat";
 import type { SensorTick } from "@/utilities/types";
 
+// The gate tones play through expo-audio, whose native module has no jest
+// runtime. The screen only needs the hook's audio calls to be inert.
+jest.mock("expo-audio", () => ({
+  useAudioPlayer: () => ({ play: jest.fn(), seekTo: jest.fn() }),
+  setAudioModeAsync: jest.fn(),
+}));
+
 // React Query batches subscriber notifications via a scheduled macrotask by
 // default, which can land outside any act() scope in tests and flakes a
 // "not wrapped in act" warning. Making notifications synchronous is

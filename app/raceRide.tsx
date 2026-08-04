@@ -21,11 +21,13 @@ import {
   updateAhead,
   updateLeader,
 } from "@/components/race/gap";
+import { GateCue } from "@/components/race/GateCue";
 import { RaceDots } from "@/components/race/RaceDots";
 import { RaceHud } from "@/components/race/RaceHud";
 import { RaceMap } from "@/components/race/RaceMap";
 import { ConfirmExit } from "@/components/ride/ConfirmExit";
 import { HUD, HUD_MONO } from "@/constants/hud";
+import { useGateAudio } from "@/hooks/useGateAudio";
 import { buildRaceCommit } from "@/game/raceCommit";
 import { mpsToKph, totalMassKg } from "@/game/coursePhysics";
 import { DEFAULT_FTP } from "@/game/defaultWorkout";
@@ -102,7 +104,18 @@ export default function RaceRideScreen() {
     seed: Number(seed ?? 0),
     onSimParameters,
   });
-  const { state, shelter, snapshotRecording, pause, resume } = session;
+  const {
+    state,
+    shelter,
+    wallWrite,
+    gateHeld,
+    gateTargetKph,
+    snapshotRecording,
+    pause,
+    resume,
+  } = session;
+
+  useGateAudio({ wallWrite, gateHeld });
 
   useEffect(() => {
     autoConnect();
@@ -272,6 +285,9 @@ export default function RaceRideScreen() {
             gapAheadS={gapAheadS}
             attackBanner={attackBanner}
           />
+          {gateTargetKph !== null ? (
+            <GateCue targetKph={gateTargetKph} speedKph={mpsToKph(player.speedMps)} />
+          ) : null}
         </View>
       </View>
 
