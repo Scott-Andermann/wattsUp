@@ -18,13 +18,12 @@ export const RACE_FIELD_SIZE = 8;
 export const RACE_SUBSTEP_SEC = 0.1;
 
 /**
- * 36 km/h, deliberately above T1's ceiling. The line sits at the top of the
- * -5% drop, 150 m from the tightest corner and the most braking room on the
- * lap — so the first ten seconds of every race teach braking with the widest
- * margin available. Low-stakes either way: any start speed is scrubbed to T1's
- * ceiling within 150 m.
+ * 30 km/h. The field rolls the neutral zone at this speed and carries it across
+ * the line, so it is one number and not two: an "easy pedal into the start" and
+ * "the speed the race begins at" are the same moment. Low-stakes on the geometry
+ * either way — any start speed is scrubbed to T1's ceiling within 150 m.
  */
-export const ROLLING_START_SPEED_MPS = 10;
+export const ROLLING_START_SPEED_MPS = 30 / 3.6;
 
 export const START_GRID_SPACING_M = 2;
 

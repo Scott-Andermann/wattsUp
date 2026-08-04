@@ -17,7 +17,7 @@ describe("format constants", () => {
     expect(RACE_LAPS).toBe(6);
     expect(RACE_FIELD_SIZE).toBe(8);
     expect(RACE_SUBSTEP_SEC).toBe(0.1);
-    expect(ROLLING_START_SPEED_MPS).toBe(10);
+    expect(ROLLING_START_SPEED_MPS).toBeCloseTo(30 / 3.6, 10);
     expect(START_GRID_SPACING_M).toBe(2);
     expect(PLAYER_GRID_SLOT).toBe(4);
     expect(ATTACK_ROLL_MIN).toBe(0.008);

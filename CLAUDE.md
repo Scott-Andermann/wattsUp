@@ -134,6 +134,9 @@ fails if a citation stops resolving, so update this block in the same commit as 
   `game/raceFormat.ts#RACE_FIELD_SIZE`
 - **rolling start** — the field crosses the line already at speed, staggered single-file
   so drafting is live from the first tick. `game/raceFormat.ts#ROLLING_START_SPEED_MPS`
+- **neutral zone** — the untimed approach to the line: an optional flat warm-up,
+  then a fixed rolling stretch the whole field covers at one speed.
+  `game/neutralZone.ts#NEUTRAL_ROLLOUT_SEC`
 - **grid slot** — a rider's 1-based place in that stagger; the player's is fixed mid-pack.
   `game/raceFormat.ts#PLAYER_GRID_SLOT`
 - **braking zone** — the stretch before a corner where the model caps speed, stretched
