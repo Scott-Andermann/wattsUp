@@ -52,6 +52,14 @@ Confidence labels match the sibling docs:
    Details below. Hybrid (model always + grade write above a perceptibility dead-band) is the
    practical packaging of (1)–(4).
 
+7. **Scale the written draft term by a tuned gain κ; do not ship pure physics.** #24 measured
+   0.75 % as the lowest clearly perceptible grade step and 0.5 % as threshold
+   (**Measured**, [`draft-grade-perceptibility.md`](./draft-grade-perceptibility.md)). At κ=1
+   the full shelter range at 40 km/h is ~0.95 % — about **one** just-noticeable step — and
+   nothing at all below ~33 km/h, so physics-faithful draft is a binary rather than a gradient.
+   Write \(\kappa\cdot\Delta g_\text{draft}\) with κ ≈ 1.5–2.0, clamped at ~2 %; keep the model
+   half at κ=1 so gap, HUD, bots and virtual speed stay on the one kernel.
+
 ---
 
 ## Background (why cw is dead here)
@@ -185,8 +193,10 @@ write rate / lead-term machinery — draft chatter must not starve spike enter/r
 (b) ~1.7 s latency means gap-driven \(\Delta g\) must be low-passed or the legs lag the HUD;
 (c) release jitter on the spike (**Measured** spread) already hurts exit sprints — draft
 should not amplify grade write traffic in the braking window. Mitigations: dead-band
-(~0.2–0.3 % ≈ 20–30 W at 40 km/h), quantize, suppress identical payloads, **priority to
-spike**, optionally force \(\Delta g_\text{draft}=0\) while the predictive brake is armed.
+(**0.5 % ≈ 50 W at 40 km/h** — **Measured**, #24; the ~0.2–0.3 % originally guessed here is
+below the bottom of the ladder and would spend write budget on imperceptible changes),
+quantize to 0.25 %, suppress identical payloads, **priority to spike**, optionally force
+\(\Delta g_\text{draft}=0\) while the predictive brake is armed.
 
 **Verdict: keep — primary felt actuator.** This is decision 5's named fallback with the
 speed-scaling problem solved.
@@ -267,10 +277,12 @@ same architectural reasons as ERG.
    \mathrm{grade}_\text{wire}
    = \mathrm{grade}_\text{terrain}
    + \Delta g_\text{spike}(\text{lead-armed})
-   + \Delta g_\text{draft}(v, s)
+   + \operatorname{clamp}\!\big(\kappa\cdot\Delta g_\text{draft}(v, s),\,-2\%,\,0\big)
    \]
-   where \(\Delta g_\text{draft}\) matches model aero savings via \(\propto v^2\), dead-banded
-   and rate-limited, spike-priority.
+   where \(\Delta g_\text{draft}\) matches model aero savings via \(\propto v^2\), κ ≈ 1.5–2.0
+   is the feel gain (**not** applied to the model half — see #24), dead-banded at 0.5 % and
+   rate-limited, spike-priority. Low-pass it: #24 measured ~3 s to recognition with no
+   dependence on step size, so draft reads as ambient load, never as an event.
 
 3. **Do not** write drafted `cw`. Do not probe for `cw` support at runtime (impossible per
    FTMS). Assume ignored.
@@ -330,9 +342,14 @@ buried on this hardware.
 
 ## Open questions / follow-on measurements
 
-- **Perceptibility / dead-band of ~0.5–1 % grade steps** while pedalling at ~40 km/h on this
-  KICKR — watts say yes; trainer internal ramps may smear small steps (**Unknown**). A short
-  on/off grade-offset ride (not a `cw` re-test) would set the hybrid threshold.
+- ~~**Perceptibility / dead-band of ~0.5–1 % grade steps**~~ — **answered**
+  ([#24](https://github.com/Scott-Andermann/wattsUp/issues/24),
+  [`draft-grade-perceptibility.md`](./draft-grade-perceptibility.md)): 0.75 % clear, 0.5 % at
+  threshold, dead-band 0.5 %. Trainer ramps do **not** smear the steps. Opened a new question in
+  their place — the perceptible range is so narrow that pure physics gives a binary, hence the
+  κ gain in summary item 7.
+- **Value of κ.** 1.5–2.0 is a sizing estimate, not a measurement. Needs a blind feel ride
+  against a bot, not another threshold ladder.
 - **Whether draft \(\Delta g\) should track virtual speed or Indoor Bike Data speed** when the
   two diverge (flywheel-derived speed **Measured**; virtual speed is the kernel).
 - **Spike window policy:** zero vs additive draft during armed brake — feel preference, not
