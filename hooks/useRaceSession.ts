@@ -76,6 +76,14 @@ export interface RaceSimParameters {
   windSpeedMps: number;
 }
 
+/** Flat road, no wind: the sim snapshot every neutral/flat write is built on. */
+export const FLAT_SIM_PARAMS: RaceSimParameters = {
+  gradePct: 0,
+  crr: SIM_CRR,
+  cw: SIM_CW_KG_PER_M,
+  windSpeedMps: 0,
+};
+
 export interface UseRaceSessionOptions {
   playerFtp: number;
   massKg: number;
@@ -84,6 +92,11 @@ export interface UseRaceSessionOptions {
   draftGainKappa?: number;
   /** Absent in tests and on a dumb trainer. */
   onSimParameters?: (params: RaceSimParameters) => void;
+  /**
+   * False while the rider is still warming up. The race must not advance and
+   * must not touch the trainer's grade before the screen hands over.
+   */
+  enabled?: boolean;
 }
 
 export interface RaceSession {
@@ -116,6 +129,7 @@ export function useRaceSession(
   opts: UseRaceSessionOptions,
 ): RaceSession {
   const { playerFtp, massKg, difficulty, seed, onSimParameters } = opts;
+  const enabled = opts.enabled ?? true;
   const kappa = opts.draftGainKappa ?? DEFAULT_DRAFT_GAIN_KAPPA;
 
   const [state, dispatch] = useReducer(
@@ -138,7 +152,7 @@ export function useRaceSession(
   const recorder = useRideRecorder();
   const pendingSample = useRef<{ tick: ResolvedTick; dt: number } | null>(null);
 
-  useRideClock(lastTick, !ended, (tick, dt) => {
+  useRideClock(lastTick, enabled && !ended, (tick, dt) => {
     // Held rather than recorded here: the speed a race sample carries is the
     // reducer's, and the reducer has not folded this tick yet. A course ride
     // recomputes its own step instead, which a race cannot — the step is
@@ -170,7 +184,17 @@ export function useRaceSession(
   // The reducer has already folded the latest tick by the time this runs, so
   // the write is computed off the position the model actually reached.
   useEffect(() => {
-    if (ended) return;
+    if (ended || !enabled) return;
+
+    // Neutral is an easy pedal by definition: flat, no corner spike, no draft.
+    // The first real grade write is the terrain under the line itself.
+    if (state.phase === "neutral") {
+      lastDraftPct.current = 0;
+      setShelter(0);
+      setGradePct(0);
+      onSimParameters?.(FLAT_SIM_PARAMS);
+      return;
+    }
 
     const gate = player.gate;
     if (gate === null) releaseLatch.current = null;
@@ -234,12 +258,10 @@ export function useRaceSession(
     // Dedup, indication gating and desired-to-applied reconciliation all live in
     // the BLE layer. This hook writes what it wants and does not rate-limit.
     onSimParameters?.({
-      gradePct: next,
-      crr: SIM_CRR,
-      cw: SIM_CW_KG_PER_M, // pinned — `cw` is not honoured, the grade carries the draft
-      windSpeedMps: 0,
+      ...FLAT_SIM_PARAMS,
+      gradePct: next, // `cw` is pinned flat — the grade carries the draft
     });
-  }, [state, player, onSimParameters, ended]);
+  }, [state, player, onSimParameters, ended, enabled]);
 
   const pause = useCallback(() => dispatch({ type: "pause" }), []);
   const resume = useCallback(() => dispatch({ type: "resume" }), []);

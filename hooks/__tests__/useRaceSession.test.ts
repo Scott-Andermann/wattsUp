@@ -7,6 +7,7 @@ jest.mock("@/services/rideSamples", () => ({
 import { GATE_WALL_GRADE_PCT } from "@/game/speedGates";
 import { mpsToKph } from "@/game/coursePhysics";
 import { DRAFT_MAX_OFFSET_PCT } from "@/game/drafting";
+import { NEUTRAL_ROLLOUT_SEC } from "@/game/neutralZone";
 import { playerRider } from "@/game/raceReducer";
 import { composeRaceGradePct, useRaceSession } from "@/hooks/useRaceSession";
 import type { RaceDifficulty, SensorTick } from "@/utilities/types";
@@ -72,6 +73,61 @@ describe("composeRaceGradePct", () => {
   });
 });
 
+const tick = (watts: number): SensorTick => ({
+  watts,
+  cadence: 90,
+  speedKph: 30,
+  hr: undefined,
+  dt: 1,
+});
+
+/** Advance the ride clock by `seconds`, one tick at a time. */
+async function advance(seconds: number) {
+  for (let i = 0; i < seconds; i++) {
+    await act(async () => {
+      jest.advanceTimersByTime(1000);
+    });
+  }
+}
+
+describe("useRaceSession gating", () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  const opts = (over: Partial<Parameters<typeof useRaceSession>[1]> = {}) => ({
+    playerFtp: 250,
+    massKg: 93,
+    difficulty: "standard" as const,
+    seed: 42,
+    ...over,
+  });
+
+  it("does not advance or write while disabled", async () => {
+    const onSimParameters = jest.fn();
+    const { result } = await renderHook(() =>
+      useRaceSession(tick(200), opts({ enabled: false, onSimParameters })),
+    );
+
+    await advance(5);
+
+    expect(result.current.state.neutralRemainingSec).toBe(NEUTRAL_ROLLOUT_SEC);
+    expect(result.current.state.elapsedSec).toBe(0);
+    expect(onSimParameters).not.toHaveBeenCalled();
+  });
+
+  it("writes a flat grade for the whole neutral", async () => {
+    const onSimParameters = jest.fn();
+    await renderHook(() => useRaceSession(tick(200), opts({ onSimParameters })));
+
+    await advance(3);
+
+    expect(onSimParameters).toHaveBeenCalled();
+    for (const [params] of onSimParameters.mock.calls) {
+      expect(params.gradePct).toBe(0);
+    }
+  });
+});
+
 describe("useRaceSession recording", () => {
   const opts = {
     playerFtp: 250,
@@ -84,7 +140,7 @@ describe("useRaceSession recording", () => {
     ({ watts: 250, ...extra }) as SensorTick;
 
   /** Advance the ride clock by `seconds` one tick at a time. */
-  async function advance(seconds: number) {
+  async function advanceRecording(seconds: number) {
     for (let i = 0; i < seconds; i++) {
       await act(async () => {
         jest.advanceTimersByTime(1000);
@@ -105,7 +161,7 @@ describe("useRaceSession recording", () => {
     const { result } = await renderHook(() =>
       useRaceSession(sensorTick(), opts),
     );
-    await advance(5);
+    await advanceRecording(5);
 
     expect(result.current.snapshotRecording().samples).toHaveLength(5);
   });
@@ -116,7 +172,7 @@ describe("useRaceSession recording", () => {
     const { result } = await renderHook(() =>
       useRaceSession(sensorTick({ speedKph: 99 }), opts),
     );
-    await advance(3);
+    await advanceRecording(3);
 
     const { samples } = result.current.snapshotRecording();
     const player = playerRider(result.current.state);
@@ -131,7 +187,7 @@ describe("useRaceSession recording", () => {
     const { result } = await renderHook(() =>
       useRaceSession(sensorTick({ watts: 210, cadence: 88, hr: 150 }), opts),
     );
-    await advance(2);
+    await advanceRecording(2);
 
     expect(result.current.snapshotRecording().samples[1]).toMatchObject({
       watts: 210,
@@ -144,7 +200,7 @@ describe("useRaceSession recording", () => {
     const { result } = await renderHook(() =>
       useRaceSession(sensorTick(), opts),
     );
-    await advance(4);
+    await advanceRecording(4);
 
     const { samples, distanceM } = result.current.snapshotRecording();
     expect(samples[0].distanceM).toBeGreaterThan(0);
@@ -156,12 +212,12 @@ describe("useRaceSession recording", () => {
     const { result } = await renderHook(() =>
       useRaceSession(sensorTick(), opts),
     );
-    await advance(2);
+    await advanceRecording(2);
 
     await act(async () => {
       result.current.pause();
     });
-    await advance(3);
+    await advanceRecording(3);
 
     expect(result.current.snapshotRecording().samples).toHaveLength(2);
   });

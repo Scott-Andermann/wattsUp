@@ -6,7 +6,7 @@ import {
 import { generateStage } from "@/game/storyGenerator";
 import { defaultBudgetConfig, initBudget } from "@/game/effortBudget";
 import { BASELINE_SKILLS } from "@/game/racingSkills";
-import { RACE_LAPS } from "@/game/raceFormat";
+import { RACE_LAPS, ROLLING_START_SPEED_MPS } from "@/game/raceFormat";
 import type { BotMemory } from "@/game/types";
 import type { RaceRider, RaceState, RideInterval, RideState, Stage } from "@/utilities/types";
 
@@ -88,7 +88,7 @@ export function makeRaceRider(overrides: Partial<RaceRider> = {}): RaceRider {
     skills: BASELINE_SKILLS,
     matchCeiling: 6,
     distanceM: 0,
-    speedMps: 10,
+    speedMps: ROLLING_START_SPEED_MPS,
     watts: 0,
     effort: initBudget(),
     budget: defaultBudgetConfig(ftp),
@@ -111,6 +111,8 @@ export function makeRaceState(overrides: Partial<RaceState> = {}): RaceState {
     rngCursor: 0,
     draftGainKappa: 1,
     massKg: 93,
+    phase: "racing",
+    neutralRemainingSec: 0,
     elapsedSec: 0,
     pausedSec: 0,
     paused: false,

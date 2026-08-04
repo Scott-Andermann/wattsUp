@@ -25,15 +25,23 @@ import { GateCue } from "@/components/race/GateCue";
 import { RaceDots } from "@/components/race/RaceDots";
 import { RaceHud } from "@/components/race/RaceHud";
 import { RaceMap } from "@/components/race/RaceMap";
+import { RaceWarmup } from "@/components/race/RaceWarmup";
 import { ConfirmExit } from "@/components/ride/ConfirmExit";
 import { HUD, HUD_MONO } from "@/constants/hud";
 import { useGateAudio } from "@/hooks/useGateAudio";
 import { buildRaceCommit } from "@/game/raceCommit";
-import { mpsToKph, totalMassKg } from "@/game/coursePhysics";
+import {
+  mpsToKph,
+  totalMassKg,
+} from "@/game/coursePhysics";
 import { DEFAULT_FTP } from "@/game/defaultWorkout";
+import { NEUTRAL_ROLLOUT_SEC, tickWarmup } from "@/game/neutralZone";
 import { RACE_LAPS } from "@/game/raceFormat";
 import { playerRider, standings } from "@/game/raceReducer";
+import { useFreshTick } from "@/hooks/useFreshTick";
+import { useRideClock } from "@/hooks/useRideClock";
 import {
+  FLAT_SIM_PARAMS,
   type RaceSimParameters,
   useRaceSession,
 } from "@/hooks/useRaceSession";
@@ -67,11 +75,16 @@ export default function RaceRideScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { width, height } = useWindowDimensions();
-  const { difficulty, seed } = useLocalSearchParams<{
+  const { difficulty, seed, warmupMin } = useLocalSearchParams<{
     trackId: string;
     difficulty: string;
     seed: string;
+    warmupMin: string;
   }>();
+
+  const warmupSec = Math.max(0, Number(warmupMin ?? 0)) * 60;
+  const [warmupRemainingSec, setWarmupRemainingSec] = useState(warmupSec);
+  const warmingUp = warmupRemainingSec > 0;
 
   const { data: profile } = useQuery({
     queryKey: ["userProfile"],
@@ -90,6 +103,14 @@ export default function RaceRideScreen() {
     setDesiredSim,
   } = useTrainer();
 
+  // The warm-up runs on the same 1 Hz clock as everything else, so a silent
+  // trainer still counts it down rather than stalling the rider on the screen.
+  useRideClock(lastTick, warmingUp, (_tick, dt) => {
+    setWarmupRemainingSec((remaining) => tickWarmup(remaining, dt));
+  });
+
+  const fresh = useFreshTick(lastTick);
+
   const onSimParameters = useCallback(
     (params: RaceSimParameters) => {
       void setDesiredSim(params);
@@ -102,6 +123,7 @@ export default function RaceRideScreen() {
     massKg,
     difficulty: (difficulty as RaceDifficulty) ?? "standard",
     seed: Number(seed ?? 0),
+    enabled: !warmingUp,
     onSimParameters,
   });
   const {
@@ -126,6 +148,13 @@ export default function RaceRideScreen() {
       releaseSim();
     };
   }, [autoConnect, releaseErg, releaseSim]);
+
+  // A warm-up is an easy pedal: whatever grade a previous ride left holding,
+  // flatten it now rather than at the line.
+  useEffect(() => {
+    if (!warmingUp) return;
+    void setDesiredSim(FLAT_SIM_PARAMS);
+  }, [warmingUp, setDesiredSim]);
 
   // `stateRef` keeps the commit effect off `state`, which changes every tick.
   // Ending — completed or abandoned — commits and lands back on the hub.
@@ -225,11 +254,12 @@ export default function RaceRideScreen() {
   );
 
   const attackBanner = useMemo(() => {
+    if (state.phase === "neutral") return null;
     if (!state.liveAttack || state.liveAttack.riderId === "player") return null;
     const elapsed = state.elapsedSec - state.liveAttack.latchedAtSec;
     if (elapsed > 3) return null;
     return "Attack! Shut it down";
-  }, [state.liveAttack, state.elapsedSec]);
+  }, [state.phase, state.liveAttack, state.elapsedSec]);
 
   // Both gaps are seconds at the player's own speed: metres mean nothing to a
   // rider deciding whether a wheel is reachable.
@@ -252,6 +282,23 @@ export default function RaceRideScreen() {
       ],
     );
   };
+
+  if (warmingUp) {
+    return (
+      <View style={[styles.page, { paddingTop: insets.top + 8 }]}>
+        <RaceWarmup
+          remainingSec={warmupRemainingSec}
+          ftp={playerFtp}
+          watts={fresh.watts}
+          cadence={fresh.cadence}
+          speedKph={fresh.speedKph}
+          live={fresh.fresh}
+          onStartRace={() => setWarmupRemainingSec(0)}
+          onLeave={confirmLeave}
+        />
+      </View>
+    );
+  }
 
   return (
     <View style={[styles.page, { paddingTop: insets.top }]}>
@@ -284,6 +331,9 @@ export default function RaceRideScreen() {
             gapLeaderS={gapLeaderS}
             gapAheadS={gapAheadS}
             attackBanner={attackBanner}
+            neutralRemainingSec={
+              state.phase === "neutral" ? state.neutralRemainingSec : null
+            }
           />
           {gateTargetKph !== null ? (
             <GateCue targetKph={gateTargetKph} speedKph={mpsToKph(player.speedMps)} />

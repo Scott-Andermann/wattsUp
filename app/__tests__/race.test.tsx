@@ -1,3 +1,4 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { fireEvent, render } from "@testing-library/react-native";
 import React from "react";
 
@@ -40,6 +41,10 @@ jest.mock("@react-native-async-storage/async-storage", () =>
 );
 
 describe("race setup", () => {
+  beforeEach(async () => {
+    await AsyncStorage.clear();
+    mockRequestRide.mockClear();
+  });
   it("renders the format without importing a reducer", async () => {
     const view = await render(<RaceSetupScreen />);
     expect(view.getByText("The Block")).toBeTruthy();
@@ -65,5 +70,34 @@ describe("race setup", () => {
     );
     const params = mockRequestRide.mock.calls[0][0];
     expect(Number.isFinite(Number(params.seed))).toBe(true);
+  });
+
+  it("offers the four warm-up lengths", async () => {
+    const view = await render(<RaceSetupScreen />);
+    expect(view.getByText("None")).toBeTruthy();
+    expect(view.getByText("3 min")).toBeTruthy();
+    expect(view.getByText("5 min")).toBeTruthy();
+    expect(view.getByText("10 min")).toBeTruthy();
+  });
+
+  it("carries the chosen warm-up as a route param", async () => {
+    const view = await render(<RaceSetupScreen />);
+    await fireEvent.press(view.getByText("5 min"));
+    await fireEvent.press(view.getByText("Start"));
+
+    expect(mockRequestRide).toHaveBeenCalledWith(
+      expect.objectContaining({ warmupMin: "5" }),
+      "/raceRide",
+    );
+  });
+
+  it("defaults to no warm-up", async () => {
+    const view = await render(<RaceSetupScreen />);
+    await fireEvent.press(view.getByText("Start"));
+
+    expect(mockRequestRide).toHaveBeenLastCalledWith(
+      expect.objectContaining({ warmupMin: "0" }),
+      "/raceRide",
+    );
   });
 });

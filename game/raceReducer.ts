@@ -4,6 +4,7 @@ import { draftedCwKgPerM } from "@/game/drafting";
 import { advanceGate, GATE_WALL_GRADE_PCT } from "@/game/speedGates";
 import { defaultBudgetConfig, initBudget, updateBudget } from "@/game/effortBudget";
 import { gapBetween } from "@/game/lapPosition";
+import { NEUTRAL_ROLLOUT_M, NEUTRAL_ROLLOUT_SEC } from "@/game/neutralZone";
 import {
   PLAYER_GRID_SLOT,
   RACE_LAPS,
@@ -42,7 +43,7 @@ export function initRaceState(opts: InitRaceOptions): RaceState {
     ftp: playerFtp,
     skills: BASELINE_SKILLS,
     matchCeiling: Number.POSITIVE_INFINITY,
-    distanceM: gridStartDistanceM(PLAYER_GRID_SLOT),
+    distanceM: gridStartDistanceM(PLAYER_GRID_SLOT) - NEUTRAL_ROLLOUT_M,
     speedMps: ROLLING_START_SPEED_MPS,
     watts: 0,
     effort: initBudget(),
@@ -61,7 +62,7 @@ export function initRaceState(opts: InitRaceOptions): RaceState {
     ftp: spec.ftp,
     skills: spec.skills,
     matchCeiling: spec.matchCeiling,
-    distanceM: gridStartDistanceM(spec.gridSlot),
+    distanceM: gridStartDistanceM(spec.gridSlot) - NEUTRAL_ROLLOUT_M,
     speedMps: ROLLING_START_SPEED_MPS,
     watts: 0,
     effort: initBudget(),
@@ -82,6 +83,8 @@ export function initRaceState(opts: InitRaceOptions): RaceState {
     rngCursor: 0,
     draftGainKappa,
     massKg,
+    phase: "neutral",
+    neutralRemainingSec: NEUTRAL_ROLLOUT_SEC,
     elapsedSec: 0,
     pausedSec: 0,
     paused: false,
@@ -144,6 +147,36 @@ export function makeRaceReducer(track: Track) {
 
 export const raceReducer = makeRaceReducer(deriveTrack(THE_BLOCK));
 
+/**
+ * One tick of the rolling neutral: everybody at one speed, nobody spending
+ * anything. No physics, no cornering ceiling, no draft, no budget, no tactics —
+ * a phase with no state to advance except position and the clock counting it
+ * down.
+ */
+function rollNeutral(
+  state: RaceState,
+  playerWatts: number,
+  dtSec: number
+): RaceState {
+  const riders = state.riders.map((rider) => ({
+    ...rider,
+    // The player's own watts, so the HUD reads live while they spin up; a bot
+    // has nothing to show and nothing reads it before the line.
+    watts: rider.isPlayer ? playerWatts : 0,
+    speedMps: ROLLING_START_SPEED_MPS,
+    distanceM: rider.distanceM + ROLLING_START_SPEED_MPS * dtSec,
+  }));
+
+  const neutralRemainingSec = Math.max(0, state.neutralRemainingSec - dtSec);
+
+  return {
+    ...state,
+    riders,
+    neutralRemainingSec,
+    phase: neutralRemainingSec > 0 ? "neutral" : "racing",
+  };
+}
+
 function tick(
   track: Track,
   state: RaceState,
@@ -152,6 +185,15 @@ function tick(
 ): RaceState {
   if (state.status === "ended") return state;
   if (state.paused) return { ...state, pausedSec: state.pausedSec + dtSec };
+
+  if (state.phase === "neutral") {
+    // A tick straddling the line is split rather than rounded: at 30 km/h a
+    // whole second is 8 m against a 2 m grid stagger.
+    const neutralDt = Math.min(dtSec, state.neutralRemainingSec);
+    const rolled = rollNeutral(state, playerWatts, neutralDt);
+    const racingDt = dtSec - neutralDt;
+    return racingDt > 0 ? tick(track, rolled, playerWatts, racingDt) : rolled;
+  }
 
   const finishM = state.lapDistanceM * state.laps;
   const steps = Math.max(1, Math.round(dtSec / RACE_SUBSTEP_SEC));

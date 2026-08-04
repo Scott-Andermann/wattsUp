@@ -2,6 +2,7 @@ import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 
 import { HUD, HUD_MONO } from "@/constants/hud";
+import { formatTime } from "@/components/ride/formatTime";
 
 /** Three chevrons filling with shelter, so draft reads without a number. */
 function DraftIndicator({ shelter }: { shelter: number }) {
@@ -39,6 +40,7 @@ export function RaceHud({
   gapLeaderS,
   gapAheadS,
   attackBanner,
+  neutralRemainingSec,
 }: {
   lap: number;
   laps: number;
@@ -51,19 +53,30 @@ export function RaceHud({
   gapLeaderS: number | null;
   gapAheadS: number | null;
   attackBanner: string | null;
+  neutralRemainingSec: number | null;
 }) {
   return (
     <>
-      <View style={styles.topLeft} pointerEvents="none">
-        <Text style={styles.corner}>{`LAP ${lap}/${laps}`}</Text>
-      </View>
-      <View style={styles.topRight} pointerEvents="none">
-        <Text style={styles.corner}>{`P ${position}/${fieldSize}`}</Text>
-        <Text style={[styles.gap, styles.gapFirst]}>
-          {gapText("LEADER", gapLeaderS)}
-        </Text>
-        <Text style={styles.gap}>{gapText("AHEAD", gapAheadS)}</Text>
-      </View>
+      {neutralRemainingSec === null ? (
+        <>
+          <View style={styles.topLeft} pointerEvents="none">
+            <Text style={styles.corner}>{`LAP ${lap}/${laps}`}</Text>
+          </View>
+          <View style={styles.topRight} pointerEvents="none">
+            <Text style={styles.corner}>{`P ${position}/${fieldSize}`}</Text>
+            <Text style={[styles.gap, styles.gapFirst]}>
+              {gapText("LEADER", gapLeaderS)}
+            </Text>
+            <Text style={styles.gap}>{gapText("AHEAD", gapAheadS)}</Text>
+          </View>
+        </>
+      ) : (
+        <View style={styles.topLeft} pointerEvents="none">
+          <Text style={styles.corner}>
+            {`NEUTRAL ${formatTime(Math.ceil(neutralRemainingSec))}`}
+          </Text>
+        </View>
+      )}
 
       {attackBanner ? (
         <View style={styles.attackBanner} pointerEvents="none">
