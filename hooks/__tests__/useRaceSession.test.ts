@@ -1,6 +1,10 @@
+import { act, renderHook } from "@testing-library/react-native";
+
 import { BRAKE_GRADE_OFFSET_PCT } from "@/game/cornering";
 import { DRAFT_MAX_OFFSET_PCT } from "@/game/drafting";
-import { composeRaceGradePct } from "@/hooks/useRaceSession";
+import { NEUTRAL_ROLLOUT_SEC } from "@/game/neutralZone";
+import { composeRaceGradePct, useRaceSession } from "@/hooks/useRaceSession";
+import type { SensorTick } from "@/utilities/types";
 
 describe("composeRaceGradePct", () => {
   const base = {
@@ -54,5 +58,60 @@ describe("composeRaceGradePct", () => {
       lastDraftPct: first.draftPct,
     });
     expect(nudged.draftPct).toBe(first.draftPct);
+  });
+});
+
+const tick = (watts: number): SensorTick => ({
+  watts,
+  cadence: 90,
+  speedKph: 30,
+  hr: undefined,
+  dt: 1,
+});
+
+/** Advance the ride clock by `seconds`, one tick at a time. */
+async function advance(seconds: number) {
+  for (let i = 0; i < seconds; i++) {
+    await act(async () => {
+      jest.advanceTimersByTime(1000);
+    });
+  }
+}
+
+describe("useRaceSession gating", () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  const opts = (over: Partial<Parameters<typeof useRaceSession>[1]> = {}) => ({
+    playerFtp: 250,
+    massKg: 93,
+    difficulty: "standard" as const,
+    seed: 42,
+    ...over,
+  });
+
+  it("does not advance or write while disabled", async () => {
+    const onSimParameters = jest.fn();
+    const { result } = await renderHook(() =>
+      useRaceSession(tick(200), opts({ enabled: false, onSimParameters })),
+    );
+
+    await advance(5);
+
+    expect(result.current.state.neutralRemainingSec).toBe(NEUTRAL_ROLLOUT_SEC);
+    expect(result.current.state.elapsedSec).toBe(0);
+    expect(onSimParameters).not.toHaveBeenCalled();
+  });
+
+  it("writes a flat grade for the whole neutral", async () => {
+    const onSimParameters = jest.fn();
+    await renderHook(() => useRaceSession(tick(200), opts({ onSimParameters })));
+
+    await advance(3);
+
+    expect(onSimParameters).toHaveBeenCalled();
+    for (const [params] of onSimParameters.mock.calls) {
+      expect(params.gradePct).toBe(0);
+    }
   });
 });

@@ -72,6 +72,11 @@ export interface UseRaceSessionOptions {
   draftGainKappa?: number;
   /** Absent in tests and on a dumb trainer. */
   onSimParameters?: (params: RaceSimParameters) => void;
+  /**
+   * False while the rider is still warming up. The race must not advance and
+   * must not touch the trainer's grade before the screen hands over.
+   */
+  enabled?: boolean;
 }
 
 export interface RaceSession {
@@ -96,6 +101,7 @@ export function useRaceSession(
   opts: UseRaceSessionOptions,
 ): RaceSession {
   const { playerFtp, massKg, difficulty, seed, onSimParameters } = opts;
+  const enabled = opts.enabled ?? true;
   const kappa = opts.draftGainKappa ?? DEFAULT_DRAFT_GAIN_KAPPA;
 
   const [state, dispatch] = useReducer(
@@ -110,7 +116,7 @@ export function useRaceSession(
 
   const ended = state.status === "ended";
 
-  useRideClock(lastTick, !ended, (tick, dt) => {
+  useRideClock(lastTick, enabled && !ended, (tick, dt) => {
     dispatch({ type: "tick", watts: tick.watts, dtSec: dt });
   });
 
@@ -119,7 +125,22 @@ export function useRaceSession(
   // The reducer has already folded the latest tick by the time this runs, so
   // the write is computed off the position the model actually reached.
   useEffect(() => {
-    if (ended) return;
+    if (ended || !enabled) return;
+
+    // Neutral is an easy pedal by definition: flat, no corner spike, no draft.
+    // The first real grade write is the terrain under the line itself.
+    if (state.phase === "neutral") {
+      lastDraftPct.current = 0;
+      setShelter(0);
+      setGradePct(0);
+      onSimParameters?.({
+        gradePct: 0,
+        crr: SIM_CRR,
+        cw: SIM_CW_KG_PER_M,
+        windSpeedMps: 0,
+      });
+      return;
+    }
 
     const gapM = gapAheadM(state, player.riderId);
     const nextShelter = effectiveShelter(gapM, player.skills);
@@ -148,7 +169,7 @@ export function useRaceSession(
       cw: SIM_CW_KG_PER_M, // pinned — `cw` is not honoured, the grade carries the draft
       windSpeedMps: 0,
     });
-  }, [state, player, onSimParameters, ended]);
+  }, [state, player, onSimParameters, ended, enabled]);
 
   const pause = useCallback(() => dispatch({ type: "pause" }), []);
   const resume = useCallback(() => dispatch({ type: "resume" }), []);
