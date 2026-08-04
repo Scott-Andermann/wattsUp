@@ -110,6 +110,8 @@ export function makeRaceState(overrides: Partial<RaceState> = {}): RaceState {
     rngCursor: 0,
     draftGainKappa: 1,
     massKg: 93,
+    phase: "racing",
+    neutralRemainingSec: 0,
     elapsedSec: 0,
     pausedSec: 0,
     paused: false,

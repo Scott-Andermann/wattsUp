@@ -635,6 +635,13 @@ export interface RaceState {
   /** Wire-only draft gain, carried here so `buildRaceCommit` can record it. */
   draftGainKappa: number;
   massKg: number;
+  /**
+   * The rolling neutral in front of the line. While `"neutral"` the field is
+   * pinned in formation and nothing is at stake; racing begins the instant it
+   * flips, which is also when `elapsedSec` starts moving.
+   */
+  phase: "neutral" | "racing";
+  neutralRemainingSec: number;
   elapsedSec: number;
   pausedSec: number;
   paused: boolean;
