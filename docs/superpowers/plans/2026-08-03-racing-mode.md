@@ -19,7 +19,7 @@
 - `game/CLAUDE.md` governs everything landing in `game/`.
 - TDD is mandatory per root `CLAUDE.md`. Write the failing test first, then the implementation.
 - Pure modules take time as a parameter. Never call `Date.now()` inside `game/`.
-- Glossary terms survive into code: `track`, `corner`, `draft`, `attack`, `racing skill`, `bot` must be added to root `CLAUDE.md` in the same commit, or `scripts/__tests__/glossary-test.ts` fails.
+- Glossary terms survive into code: `track`, `corner`, `draft`, `attack`, `racing skill`, `bot` must be added to root `CLAUDE.md` in the same commit, or `scripts/__tests__/glossary.test.ts` fails.
 - `RacingSkills` lives in `game/types.ts` because nothing outside `game/` and `hooks/` reads it. `RaceResult` lives in `utilities/types.ts` because it is persisted and the history screens read it.
 - Commit style: `feat:` / `fix:` / `test:` / `refactor:` / `docs:` prefixes, lowercase subject, matching the existing log.
 - `tracks/` is already landed with tests. Do not modify it in this plan unless a task explicitly calls for it.
@@ -60,7 +60,7 @@
 **Files:**
 - Create: `game/racingSkills.ts`
 - Modify: `game/types.ts` (add `RacingSkills`)
-- Test: `game/__tests__/racingSkills-test.ts`
+- Test: `game/__tests__/racingSkills.test.ts`
 
 **Interfaces:**
 - Consumes: nothing.
@@ -68,7 +68,7 @@
 
 - [ ] **Step 1: Write the failing tests**
 
-Create `game/__tests__/racingSkills-test.ts`:
+Create `game/__tests__/racingSkills.test.ts`:
 
 ```ts
 import {
@@ -187,7 +187,7 @@ describe("traits are independent", () => {
 
 - [ ] **Step 2: Run tests to verify they fail**
 
-Run: `npx jest game/__tests__/racingSkills-test.ts --watchman=false`
+Run: `npx jest game/__tests__/racingSkills.test.ts --watchman=false`
 
 Expected: FAIL — "Cannot find module '@/game/racingSkills'".
 
@@ -294,7 +294,7 @@ export function attackReactionDelaySec(attacking: number): number {
 
 - [ ] **Step 5: Run tests to verify they pass**
 
-Run: `npx jest game/__tests__/racingSkills-test.ts --watchman=false`
+Run: `npx jest game/__tests__/racingSkills.test.ts --watchman=false`
 
 Expected: 17 tests PASS.
 
@@ -302,7 +302,7 @@ Expected: 17 tests PASS.
 
 ```bash
 npm run typecheck
-git add game/racingSkills.ts game/types.ts game/__tests__/racingSkills-test.ts
+git add game/racingSkills.ts game/types.ts game/__tests__/racingSkills.test.ts
 git commit -m "feat: add RacingSkills type and baseline formulas"
 ```
 
@@ -312,7 +312,7 @@ git commit -m "feat: add RacingSkills type and baseline formulas"
 
 **Files:**
 - Create: `game/raceFormat.ts`
-- Test: `game/__tests__/raceFormat-test.ts`
+- Test: `game/__tests__/raceFormat.test.ts`
 
 **Interfaces:**
 - Consumes: `RacingSkills` from `@/game/types`.
@@ -320,7 +320,7 @@ git commit -m "feat: add RacingSkills type and baseline formulas"
 
 - [ ] **Step 1: Write the failing tests**
 
-Create `game/__tests__/raceFormat-test.ts`:
+Create `game/__tests__/raceFormat.test.ts`:
 
 ```ts
 import {
@@ -388,7 +388,7 @@ describe("makeRiderGrid", () => {
 
 - [ ] **Step 2: Run tests to verify they fail**
 
-Run: `npx jest game/__tests__/raceFormat-test.ts --watchman=false`
+Run: `npx jest game/__tests__/raceFormat.test.ts --watchman=false`
 
 Expected: FAIL — "Cannot find module '@/game/raceFormat'".
 
@@ -432,7 +432,7 @@ export function makeRiderGrid(
 
 - [ ] **Step 4: Run tests to verify they pass**
 
-Run: `npx jest game/__tests__/raceFormat-test.ts --watchman=false`
+Run: `npx jest game/__tests__/raceFormat.test.ts --watchman=false`
 
 Expected: 10 tests PASS.
 
@@ -440,7 +440,7 @@ Expected: 10 tests PASS.
 
 ```bash
 npm run typecheck
-git add game/raceFormat.ts game/__tests__/raceFormat-test.ts
+git add game/raceFormat.ts game/__tests__/raceFormat.test.ts
 git commit -m "feat: add race format constants and grid generation"
 ```
 
@@ -450,8 +450,8 @@ git commit -m "feat: add race format constants and grid generation"
 
 **Files:**
 - Modify: `game/coursePhysics.ts` (add optional `cwKgPerM` parameter)
-- Modify: `game/__tests__/coursePhysics-test.ts` (add drafting tests)
-- Check: all existing tests in `game/__tests__/coursePhysics-test.ts` still pass; run the full suite
+- Modify: `game/__tests__/coursePhysics.test.ts` (add drafting tests)
+- Check: all existing tests in `game/__tests__/coursePhysics.test.ts` still pass; run the full suite
 
 **Interfaces:**
 - Consumes: existing `AdvanceSpeedInput`.
@@ -459,7 +459,7 @@ git commit -m "feat: add race format constants and grid generation"
 
 - [ ] **Step 1: Write the failing test**
 
-Append to `game/__tests__/coursePhysics-test.ts`:
+Append to `game/__tests__/coursePhysics.test.ts`:
 
 ```ts
 describe("advanceVirtualSpeed with cwKgPerM", () => {
@@ -507,7 +507,7 @@ import { SIM_CW_KG_PER_M } from "@/game/coursePhysics";
 
 - [ ] **Step 2: Run the new test to verify it fails**
 
-Run: `npx jest game/__tests__/coursePhysics-test.ts --watchman=false`
+Run: `npx jest game/__tests__/coursePhysics.test.ts --watchman=false`
 
 Expected: existing tests PASS, new tests FAIL or fail to compile.
 
@@ -545,7 +545,7 @@ export function advanceVirtualSpeed(input: AdvanceSpeedInput): number {
 
 - [ ] **Step 4: Run all course physics tests to verify nothing broke**
 
-Run: `npx jest game/__tests__/coursePhysics-test.ts --watchman=false`
+Run: `npx jest game/__tests__/coursePhysics.test.ts --watchman=false`
 
 Expected: all tests PASS (original 9 + new 3 = 12 tests).
 
@@ -559,7 +559,7 @@ Expected: all tests pass. The change is backward-compatible — `cwKgPerM` is op
 
 ```bash
 npm run typecheck
-git add game/coursePhysics.ts game/__tests__/coursePhysics-test.ts
+git add game/coursePhysics.ts game/__tests__/coursePhysics.test.ts
 git commit -m "feat: add cwKgPerM parameter to advanceVirtualSpeed for drafting"
 ```
 
@@ -569,7 +569,7 @@ git commit -m "feat: add cwKgPerM parameter to advanceVirtualSpeed for drafting"
 
 **Files:**
 - Create: `game/cornering.ts`
-- Test: `game/__tests__/cornering-test.ts`
+- Test: `game/__tests__/cornering.test.ts`
 
 **Interfaces:**
 - Consumes: `TrackGeometry` from `@/tracks/geometry`, `RacingSkills` from `@/game/types`, `brakingZoneLengthM` and `cornerSpeedCeilingMps` from `@/game/racingSkills`, `RACE_SUBSTEP_SEC` from `@/game/raceFormat`.
@@ -577,7 +577,7 @@ git commit -m "feat: add cwKgPerM parameter to advanceVirtualSpeed for drafting"
 
 - [ ] **Step 1: Write the failing tests**
 
-Create `game/__tests__/cornering-test.ts`:
+Create `game/__tests__/cornering.test.ts`:
 
 ```ts
 import { trackPolyline } from "@/tracks/geometry";
@@ -681,7 +681,7 @@ describe("applyBraking", () => {
 
 - [ ] **Step 2: Run tests to verify they fail**
 
-Run: `npx jest game/__tests__/cornering-test.ts --watchman=false`
+Run: `npx jest game/__tests__/cornering.test.ts --watchman=false`
 
 Expected: FAIL — "Cannot find module '@/game/cornering'".
 
@@ -783,7 +783,7 @@ export function applyBraking(
 
 - [ ] **Step 4: Run tests to verify they pass**
 
-Run: `npx jest game/__tests__/cornering-test.ts --watchman=false`
+Run: `npx jest game/__tests__/cornering.test.ts --watchman=false`
 
 Expected: all tests PASS.
 
@@ -791,7 +791,7 @@ Expected: all tests PASS.
 
 ```bash
 npm run typecheck
-git add game/cornering.ts game/__tests__/cornering-test.ts
+git add game/cornering.ts game/__tests__/cornering.test.ts
 git commit -m "feat: add corner braking model with grade spike"
 ```
 
@@ -801,7 +801,7 @@ git commit -m "feat: add corner braking model with grade spike"
 
 **Files:**
 - Create: `game/drafting.ts`
-- Test: `game/__tests__/drafting-test.ts`
+- Test: `game/__tests__/drafting.test.ts`
 
 **Interfaces:**
 - Consumes: `draftCaptureFraction` from `@/game/racingSkills`, `SIM_CW_KG_PER_M` from `@/game/coursePhysics`.
@@ -809,7 +809,7 @@ git commit -m "feat: add corner braking model with grade spike"
 
 - [ ] **Step 1: Write the failing tests**
 
-Create `game/__tests__/drafting-test.ts`:
+Create `game/__tests__/drafting.test.ts`:
 
 ```ts
 import { BASELINE_SKILLS } from "@/game/racingSkills";
@@ -908,7 +908,7 @@ describe("constants", () => {
 
 - [ ] **Step 2: Run tests to verify they fail**
 
-Run: `npx jest game/__tests__/drafting-test.ts --watchman=false`
+Run: `npx jest game/__tests__/drafting.test.ts --watchman=false`
 
 Expected: FAIL — "Cannot find module '@/game/drafting'".
 
@@ -970,7 +970,7 @@ export function draftGradeOffsetMps(
 
 - [ ] **Step 4: Run tests to verify they pass**
 
-Run: `npx jest game/__tests__/drafting-test.ts --watchman=false`
+Run: `npx jest game/__tests__/drafting.test.ts --watchman=false`
 
 Expected: 15 tests PASS.
 
@@ -978,7 +978,7 @@ Expected: 15 tests PASS.
 
 ```bash
 npm run typecheck
-git add game/drafting.ts game/__tests__/drafting-test.ts
+git add game/drafting.ts game/__tests__/drafting.test.ts
 git commit -m "feat: add drafting model with gap curve and grade offset"
 ```
 
@@ -1071,7 +1071,7 @@ git commit -m "feat: add RaceRideState and RaceRideAction types"
 
 **Files:**
 - Create: `game/raceReducer.ts`
-- Test: `game/__tests__/raceReducer-test.ts`
+- Test: `game/__tests__/raceReducer.test.ts`
 
 **Interfaces:**
 - Consumes: `RaceRideState`, `RaceRideAction` from `@/utilities/types`; `AdvanceSpeedInput` from `@/game/coursePhysics`; `RACE_LAPS`, `RACE_SUBSTEP_SEC`, `makeRiderGrid` from `@/game/raceFormat`; `cornering`, `drafting`, `racingSkills` modules; `trackPolyline`, `pointAtDistance`, `gradeAtDistance` from `@/tracks/geometry`; `THE_BLOCK` from `@/tracks/theBlock`.
@@ -1081,7 +1081,7 @@ This task builds the reducer with only the player active. Bots are present in st
 
 - [ ] **Step 1: Write the failing tests**
 
-Create `game/__tests__/raceReducer-test.ts`:
+Create `game/__tests__/raceReducer.test.ts`:
 
 ```ts
 import { initRaceState, raceReducer } from "@/game/raceReducer";
@@ -1216,7 +1216,7 @@ function runRace(seed: number, watts: number, ticks: number): RaceRideState {
 
 - [ ] **Step 2: Run tests to verify they fail**
 
-Run: `npx jest game/__tests__/raceReducer-test.ts --watchman=false`
+Run: `npx jest game/__tests__/raceReducer.test.ts --watchman=false`
 
 Expected: FAIL — "Cannot find module '@/game/raceReducer'".
 
@@ -1358,7 +1358,7 @@ export function raceReducer(
 
 - [ ] **Step 4: Run tests to verify they pass**
 
-Run: `npx jest game/__tests__/raceReducer-test.ts --watchman=false`
+Run: `npx jest game/__tests__/raceReducer.test.ts --watchman=false`
 
 Expected: all tests PASS.
 
@@ -1366,7 +1366,7 @@ Expected: all tests PASS.
 
 ```bash
 npm run typecheck
-git add game/raceReducer.ts game/__tests__/raceReducer-test.ts
+git add game/raceReducer.ts game/__tests__/raceReducer.test.ts
 # Also verify utilities/types.ts has RaceDifficulty exported from raceFormat
 # If not, add it to utilities/types.ts or re-export from raceFormat
 git commit -m "feat: add race reducer with single-rider physics"
@@ -1378,7 +1378,7 @@ git commit -m "feat: add race reducer with single-rider physics"
 
 **Files:**
 - Modify: `services/ble/TrainerDevice.ts` (add `setRaceSim` method or modify `setSimGrade` to accept a brake+draft+terrain composite)
-- Test: `services/ble/__tests__/TrainerDevice-test.ts` or a new test for the composite logic
+- Test: `services/ble/__tests__/TrainerDevice.test.ts` or a new test for the composite logic
 
 **Interfaces:**
 - Consumes: `setSimulationParameters` and `simulationParametersEqual` from `@/services/ble/ftmsControl`, existing `writeProcedure` / `simReconciler` plumbing.
@@ -1397,7 +1397,7 @@ The existing path already writes `SimulationParameters` through the reconciler. 
 
 - [ ] **Step 2: Write the composite-grade helper test**
 
-Create or append to `services/ble/__tests__/TrainerDevice-test.ts`:
+Create or append to `services/ble/__tests__/TrainerDevice.test.ts`:
 
 ```ts
 // The composite grade: terrain + brake + draft, capped at the trainer's linear region.
@@ -1482,7 +1482,7 @@ git commit -m "feat: add setRaceSim for composite grade writes (terrain + brake 
 
 **Files:**
 - Create: `hooks/useRaceSession.ts`
-- Test: `hooks/__tests__/useRaceSession-test.ts`
+- Test: `hooks/__tests__/useRaceSession.test.ts`
 
 **Interfaces:**
 - Consumes: `useRideClock` from existing hook infrastructure, `useRideRecorder` from `@/hooks/useRideRecorder`, `TrainerDevice` interface, `raceReducer`, `initRaceState` from `@/game/raceReducer`, `RaceRideState` from `@/utilities/types`.
@@ -1503,12 +1503,12 @@ The hook must:
 
 - [ ] **Step 2: Write the failing test**
 
-Create `hooks/__tests__/useRaceSession-test.ts`:
+Create `hooks/__tests__/useRaceSession.test.ts`:
 
 ```ts
 // Test the hook's integration with the trainer and recorder.
 // Use the same mock-trainer / test-harness pattern as
-// hooks/__tests__/useCourseSession-test.ts.
+// hooks/__tests__/useCourseSession.test.ts.
 
 import { renderHook, act } from "@testing-library/react-native";
 import { useRaceSession } from "@/hooks/useRaceSession";
@@ -1535,7 +1535,7 @@ describe("useRaceSession", () => {
 });
 ```
 
-This is a sketch — the actual test will match the pattern in `hooks/__tests__/useFreeRideSession-test.ts` or `hooks/__tests__/useCourseSession-test.ts` (if they exist). If neither exists as an integration test, write the hook against the mock trainer pattern from the simulated trainer.
+This is a sketch — the actual test will match the pattern in `hooks/__tests__/useFreeRideSession.test.ts` or `hooks/__tests__/useCourseSession.test.ts` (if they exist). If neither exists as an integration test, write the hook against the mock trainer pattern from the simulated trainer.
 
 - [ ] **Step 3: Write `hooks/useRaceSession.ts`**
 
@@ -1544,9 +1544,9 @@ Implement the hook following the `useCourseSession` pattern. The key addition: a
 - [ ] **Step 4: Run tests, typecheck, and commit**
 
 ```bash
-npm test -- hooks/__tests__/useRaceSession-test.ts
+npm test -- hooks/__tests__/useRaceSession.test.ts
 npm run typecheck
-git add hooks/useRaceSession.ts hooks/__tests__/useRaceSession-test.ts
+git add hooks/useRaceSession.ts hooks/__tests__/useRaceSession.test.ts
 git commit -m "feat: add useRaceSession hook with trainer writes"
 ```
 
@@ -1556,7 +1556,7 @@ git commit -m "feat: add useRaceSession hook with trainer writes"
 
 **Files:**
 - Create: `game/botTactics.ts`
-- Test: `game/__tests__/botTactics-test.ts`
+- Test: `game/__tests__/botTactics.test.ts`
 
 **Interfaces:**
 - Consumes: `RacingSkills` from `@/game/types`; `EffortBudgetState`, `EffortBudgetConfig` from `@/game/effortBudget`; `nextRand` (seeded PRNG) from `@/game/raceReducer` (or inline).
@@ -1564,7 +1564,7 @@ git commit -m "feat: add useRaceSession hook with trainer writes"
 
 - [ ] **Step 1: Write the failing tests**
 
-Create `game/__tests__/botTactics-test.ts`:
+Create `game/__tests__/botTactics.test.ts`:
 
 ```ts
 import { initBotState, tickBot, type BotState, type RiderSnapshot } from "@/game/botTactics";
@@ -1677,7 +1677,7 @@ function emptyField(count: number): RiderSnapshot[] {
 
 - [ ] **Step 2: Run tests to verify they fail**
 
-Run: `npx jest game/__tests__/botTactics-test.ts --watchman=false`
+Run: `npx jest game/__tests__/botTactics.test.ts --watchman=false`
 
 Expected: FAIL — "Cannot find module '@/game/botTactics'".
 
@@ -1716,9 +1716,9 @@ The `tickBot` function advances one bot by one second, reading the current field
 - [ ] **Step 4: Run tests, typecheck, and commit**
 
 ```bash
-npx jest game/__tests__/botTactics-test.ts --watchman=false
+npx jest game/__tests__/botTactics.test.ts --watchman=false
 npm run typecheck
-git add game/botTactics.ts game/__tests__/botTactics-test.ts
+git add game/botTactics.ts game/__tests__/botTactics.test.ts
 git commit -m "feat: add bot tactical state machine"
 ```
 
@@ -1728,7 +1728,7 @@ git commit -m "feat: add bot tactical state machine"
 
 **Files:**
 - Create: `game/attackDetection.ts`
-- Test: `game/__tests__/attackDetection-test.ts`
+- Test: `game/__tests__/attackDetection.test.ts`
 
 **Interfaces:**
 - Consumes: `RiderSnapshot` (or equivalent), `attackReactionDelaySec` from `@/game/racingSkills`, `nextRand` (seeded PRNG).
@@ -1736,7 +1736,7 @@ git commit -m "feat: add bot tactical state machine"
 
 - [ ] **Step 1: Write the failing tests**
 
-Create `game/__tests__/attackDetection-test.ts`:
+Create `game/__tests__/attackDetection.test.ts`:
 
 ```ts
 import { detectAttack, endAttack, chaseRoll } from "@/game/attackDetection";
@@ -1801,9 +1801,9 @@ Chase roll: two-roll system with sticky per-attack commitment and decline recove
 - [ ] **Step 3: Run tests, typecheck, and commit**
 
 ```bash
-npx jest game/__tests__/attackDetection-test.ts --watchman=false
+npx jest game/__tests__/attackDetection.test.ts --watchman=false
 npm run typecheck
-git add game/attackDetection.ts game/__tests__/attackDetection-test.ts
+git add game/attackDetection.ts game/__tests__/attackDetection.test.ts
 git commit -m "feat: add attack detection and chase response"
 ```
 
@@ -1813,7 +1813,7 @@ git commit -m "feat: add attack detection and chase response"
 
 **Files:**
 - Modify: `game/raceReducer.ts` (expand from single-rider to full field)
-- Modify: `game/__tests__/raceReducer-test.ts` (add bot, braking, and drafting tests)
+- Modify: `game/__tests__/raceReducer.test.ts` (add bot, braking, and drafting tests)
 
 **Interfaces:**
 - Produces: Updated `raceReducer` that ticks all eight riders, applies braking and drafting, runs the sub-step loop, and integrates the bot state machine.
@@ -1830,7 +1830,7 @@ This task is the heavy integration step. The reducer now:
 
 - [ ] **Step 1: Write the expanded tests**
 
-Expand `game/__tests__/raceReducer-test.ts` with tests for:
+Expand `game/__tests__/raceReducer.test.ts` with tests for:
 
 ```ts
 describe("raceReducer — braking", () => {
@@ -1867,9 +1867,9 @@ Add the sub-step loop, the bot tick integration, braking and drafting per rider.
 - [ ] **Step 3: Run tests, typecheck, and commit**
 
 ```bash
-npx jest game/__tests__/raceReducer-test.ts --watchman=false
+npx jest game/__tests__/raceReducer.test.ts --watchman=false
 npm run typecheck
-git add game/raceReducer.ts game/__tests__/raceReducer-test.ts
+git add game/raceReducer.ts game/__tests__/raceReducer.test.ts
 git commit -m "feat: integrate braking, drafting and bots into race reducer"
 ```
 
@@ -1879,7 +1879,7 @@ git commit -m "feat: integrate braking, drafting and bots into race reducer"
 
 **Files:**
 - Create: `game/raceCommit.ts`
-- Test: `game/__tests__/raceCommit-test.ts`
+- Test: `game/__tests__/raceCommit.test.ts`
 
 **Interfaces:**
 - Consumes: `RaceRideState` from `@/utilities/types`; `RaceResult` from... wherever it ends up (likely `utilities/types.ts`).
@@ -1887,7 +1887,7 @@ git commit -m "feat: integrate braking, drafting and bots into race reducer"
 
 - [ ] **Step 1: Write the failing test**
 
-Create `game/__tests__/raceCommit-test.ts`:
+Create `game/__tests__/raceCommit.test.ts`:
 
 ```ts
 import { buildRaceCommit } from "@/game/raceCommit";
@@ -1926,9 +1926,9 @@ Implement the commit builder following the `buildCourseCommit` pattern. The resu
 - [ ] **Step 3: Run tests, typecheck, and commit**
 
 ```bash
-npx jest game/__tests__/raceCommit-test.ts --watchman=false
+npx jest game/__tests__/raceCommit.test.ts --watchman=false
 npm run typecheck
-git add game/raceCommit.ts game/__tests__/raceCommit-test.ts
+git add game/raceCommit.ts game/__tests__/raceCommit.test.ts
 git commit -m "feat: add race commit builder"
 ```
 
@@ -1938,7 +1938,7 @@ git commit -m "feat: add race commit builder"
 
 **Files:**
 - Create or modify: `game/raceFormat.ts` (add difficulty types and bot generation)
-- Test: `game/__tests__/raceDifficulty-test.ts`
+- Test: `game/__tests__/raceDifficulty.test.ts`
 
 **Interfaces:**
 - Consumes: `RacingSkills` from `@/game/types`; `RaceDifficulty` type.
@@ -1946,7 +1946,7 @@ git commit -m "feat: add race commit builder"
 
 - [ ] **Step 1: Write the failing test**
 
-Create `game/__tests__/raceDifficulty-test.ts`:
+Create `game/__tests__/raceDifficulty.test.ts`:
 
 ```ts
 import { generateBotField, RaceDifficulty } from "@/game/raceFormat";
@@ -2011,9 +2011,9 @@ export interface BotField {
 - [ ] **Step 3: Run tests, typecheck, and commit**
 
 ```bash
-npx jest game/__tests__/raceDifficulty-test.ts --watchman=false
+npx jest game/__tests__/raceDifficulty.test.ts --watchman=false
 npm run typecheck
-git add game/raceFormat.ts game/__tests__/raceDifficulty-test.ts
+git add game/raceFormat.ts game/__tests__/raceDifficulty.test.ts
 git commit -m "feat: add difficulty scaling with stratified bot fields"
 ```
 
@@ -2134,7 +2134,7 @@ After all tasks are complete:
 
 1. Run `npm test && npm run typecheck && npm run lint`. All must pass.
 2. Verify that `tracks/`, `game/cornering.ts`, `game/drafting.ts`, `game/botTactics.ts`, `game/attackDetection.ts`, `game/racingSkills.ts`, `game/raceFormat.ts`, `game/raceReducer.ts`, and `game/raceCommit.ts` each have a corresponding `__tests__/<name>.test.ts` with passing tests.
-3. Verify the glossary: add `track`, `corner`, `draft`, `attack`, `racing skill`, `bot` to the root `CLAUDE.md` glossary block, or `scripts/__tests__/glossary-test.ts` will fail.
+3. Verify the glossary: add `track`, `corner`, `draft`, `attack`, `racing skill`, `bot` to the root `CLAUDE.md` glossary block, or `scripts/__tests__/glossary.test.ts` will fail.
 4. Verify the `RacingSkills` type is in `game/types.ts` and `RaceResult` is in `utilities/types.ts`.
 5. Build and run on a device with a trainer. The braking and drafting must be rideable; if either doesn't feel right through the legs, the constant-tuning pass (Not yet specified on the map) becomes the immediate next ticket.
 
