@@ -124,6 +124,8 @@ fails if a citation stops resolving, so update this block in the same commit as 
 - **draft gain** — wire-only multiplier on the felt draft offset, because physics-faithful
   shelter is barely perceptible. Never reaches the physics.
   `game/drafting.ts#DEFAULT_DRAFT_GAIN_KAPPA`
+- **bot** — a computer-controlled rider. Same physics kernel, same effort budget, same
+  crack rule as the player; only the numbers differ. `game/botTactics.ts#botTargetWatts`
 - **lap** — one circuit of a track. Laps wrap rather than expand: one lap of geometry,
   `distance mod lapDistanceM` for position. `game/lapPosition.ts#lapPosition`
 - **field** — every rider in a race, the player included. Bot count is derived from it.

@@ -24,3 +24,14 @@ export const WORK_ARCHETYPES: readonly LandmarkArchetype[] = [
 export function isWorkArchetype(archetype: LandmarkArchetype): boolean {
   return WORK_ARCHETYPES.includes(archetype);
 }
+
+/**
+ * Bot tactical states. `corner exit` is deliberately not one of them — it is an
+ * overlay on whatever the bot was already doing, not a mode it enters.
+ */
+export type BotTacticalState =
+  | "sitting in"
+  | "covering"
+  | "attacking"
+  | "chasing"
+  | "cracked";

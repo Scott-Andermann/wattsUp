@@ -574,6 +574,60 @@ export interface RacingSkills {
 export type RaceDifficulty = "easy" | "standard" | "hard";
 
 // ---------------------------------------------------------------------------
+// Racing: ride-time state. The HUD reads these.
+// ---------------------------------------------------------------------------
+
+/**
+ * One rider. The player and every bot carry the same fields and run the same
+ * physics kernel — a bot is a rider with different numbers, which is what makes
+ * bot difficulty and player progression the same dial.
+ */
+export interface RaceRider {
+  riderId: string;
+  name: string;
+  isPlayer: boolean;
+  ftp: number;
+  skills: RacingSkills;
+  matchCeiling: number;
+  /** Counts up across laps; the finish is absolute. */
+  distanceM: number;
+  speedMps: number;
+  watts: number;
+  effort: EffortBudgetState;
+  budget: EffortBudgetConfig;
+  /** Latched for the whole race once crossed. No mid-race recovery. */
+  cracked: boolean;
+  attacking: boolean;
+  finishTimeSec: number | null;
+  lapTimesSec: number[];
+}
+
+export interface RaceState {
+  trackSlug: string;
+  lapDistanceM: number;
+  laps: number;
+  difficulty: RaceDifficulty;
+  seed: number;
+  /** Advances only on the 1 Hz tactical phase. Sub-steps are sterile. */
+  rngCursor: number;
+  /** Wire-only draft gain, carried here so `buildRaceCommit` can record it. */
+  draftGainKappa: number;
+  massKg: number;
+  elapsedSec: number;
+  pausedSec: number;
+  paused: boolean;
+  riders: RaceRider[];
+  status: "active" | "ended";
+  endReason: "completed" | "abandoned" | null;
+}
+
+export type RaceAction =
+  | { type: "tick"; watts: number; dtSec: number }
+  | { type: "pause" }
+  | { type: "resume" }
+  | { type: "end"; reason: "completed" | "abandoned" };
+
+// ---------------------------------------------------------------------------
 // Rider profile
 // ---------------------------------------------------------------------------
 
