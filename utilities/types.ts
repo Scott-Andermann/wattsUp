@@ -321,6 +321,58 @@ export interface CourseRideState {
 }
 
 // ---------------------------------------------------------------------------
+// Race ride
+// ---------------------------------------------------------------------------
+
+export type RaceStatus = "active" | "ended";
+
+export interface RaceRideState {
+  config: EffortBudgetConfig;
+  massKg: number;
+  elapsedSec: number;
+  pausedSec: number;
+  wattSum: number;
+  maxWatts: number;
+  effort: EffortBudgetState;
+  distanceM: number;
+  speedMps: number;
+  lap: number;
+  paused: boolean;
+  status: RaceStatus;
+  endReason: "completed" | "abandoned" | null;
+  riderDistancesM: number[];
+  riderLaps: number[];
+  playerIndex: number;
+  seed: number;
+  prngState: number;
+  difficulty: import("@/game/raceFormat").RaceDifficulty;
+}
+
+export type RaceRideAction =
+  | { type: "tick"; watts: number; dt: number }
+  | { type: "pause" }
+  | { type: "resume" }
+  | { type: "end" };
+
+/** The persisted record of a finished race. Stores FTP, not RacingSkills
+ * (which is what keeps RacingSkills in game/types.ts). All eight riders
+ * are stored because replay is only valid against the code that produced
+ * the race. */
+export interface RaceResult {
+  finishPosition: number;
+  fieldSize: number;
+  lapTimesSec: number[];
+  riders: {
+    name: string;
+    isPlayer: boolean;
+    finishPosition: number;
+    finishTimeSec: number | null;
+    ftp: number;
+    botState: string | null;
+  }[];
+}
+
+// ---------------------------------------------------------------------------
 // Commit payloads: what `services/` persists
 // ---------------------------------------------------------------------------
 
