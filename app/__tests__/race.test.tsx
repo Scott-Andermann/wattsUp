@@ -1,3 +1,4 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { fireEvent, render } from "@testing-library/react-native";
 import React from "react";
 
@@ -40,6 +41,10 @@ jest.mock("@react-native-async-storage/async-storage", () =>
 );
 
 describe("race setup", () => {
+  beforeEach(async () => {
+    await AsyncStorage.clear();
+    mockRequestRide.mockClear();
+  });
   it("renders the format without importing a reducer", async () => {
     const view = await render(<RaceSetupScreen />);
     expect(view.getByText("The Block")).toBeTruthy();
@@ -90,7 +95,7 @@ describe("race setup", () => {
     const view = await render(<RaceSetupScreen />);
     await fireEvent.press(view.getByText("Start"));
 
-    expect(mockRequestRide).toHaveBeenCalledWith(
+    expect(mockRequestRide).toHaveBeenLastCalledWith(
       expect.objectContaining({ warmupMin: "0" }),
       "/raceRide",
     );
