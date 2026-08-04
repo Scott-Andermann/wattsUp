@@ -6,6 +6,10 @@ import {
   totalMassKg,
 } from '@/game/coursePhysics';
 import { mulberry32 } from '@/game/storySignature';
+import {
+  compositeGrade,
+  RACE_MAX_TRAINER_GRADE_PCT,
+} from '@/services/ble/TrainerDevice';
 
 import type { SimulationParameters } from '@/services/ble/ftmsControl';
 import type {
@@ -155,6 +159,24 @@ export class MockTrainerDevice implements Trainer {
     await this.setDesiredSim({
       windSpeedMps: 0,
       gradePct,
+      crr: SIM_CRR,
+      cw: SIM_CW_KG_PER_M,
+    });
+  }
+
+  async setRaceSim(
+    terrainGradePct: number,
+    brakeSpikePct: number,
+    draftOffsetPct: number,
+  ): Promise<void> {
+    await this.setDesiredSim({
+      windSpeedMps: 0,
+      gradePct: compositeGrade(
+        terrainGradePct,
+        brakeSpikePct,
+        draftOffsetPct,
+        RACE_MAX_TRAINER_GRADE_PCT,
+      ),
       crr: SIM_CRR,
       cw: SIM_CW_KG_PER_M,
     });

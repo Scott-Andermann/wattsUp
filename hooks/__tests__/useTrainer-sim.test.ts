@@ -44,6 +44,7 @@ describe('useTrainer simulation control', () => {
       setErgEnabled: jest.fn(async () => {}),
       setDesiredSim: jest.fn(async () => {}),
       setSimGrade: jest.fn(async () => {}),
+      setRaceSim: jest.fn(async () => {}),
       releaseSim: jest.fn(async () => {}),
       onSimError: jest.fn((listener: SimErrorListener) => {
         simErrorListener = listener;

@@ -49,3 +49,28 @@ export function draftGradeOffsetMps(
   const speedFactor = (speedMps * speedMps) / (11 * 11);
   return -(dragReductionFraction * 1.2 * speedFactor);
 }
+
+/**
+ * Metres of daylight between the player and the nearest rider ahead — a rider
+ * whose cumulative position (laps × lap + lap position) is greater. Returns
+ * Infinity when nobody is ahead, which yields zero shelter downstream. A rider
+ * exactly level (gap 0) counts as ahead and gives full shelter, matching the
+ * overlap rule in `draftShelter`.
+ */
+export function gapToRiderAheadM(
+  distancesM: number[],
+  laps: number[],
+  playerIndex: number,
+  lapDistanceM: number,
+): number {
+  const playerPos = laps[playerIndex] * lapDistanceM + distancesM[playerIndex];
+  let gap: number | null = null;
+  for (let i = 0; i < distancesM.length; i++) {
+    if (i === playerIndex) continue;
+    const pos = laps[i] * lapDistanceM + distancesM[i];
+    const d = pos - playerPos;
+    if (d < 0) continue;
+    if (gap === null || d < gap) gap = d;
+  }
+  return gap ?? Number.POSITIVE_INFINITY;
+}

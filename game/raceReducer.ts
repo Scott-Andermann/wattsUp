@@ -12,7 +12,11 @@ import {
 import { trackPolyline, gradeAtDistance } from "@/tracks/geometry";
 import { THE_BLOCK } from "@/tracks/theBlock";
 
-const geometry = trackPolyline(THE_BLOCK);
+/**
+ * The one track a race runs on. Exported so the session hook computes terrain,
+ * brake and draft grades on the same geometry the reducer integrates over.
+ */
+export const raceGeometry = trackPolyline(THE_BLOCK);
 
 /** Seeded xorshift32 — deterministic PRNG. */
 function nextRand(state: number): [number, number] {
@@ -69,14 +73,14 @@ export function raceReducer(
       const { watts, dt } = action;
       const playerSpeed = advanceVirtualSpeed({
         watts,
-        gradePct: gradeAtDistance(geometry, state.riderDistancesM[state.playerIndex]),
+        gradePct: gradeAtDistance(raceGeometry, state.riderDistancesM[state.playerIndex]),
         massKg: state.massKg,
         speedMps: state.speedMps,
         dt,
       });
 
       const rawDistance = state.riderDistancesM[state.playerIndex] + playerSpeed * dt;
-      const lapDistance = geometry.lapDistanceM;
+      const lapDistance = raceGeometry.lapDistanceM;
       let newLap = state.lap;
       let wrappedDistance = rawDistance;
 

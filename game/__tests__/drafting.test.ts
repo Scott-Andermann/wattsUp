@@ -6,6 +6,7 @@ import {
   draftGradeOffsetMps,
   draftShelter,
   effectiveCw,
+  gapToRiderAheadM,
   MAX_SHELTER,
 } from "@/game/drafting";
 
@@ -79,6 +80,47 @@ describe("draftGradeOffsetMps", () => {
     const high = draftGradeOffsetMps(12, 0.3);
 
     expect(Math.abs(high)).toBeGreaterThan(Math.abs(low));
+  });
+});
+
+describe("gapToRiderAheadM", () => {
+  it("is the daylight to the nearest rider ahead", () => {
+    // Player at index 4, 8 m behind the leader; the two riders ahead of them
+    // are 2 m and 4 m up the road.
+    const distances = [0, -2, -4, -6, -8, -10, -12, -14];
+    const laps = [0, 0, 0, 0, 0, 0, 0, 0];
+
+    expect(gapToRiderAheadM(distances, laps, 4, 1200.5)).toBe(2);
+  });
+
+  it("is Infinity when nobody is ahead", () => {
+    const distances = [-2, -4, -6, -8, 0, -10, -12, -14];
+    const laps = [0, 0, 0, 0, 0, 0, 0, 0];
+
+    expect(gapToRiderAheadM(distances, laps, 4, 1200.5)).toBe(
+      Number.POSITIVE_INFINITY,
+    );
+  });
+
+  it("is zero for a rider exactly level", () => {
+    const distances = [-2, -4, -6, 0, 0, -10, -12, -14];
+    const laps = [0, 0, 0, 0, 0, 0, 0, 0];
+
+    expect(gapToRiderAheadM(distances, laps, 4, 1200.5)).toBe(0);
+  });
+
+  it("measures across lap wraps by cumulative position", () => {
+    // The rider behind the player in lap-local terms is a lap ahead overall:
+    // they have already crossed the line, so their wrapped position is small.
+    // Everyone else is stacked behind the player.
+    const distances = [-20, -18, -16, -14, -8, -12, -22, -24];
+    const laps = [1, 0, 0, 0, 0, 0, 0, 0];
+
+    // Leader at 1 × 1200.5 + (-20) = 1180.5; player at 0 + (-8) = -8.
+    expect(gapToRiderAheadM(distances, laps, 4, 1200.5)).toBeCloseTo(
+      1188.5,
+      5,
+    );
   });
 });
 

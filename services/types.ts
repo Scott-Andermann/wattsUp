@@ -44,6 +44,12 @@ export interface Trainer {
   setErgEnabled(enabled: boolean): Promise<void>;
   setDesiredSim(params: SimulationParameters): Promise<void>;
   setSimGrade(gradePct: number): Promise<void>;
+  /** Composite terrain + brake + draft grade, as a race feels it. */
+  setRaceSim(
+    terrainGradePct: number,
+    brakeSpikePct: number,
+    draftOffsetPct: number,
+  ): Promise<void>;
   releaseSim(): Promise<void>;
   onSimError(listener: SimErrorListener): () => void;
 }

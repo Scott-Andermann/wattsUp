@@ -103,6 +103,19 @@ describe('MockTrainerDevice', () => {
     expect(device.currentSimGradePct).toBe(3);
   });
 
+  it('setRaceSim combines terrain, brake and draft into the held grade', async () => {
+    // Same composite as the real device: brake is additive, the draft relief
+    // is hard-zero while the brake is armed, and the sum is capped.
+    await device.setRaceSim(2, 5, -1.2);
+    expect(device.currentSimGradePct).toBe(7);
+
+    await device.setRaceSim(2, 0, -1.2);
+    expect(device.currentSimGradePct).toBe(0.8);
+
+    await device.setRaceSim(10, 8, 0);
+    expect(device.currentSimGradePct).toBe(15);
+  });
+
   it('clamps effort on an implausibly steep descent', async () => {
     await device.setSimGrade(-40);
     for (const s of ride(device, 30).slice(-5)) {
