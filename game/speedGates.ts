@@ -138,3 +138,38 @@ export function advanceGate(input: GateAdvanceInput): RiderGate | null {
     exitDistanceM: distanceM + distanceToEntryM + corner.arcLengthM,
   };
 }
+
+export interface WallWriteInput {
+  track: Track;
+  gate: RiderGate | null;
+  distanceM: number;
+  speedMps: number;
+  watts: number;
+  massKg: number;
+}
+
+/**
+ * Is the wall write due *before* the gate itself arms?
+ *
+ * The write leads the model by `GATE_ONSET_LATENCY_SEC` so the wall lands on the
+ * legs exactly at the arm point, where the model starts holding it. The alert
+ * tone rides this edge, which is why the tone genuinely warns rather than
+ * announcing a wall that already arrived.
+ *
+ * False once a gate exists — from there `gate.held` owns the write.
+ *
+ * The free-gate check runs against the rider's *current* speed, an onset
+ * latency before they reach the arm point. If they change speed materially in
+ * between, the write can open for a gate that then arms free. Bounded at one
+ * latency of wall, and accepted for the prototype.
+ */
+export function wallWritePending(input: WallWriteInput): boolean {
+  const { track, gate, distanceM, speedMps, watts, massKg } = input;
+  if (gate) return false;
+
+  const { corner, distanceToEntryM } = nextCorner(track, distanceM);
+  const toArmPointM = distanceToEntryM - corner.gateLeadM;
+  if (toArmPointM > speedMps * GATE_ONSET_LATENCY_SEC) return false;
+
+  return !isFreeGate({ corner, speedMps, watts, massKg });
+}

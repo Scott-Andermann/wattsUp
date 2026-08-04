@@ -1,9 +1,11 @@
 import { SIM_CW_KG_PER_M, advanceVirtualSpeed } from "@/game/coursePhysics";
 import {
+  GATE_ONSET_LATENCY_SEC,
   GATE_WALL_GRADE_PCT,
   PROJECTION_CAP_SEC,
   secondsToGate,
   advanceGate,
+  wallWritePending,
 } from "@/game/speedGates";
 import { deriveTrack } from "@/tracks/derive";
 import { THE_BLOCK } from "@/tracks/theBlock";
@@ -167,5 +169,36 @@ describe("advanceGate — disarming", () => {
     expect(
       advanceGate({ ...base, gate: onLap2, distanceM: lap2Exit + 1, speedMps: 12 }),
     ).toBeNull();
+  });
+});
+
+describe("wallWritePending", () => {
+  it("opens the write a full onset latency of travel ahead of the arm point", () => {
+    const speedMps = 12;
+    const writeFromM = armPointM - speedMps * GATE_ONSET_LATENCY_SEC;
+    expect(
+      wallWritePending({ ...base, gate: null, distanceM: writeFromM - 1, speedMps }),
+    ).toBe(false);
+    expect(
+      wallWritePending({ ...base, gate: null, distanceM: writeFromM + 1, speedMps }),
+    ).toBe(true);
+  });
+
+  it("stops driving the write once the gate itself has armed", () => {
+    // From here `gate.held` owns the write, so this must not double-count.
+    expect(
+      wallWritePending({ ...base, gate: heldAtT1, distanceM: armPointM + 5, speedMps: 12 }),
+    ).toBe(false);
+  });
+
+  it("never writes for a gate the rider will arrive under", () => {
+    expect(
+      wallWritePending({
+        ...base,
+        gate: null,
+        distanceM: armPointM - 5,
+        speedMps: T1.gateSpeedMps - 0.5,
+      }),
+    ).toBe(false);
   });
 });

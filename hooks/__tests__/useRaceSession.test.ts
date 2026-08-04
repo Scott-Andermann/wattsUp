@@ -4,7 +4,7 @@ jest.mock("@/services/rideSamples", () => ({
   saveRideSamples: jest.fn().mockResolvedValue(undefined),
 }));
 
-import { BRAKE_GRADE_OFFSET_PCT } from "@/game/cornering";
+import { GATE_WALL_GRADE_PCT } from "@/game/speedGates";
 import { mpsToKph } from "@/game/coursePhysics";
 import { DRAFT_MAX_OFFSET_PCT } from "@/game/drafting";
 import { playerRider } from "@/game/raceReducer";
@@ -14,7 +14,7 @@ import type { RaceDifficulty, SensorTick } from "@/utilities/types";
 describe("composeRaceGradePct", () => {
   const base = {
     terrainPct: 0,
-    braking: false,
+    wall: false,
     shelter: 0,
     speedMps: 11.1,
     massKg: 93,
@@ -26,20 +26,26 @@ describe("composeRaceGradePct", () => {
     expect(composeRaceGradePct({ ...base, terrainPct: 8 }).gradePct).toBe(8);
   });
 
-  it("adds the spike on top of the authored grade, never instead of it", () => {
-    const { gradePct } = composeRaceGradePct({ ...base, terrainPct: 8, braking: true });
-    expect(gradePct).toBe(8 + BRAKE_GRADE_OFFSET_PCT);
+  it("overrides the terrain with the wall, never adds to it", () => {
+    // Absolute, so a gate on a descent is still a wall. Additive composition
+    // would put 22% on the trainer at the top of The Block's 8% climb.
+    expect(composeRaceGradePct({ ...base, terrainPct: 8, wall: true }).gradePct).toBe(
+      GATE_WALL_GRADE_PCT,
+    );
+    expect(composeRaceGradePct({ ...base, terrainPct: -5, wall: true }).gradePct).toBe(
+      GATE_WALL_GRADE_PCT,
+    );
   });
 
-  it("zeroes the draft offset for the whole armed brake window", () => {
+  it("zeroes the draft offset for the whole wall window", () => {
     const { gradePct, draftPct } = composeRaceGradePct({
       ...base,
-      braking: true,
+      wall: true,
       shelter: 0.4,
       lastDraftPct: -1.5,
     });
     expect(draftPct).toBe(0);
-    expect(gradePct).toBe(BRAKE_GRADE_OFFSET_PCT);
+    expect(gradePct).toBe(GATE_WALL_GRADE_PCT);
   });
 
   it("subtracts a quantised draft offset when sheltered and not braking", () => {
@@ -49,10 +55,10 @@ describe("composeRaceGradePct", () => {
     expect(gradePct).toBeCloseTo(draftPct, 10);
   });
 
-  it("keeps the draft at a fraction of the spike", () => {
+  it("keeps the draft at a fraction of the wall", () => {
     const { draftPct } = composeRaceGradePct({ ...base, shelter: 0.4, speedMps: 14, kappa: 2 });
     expect(Math.abs(draftPct)).toBeLessThanOrEqual(DRAFT_MAX_OFFSET_PCT);
-    expect(Math.abs(draftPct)).toBeLessThan(BRAKE_GRADE_OFFSET_PCT / 4 + 0.01);
+    expect(Math.abs(draftPct)).toBeLessThan(GATE_WALL_GRADE_PCT / 4 + 0.01);
   });
 
   it("holds the last written draft inside the dead band", () => {
