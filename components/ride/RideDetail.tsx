@@ -283,8 +283,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: "rgba(245,197,24,0.35)",
-    backgroundColor: "rgba(245,197,24,0.10)",
+    borderColor: HUD.pillAccent.border,
+    backgroundColor: HUD.pillAccent.fill,
     paddingHorizontal: 10,
     paddingVertical: 5,
   },
@@ -318,12 +318,12 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   verdictClean: {
-    borderColor: "rgba(245,197,24,0.35)",
-    backgroundColor: "rgba(245,197,24,0.10)",
+    borderColor: HUD.pillAccent.border,
+    backgroundColor: HUD.pillAccent.fill,
   },
   verdictCracked: {
-    borderColor: "rgba(255,107,61,0.4)",
-    backgroundColor: "rgba(255,107,61,0.12)",
+    borderColor: HUD.pillOver.border,
+    backgroundColor: HUD.pillOver.fill,
   },
   verdictText: {
     fontFamily: HUD_MONO,

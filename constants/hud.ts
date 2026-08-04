@@ -12,6 +12,15 @@ export const HUD = {
   sunken: 'rgba(0,0,0,0.2)',
   track: 'rgba(245,197,24,0.12)',
   ink: '#12141A',
+  /** Clean/cracked pill tints, so a pill or chip never re-copies the rgba. */
+  pillAccent: {
+    border: 'rgba(245,197,24,0.35)',
+    fill: 'rgba(245,197,24,0.10)',
+  },
+  pillOver: {
+    border: 'rgba(255,107,61,0.4)',
+    fill: 'rgba(255,107,61,0.12)',
+  },
 } as const;
 
 /** The only custom face loaded in `app/_layout.tsx`; used for all HUD labels. */
