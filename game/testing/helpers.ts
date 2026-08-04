@@ -7,6 +7,7 @@ import { generateStage } from "@/game/storyGenerator";
 import { defaultBudgetConfig, initBudget } from "@/game/effortBudget";
 import { BASELINE_SKILLS } from "@/game/racingSkills";
 import { RACE_LAPS } from "@/game/raceFormat";
+import type { BotMemory } from "@/game/types";
 import type { RaceRider, RaceState, RideInterval, RideState, Stage } from "@/utilities/types";
 
 /** The FTP every fixture is built against. */
@@ -113,8 +114,22 @@ export function makeRaceState(overrides: Partial<RaceState> = {}): RaceState {
     pausedSec: 0,
     paused: false,
     riders: [],
+    botMemories: {},
+    liveAttack: null,
     status: "active",
     endReason: null,
+    ...overrides,
+  };
+}
+
+export function makeBotMemory(overrides: Partial<BotMemory> = {}): BotMemory {
+  return {
+    state: "sitting in",
+    kickUntilSec: null,
+    pullUntilSec: null,
+    chaseCommitted: null,
+    overThresholdSec: 0,
+    underThresholdSec: 0,
     ...overrides,
   };
 }

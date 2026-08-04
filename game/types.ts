@@ -35,3 +35,12 @@ export type BotTacticalState =
   | "attacking"
   | "chasing"
   | "cracked";
+
+export interface BotMemory {
+  state: BotTacticalState;
+  kickUntilSec: number | null;
+  pullUntilSec: number | null;
+  chaseCommitted: boolean | null;
+  overThresholdSec: number;
+  underThresholdSec: number;
+}

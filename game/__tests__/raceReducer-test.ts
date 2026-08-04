@@ -67,7 +67,7 @@ describe("tick", () => {
     if (inT1) expect(player.speedMps).toBeLessThanOrEqual(ceiling + 1e-9);
   });
 
-  it("sub-steps without consuming the PRNG — the roll stream is sterile", () => {
+  it("sub-steps cannot affect the roll stream — identical ticks produce identical streams", () => {
     const a = raceReducer(init(), { type: "tick", watts: 250, dtSec: 1 });
     const b = raceReducer(init(), { type: "tick", watts: 250, dtSec: 1 });
     expect(a.rngCursor).toBe(b.rngCursor);

@@ -1,4 +1,4 @@
-import { botTargetWatts } from "@/game/botTactics";
+import { botTargetWatts, INITIAL_BOT_MEMORY, tacticalPhase } from "@/game/botTactics";
 import { brakeArmed, speedCeilingMps } from "@/game/cornering";
 import { advanceVirtualSpeed } from "@/game/coursePhysics";
 import { draftedCwKgPerM } from "@/game/drafting";
@@ -28,7 +28,6 @@ export interface InitRaceOptions {
   playerFtp: number;
   massKg: number;
   difficulty: RaceDifficulty;
-  /** Minted at the impure edge — the setup screen — and never generated here. */
   seed: number;
   draftGainKappa: number;
 }
@@ -85,12 +84,13 @@ export function initRaceState(opts: InitRaceOptions): RaceState {
     pausedSec: 0,
     paused: false,
     riders: [player, ...bots],
+    botMemories: {},
+    liveAttack: null,
     status: "active",
     endReason: null,
   };
 }
 
-/** The rider immediately ahead, or `null` at the front of the race. */
 function nearestAhead(state: RaceState, rider: RaceRider): RaceRider | null {
   let best: RaceRider | null = null;
   for (const other of state.riders) {
@@ -114,7 +114,6 @@ export function playerRider(state: RaceState): RaceRider {
   return player;
 }
 
-/** Finishers by time, then everyone still on the road by distance covered. */
 export function standings(state: RaceState): RaceRider[] {
   return [...state.riders].sort((a, b) => {
     if (a.finishTimeSec !== null && b.finishTimeSec !== null) {
@@ -126,11 +125,6 @@ export function standings(state: RaceState): RaceRider[] {
   });
 }
 
-/**
- * The track is not carried in state — it is derived from an authored constant
- * and would bloat every snapshot. The reducer is called through a closure that
- * binds it, so `game/` still takes all its input as parameters.
- */
 export function makeRaceReducer(track: Track) {
   return function raceReducer(state: RaceState, action: RaceAction): RaceState {
     switch (action.type) {
@@ -146,7 +140,6 @@ export function makeRaceReducer(track: Track) {
   };
 }
 
-/** The Block is the only track in the slice. */
 export const raceReducer = makeRaceReducer(deriveTrack(THE_BLOCK));
 
 function tick(
@@ -162,13 +155,15 @@ function tick(
   const steps = Math.max(1, Math.round(dtSec / RACE_SUBSTEP_SEC));
   const stepSec = dtSec / steps;
 
-  // Watts are held constant across the sub-steps of a tick: the trainer reports
-  // at ~1 Hz, and interpolating would be inventing data. The fidelity we do want
-  // — corner entry, exit, draft gaps to a tenth of a second — lives in the
-  // integrator, not in the sample rate.
   let riders = state.riders.map((rider) => ({
     ...rider,
-    watts: rider.isPlayer ? playerWatts : botTargetWatts(rider, state),
+    watts: rider.isPlayer
+      ? playerWatts
+      : botTargetWatts(
+          rider,
+          state,
+          state.botMemories[rider.riderId] ?? INITIAL_BOT_MEMORY,
+        ),
   }));
 
   let elapsedSec = state.elapsedSec;
@@ -195,9 +190,6 @@ function tick(
         cwKgPerM: draftedCwKgPerM(gapM, rider.skills),
       });
 
-      // The ceiling is the model's, and watts cannot buy through it. The grade
-      // spike written to the trainer only makes the wall felt; if the write is
-      // late or lost, the race is still correct.
       const ceiling = speedCeilingMps(track, rider.skills, rider.distanceM, rider.speedMps);
       const speedMps = Math.min(nextSpeed, ceiling);
       const distanceM = rider.distanceM + speedMps * stepSec;
@@ -219,13 +211,26 @@ function tick(
   const player = riders.find((r) => r.isPlayer);
   const finished = player?.finishTimeSec !== null && player?.finishTimeSec !== undefined;
 
+  const phase = tacticalPhase({ ...state, riders, elapsedSec }, state.botMemories);
+
+  const withAttack = riders.map((rider) => ({
+    ...rider,
+    attacking:
+      rider.isPlayer
+        ? phase.liveAttack?.riderId === rider.riderId
+        : rider.attacking ||
+          (phase.memories[rider.riderId]?.state === "attacking") ||
+          phase.liveAttack?.riderId === rider.riderId,
+    cracked: rider.cracked || phase.memories[rider.riderId]?.state === "cracked",
+  }));
+
   return {
     ...state,
-    riders,
+    riders: withAttack,
     elapsedSec,
-    // Consume no randomness here. The tactical phase in Task 13 owns the cursor,
-    // and it runs once per 1 Hz tick after the sub-steps — so changing
-    // RACE_SUBSTEP_SEC must never change the roll stream.
+    botMemories: phase.memories,
+    rngCursor: phase.rngCursor,
+    liveAttack: phase.liveAttack,
     status: finished ? "ended" : state.status,
     endReason: finished ? "completed" : state.endReason,
   };

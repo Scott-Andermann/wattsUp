@@ -424,6 +424,8 @@ export interface RideCommit {
    * existed has none.
    */
   courseResult?: CourseResult;
+  /** Present only on a race ride. */
+  raceResult?: RaceResult;
 }
 
 // ---------------------------------------------------------------------------
@@ -548,6 +550,8 @@ export type StoredRideOutcome = RideOutcome & {
   distanceM?: number;
   /** Present only on a course ride. */
   courseResult?: CourseResult;
+  /** Present only on a race ride. */
+  raceResult?: RaceResult;
 };
 
 // ---------------------------------------------------------------------------
@@ -602,6 +606,12 @@ export interface RaceRider {
   lapTimesSec: number[];
 }
 
+export interface LiveAttack {
+  riderId: string;
+  latchedAtSec: number;
+  latencySec: number;
+}
+
 export interface RaceState {
   trackSlug: string;
   lapDistanceM: number;
@@ -617,6 +627,10 @@ export interface RaceState {
   pausedSec: number;
   paused: boolean;
   riders: RaceRider[];
+  /** Bot memories, keyed by riderId. Stored in state so they survive tick replay. */
+  botMemories: Record<string, import("@/game/types").BotMemory>;
+  /** The live attack, if any. */
+  liveAttack: LiveAttack | null;
   status: "active" | "ended";
   endReason: "completed" | "abandoned" | null;
 }
@@ -626,6 +640,42 @@ export type RaceAction =
   | { type: "pause" }
   | { type: "resume" }
   | { type: "end"; reason: "completed" | "abandoned" };
+
+export interface RaceRiderResult {
+  riderId: string;
+  name: string;
+  isPlayer: boolean;
+  /** 1-based. */
+  position: number;
+  /** Null for a rider still on the road when the player finished. */
+  finishTimeSec: number | null;
+  ftp: number;
+  cracked: boolean;
+}
+
+/**
+ * All eight rows are stored rather than re-derived from the seed: determinism
+ * makes a replay valid only against the code that produced it, and the first
+ * tuning commit to `botTactics` would make every stored race unreadable.
+ *
+ * No `RacingSkills` here, deliberately — `ftp` is what makes a result readable a
+ * month later, skills are never shown to the rider, and keeping them out is what
+ * lets this type stay free of ride-time detail.
+ */
+export interface RaceResult {
+  trackId: string;
+  laps: number;
+  fieldSize: number;
+  difficulty: RaceDifficulty;
+  seed: number;
+  /** Wire-only draft gain in force for this ride. Without it, races are not comparable. */
+  draftGainKappa: number;
+  finishPosition: number;
+  finishTimeSec: number | null;
+  /** The player's. */
+  lapTimesSec: number[];
+  riders: RaceRiderResult[];
+}
 
 // ---------------------------------------------------------------------------
 // Rider profile

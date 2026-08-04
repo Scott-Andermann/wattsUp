@@ -14,6 +14,7 @@ const props = {
   shelter: 0.5,
   gapLeaderS: null as number | null,
   gapAheadS: null as number | null,
+  attackBanner: null as string | null,
 };
 
 describe("RaceHud", () => {
