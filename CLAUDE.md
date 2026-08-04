@@ -119,6 +119,14 @@ fails if a citation stops resolving, so update this block in the same commit as 
 - **racing skill** (**trait**) — one of four independent rider attributes — braking,
   cornering, drafting, attacking — as an integer level 0–100. A bot is a rider with a
   different set. `game/racingSkills.ts#BASELINE_SKILLS`
+- **lap** — one circuit of a track. Laps wrap rather than expand: one lap of geometry,
+  `distance mod lapDistanceM` for position. `game/lapPosition.ts#lapPosition`
+- **field** — every rider in a race, the player included. Bot count is derived from it.
+  `game/raceFormat.ts#RACE_FIELD_SIZE`
+- **rolling start** — the field crosses the line already at speed, staggered single-file
+  so drafting is live from the first tick. `game/raceFormat.ts#ROLLING_START_SPEED_MPS`
+- **grid slot** — a rider's 1-based place in that stagger; the player's is fixed mid-pack.
+  `game/raceFormat.ts#PLAYER_GRID_SLOT`
 - **capacity bracket** — the rider's match ceiling bracketed between the most burn survived
   and the least that cracked them, over a rolling window. `game/capacity.ts#estimateCapacity`
 - **course** — a distance-and-grade route ridden instead of a power workout, optionally

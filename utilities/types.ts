@@ -570,6 +570,9 @@ export interface RacingSkills {
   attacking: number;
 }
 
+/** Moves bot means and ceilings only. Never the %FTP bands, never the player. */
+export type RaceDifficulty = "easy" | "standard" | "hard";
+
 // ---------------------------------------------------------------------------
 // Rider profile
 // ---------------------------------------------------------------------------
