@@ -54,11 +54,13 @@ export function composeRaceGradePct(input: ComposeGradeInput): {
   return { gradePct: terrainPct + draftPct, draftPct };
 }
 
-/** The full simulation snapshot this hook wants the trainer to hold. */
+/** The full simulation snapshot this hook wants the trainer to hold. Mirrors
+ *  `SimulationParameters` in `services/ble/ftmsControl.ts`, so the write seam
+ *  passes straight through to `setDesiredSim`. */
 export interface RaceSimParameters {
   gradePct: number;
   crr: number;
-  cwKgPerM: number;
+  cw: number;
   windSpeedMps: number;
 }
 
@@ -143,7 +145,7 @@ export function useRaceSession(
     onSimParameters?.({
       gradePct: next,
       crr: SIM_CRR,
-      cwKgPerM: SIM_CW_KG_PER_M, // pinned — `cw` is not honoured, the grade carries the draft
+      cw: SIM_CW_KG_PER_M, // pinned — `cw` is not honoured, the grade carries the draft
       windSpeedMps: 0,
     });
   }, [state, player, onSimParameters, ended]);
