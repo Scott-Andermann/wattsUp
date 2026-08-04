@@ -116,6 +116,9 @@ fails if a citation stops resolving, so update this block in the same commit as 
   "Burning a match" is spending one. `game/effortBudget.ts#toMatches`
 - **crack** — a sustained shortfall against target that latches; the rider has blown up
   rather than dipped. `game/crackDetector.ts#hasLatched`
+- **racing skill** (**trait**) — one of four independent rider attributes — braking,
+  cornering, drafting, attacking — as an integer level 0–100. A bot is a rider with a
+  different set. `game/racingSkills.ts#BASELINE_SKILLS`
 - **capacity bracket** — the rider's match ceiling bracketed between the most burn survived
   and the least that cracked them, over a rolling window. `game/capacity.ts#estimateCapacity`
 - **course** — a distance-and-grade route ridden instead of a power workout, optionally
