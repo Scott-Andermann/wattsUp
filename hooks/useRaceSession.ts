@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 
 import { BRAKE_GRADE_OFFSET_PCT, brakeArmed } from "@/game/cornering";
-import { SIM_CRR, SIM_CW_KG_PER_M } from "@/game/coursePhysics";
+import { SIM_CRR, SIM_CW_KG_PER_M, mpsToKph } from "@/game/coursePhysics";
 import {
   DEFAULT_DRAFT_GAIN_KAPPA,
   draftGradeOffsetPct,
@@ -15,9 +15,16 @@ import {
   playerRider,
 } from "@/game/raceReducer";
 import { useRideClock } from "@/hooks/useRideClock";
+import { useRideRecorder } from "@/hooks/useRideRecorder";
 import { deriveTrack } from "@/tracks/derive";
 import { THE_BLOCK } from "@/tracks/theBlock";
-import type { RaceDifficulty, RaceState, SensorTick } from "@/utilities/types";
+import type {
+  RaceDifficulty,
+  RaceState,
+  ResolvedTick,
+  RideRecording,
+  SensorTick,
+} from "@/utilities/types";
 
 export interface ComposeGradeInput {
   terrainPct: number;
@@ -79,6 +86,8 @@ export interface RaceSession {
   gradePct: number;
   /** Effective draft shelter, 0..1, for the HUD's chevron indicator. */
   shelter: number;
+  /** The samples recorded so far. Taken once, at commit time. */
+  snapshotRecording: () => RideRecording;
   pause: () => void;
   resume: () => void;
   end: () => void;
@@ -110,11 +119,37 @@ export function useRaceSession(
 
   const ended = state.status === "ended";
 
+  const recorder = useRideRecorder();
+  const pendingSample = useRef<{ tick: ResolvedTick; dt: number } | null>(null);
+
   useRideClock(lastTick, !ended, (tick, dt) => {
+    // Held rather than recorded here: the speed a race sample carries is the
+    // reducer's, and the reducer has not folded this tick yet. A course ride
+    // recomputes its own step instead, which a race cannot — the step is
+    // sub-stepped against a whole field of drafting bots.
+    pendingSample.current = { tick, dt };
     dispatch({ type: "tick", watts: tick.watts, dtSec: dt });
   });
 
   const player = playerRider(state);
+
+  // Keyed on elapsedSec, which advances only on a tick the reducer actually
+  // ran. A tick swallowed by a pause therefore leaves its held sample to be
+  // overwritten by the next live one rather than recorded at a stale speed.
+  useEffect(() => {
+    const pending = pendingSample.current;
+    if (!pending) return;
+    pendingSample.current = null;
+
+    // Substituting the racing speed is what keeps the recorder's distance
+    // honest: in simulation mode the trainer reports its own flywheel speed,
+    // which has nothing to do with where the rider is on the track.
+    recorder.record(
+      { ...pending.tick, speedKph: mpsToKph(player.speedMps) },
+      pending.dt,
+      Date.now(),
+    );
+  }, [state.elapsedSec, player, recorder]);
 
   // The reducer has already folded the latest tick by the time this runs, so
   // the write is computed off the position the model actually reached.
@@ -156,10 +191,11 @@ export function useRaceSession(
     () => dispatch({ type: "end", reason: "abandoned" }),
     [],
   );
+  const snapshotRecording = useCallback(() => recorder.snapshot(), [recorder]);
 
   return useMemo(
-    () => ({ state, gradePct, shelter, pause, resume, end }),
-    [state, gradePct, shelter, pause, resume, end],
+    () => ({ state, gradePct, shelter, snapshotRecording, pause, resume, end }),
+    [state, gradePct, shelter, snapshotRecording, pause, resume, end],
   );
 }
 

@@ -1,9 +1,10 @@
 import { notifyManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import React from "react";
 
 import RaceRideScreen from "@/app/raceRide";
 import { RACE_FIELD_SIZE, RACE_LAPS } from "@/game/raceFormat";
+import type { SensorTick } from "@/utilities/types";
 
 // React Query batches subscriber notifications via a scheduled macrotask by
 // default, which can land outside any act() scope in tests and flakes a
@@ -26,13 +27,15 @@ jest.mock("expo-router", () => ({
 // The screen pulls the live trainer/BLE layer through this hook. Mocking at
 // this seam keeps the test on the reducer wiring without a BLE stack, and a
 // null lastTick keeps the ride clock silent so the grid holds still.
+let mockLastTick: SensorTick | null = null;
+
 jest.mock("@/hooks/useTrainer", () => ({
   useTrainer: () => ({
     supported: true,
     status: "connected",
     connectedDevice: { name: "KICKR CORE" },
     errorMessage: undefined,
-    lastTick: null,
+    lastTick: mockLastTick,
     simError: null,
     autoConnect: jest.fn().mockResolvedValue(undefined),
     reconnect: jest.fn().mockResolvedValue(undefined),
@@ -47,8 +50,16 @@ jest.mock("@/services/firestore", () => ({
   getUserProfile: jest.fn().mockResolvedValue({ ftp: 250, weight: 70 }),
 }));
 
+const mockCommitOutcome = jest.fn().mockResolvedValue(undefined);
+
 jest.mock("@/services/effortRecords", () => ({
-  commitRideOutcome: jest.fn().mockResolvedValue(undefined),
+  commitRideOutcome: (...args: unknown[]) => mockCommitOutcome(...args),
+}));
+
+const mockSaveRideSamples = jest.fn().mockResolvedValue(undefined);
+
+jest.mock("@/services/rideSamples", () => ({
+  saveRideSamples: (...args: unknown[]) => mockSaveRideSamples(...args),
 }));
 
 jest.mock("react-native-safe-area-context", () =>
@@ -83,6 +94,12 @@ function renderScreen() {
   );
 }
 
+beforeEach(() => {
+  mockLastTick = null;
+  mockCommitOutcome.mockClear();
+  mockSaveRideSamples.mockClear();
+});
+
 describe("race ride screen", () => {
   it("shows the lap and field readouts from the reducer's own state", async () => {
     await renderScreen();
@@ -93,5 +110,57 @@ describe("race ride screen", () => {
   it("draws a dot for every rider in the field", async () => {
     await renderScreen();
     expect(screen.getAllByTestId(/race-dot-/)).toHaveLength(RACE_FIELD_SIZE);
+  });
+});
+
+describe("race ride commit", () => {
+  /** Advance the ride clock by `seconds` one tick at a time. */
+  async function advance(seconds: number) {
+    for (let i = 0; i < seconds; i++) {
+      await act(async () => {
+        jest.advanceTimersByTime(1000);
+      });
+    }
+  }
+
+  // fireEvent opens its own act() scope, so the presses stay outside the async
+  // ones: nesting them is what React reports as overlapping act() calls. The
+  // commit is an async effect, so it is waited for rather than assumed flushed.
+  async function endTheRace() {
+    fireEvent.press(screen.getByLabelText("End race"));
+    await act(async () => {});
+    fireEvent.press(screen.getByLabelText("End ride"));
+    await waitFor(() => expect(mockCommitOutcome).toHaveBeenCalled());
+  }
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    mockLastTick = { watts: 250 } as SensorTick;
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  // One race, asserted from both ends: the outcome's distance and the samples
+  // are two readings of the same recording, and the point is that they agree.
+  // Ending a second race in the same file leaves React's act queue in a state
+  // where the next render comes back empty, so this stays a single test.
+  it("commits the distance it recorded and saves the samples under the same ride", async () => {
+    await renderScreen();
+    // Kept inside SAMPLE_STALE_MS: the mocked trainer's tick never changes
+    // identity, so the ride clock would read it as a silent link after four
+    // seconds and the samples would correctly fall to zero watts.
+    await advance(3);
+    await endTheRace();
+
+    const commit = mockCommitOutcome.mock.calls[0][0];
+    const [rideId, recording] = mockSaveRideSamples.mock.calls[0];
+
+    expect(rideId).toBe(commit.rideId);
+    expect(recording.samples).toHaveLength(3);
+    expect(recording.samples[2].watts).toBe(250);
+    expect(commit.distanceM).toBeGreaterThan(0);
+    expect(commit.distanceM).toBe(recording.distanceM);
   });
 });

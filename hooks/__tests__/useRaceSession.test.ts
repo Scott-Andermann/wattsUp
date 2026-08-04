@@ -1,6 +1,15 @@
+import { act, renderHook } from "@testing-library/react-native";
+
+jest.mock("@/services/rideSamples", () => ({
+  saveRideSamples: jest.fn().mockResolvedValue(undefined),
+}));
+
 import { BRAKE_GRADE_OFFSET_PCT } from "@/game/cornering";
+import { mpsToKph } from "@/game/coursePhysics";
 import { DRAFT_MAX_OFFSET_PCT } from "@/game/drafting";
-import { composeRaceGradePct } from "@/hooks/useRaceSession";
+import { playerRider } from "@/game/raceReducer";
+import { composeRaceGradePct, useRaceSession } from "@/hooks/useRaceSession";
+import type { RaceDifficulty, SensorTick } from "@/utilities/types";
 
 describe("composeRaceGradePct", () => {
   const base = {
@@ -54,5 +63,100 @@ describe("composeRaceGradePct", () => {
       lastDraftPct: first.draftPct,
     });
     expect(nudged.draftPct).toBe(first.draftPct);
+  });
+});
+
+describe("useRaceSession recording", () => {
+  const opts = {
+    playerFtp: 250,
+    massKg: 85,
+    difficulty: "standard" as RaceDifficulty,
+    seed: 42,
+  };
+
+  const sensorTick = (extra: Partial<SensorTick> = {}): SensorTick =>
+    ({ watts: 250, ...extra }) as SensorTick;
+
+  /** Advance the ride clock by `seconds` one tick at a time. */
+  async function advance(seconds: number) {
+    for (let i = 0; i < seconds; i++) {
+      await act(async () => {
+        jest.advanceTimersByTime(1000);
+      });
+    }
+  }
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.setSystemTime(0);
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it("records one sample per ride-clock tick", async () => {
+    const { result } = await renderHook(() =>
+      useRaceSession(sensorTick(), opts),
+    );
+    await advance(5);
+
+    expect(result.current.snapshotRecording().samples).toHaveLength(5);
+  });
+
+  it("records the racing speed rather than the trainer's own speed", async () => {
+    // A race is ridden in simulation mode, so the trainer's reported speed is
+    // whatever its flywheel is doing — not where the rider is on the track.
+    const { result } = await renderHook(() =>
+      useRaceSession(sensorTick({ speedKph: 99 }), opts),
+    );
+    await advance(3);
+
+    const { samples } = result.current.snapshotRecording();
+    const player = playerRider(result.current.state);
+    expect(samples[0].speedKph).not.toBe(99);
+    expect(samples[samples.length - 1].speedKph).toBeCloseTo(
+      mpsToKph(player.speedMps),
+      6,
+    );
+  });
+
+  it("carries watts, cadence and heart rate through to the samples", async () => {
+    const { result } = await renderHook(() =>
+      useRaceSession(sensorTick({ watts: 210, cadence: 88, hr: 150 }), opts),
+    );
+    await advance(2);
+
+    expect(result.current.snapshotRecording().samples[1]).toMatchObject({
+      watts: 210,
+      cadence: 88,
+      hr: 150,
+    });
+  });
+
+  it("accumulates distance across the recording", async () => {
+    const { result } = await renderHook(() =>
+      useRaceSession(sensorTick(), opts),
+    );
+    await advance(4);
+
+    const { samples, distanceM } = result.current.snapshotRecording();
+    expect(samples[0].distanceM).toBeGreaterThan(0);
+    expect(samples[3].distanceM).toBeGreaterThan(samples[0].distanceM);
+    expect(distanceM).toBe(samples[3].distanceM);
+  });
+
+  it("records nothing while the race is paused", async () => {
+    const { result } = await renderHook(() =>
+      useRaceSession(sensorTick(), opts),
+    );
+    await advance(2);
+
+    await act(async () => {
+      result.current.pause();
+    });
+    await advance(3);
+
+    expect(result.current.snapshotRecording().samples).toHaveLength(2);
   });
 });
