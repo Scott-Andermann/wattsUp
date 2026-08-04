@@ -3,6 +3,7 @@ import {
   BIKE_MASS_KG,
   DEFAULT_RIDER_MASS_KG,
   mpsToKph,
+  SIM_CW_KG_PER_M,
   totalMassKg,
 } from "@/game/coursePhysics";
 
@@ -96,5 +97,27 @@ describe("advanceVirtualSpeed", () => {
 
   it("converts to kph", () => {
     expect(mpsToKph(10)).toBeCloseTo(36, 6);
+  });
+});
+
+describe("advanceVirtualSpeed cwKgPerM", () => {
+  const base = { watts: 250, gradePct: 0, massKg: 93, speedMps: 11, dt: 1 };
+
+  it("defaults to SIM_CW_KG_PER_M", () => {
+    expect(advanceVirtualSpeed(base)).toBe(
+      advanceVirtualSpeed({ ...base, cwKgPerM: SIM_CW_KG_PER_M })
+    );
+  });
+
+  it("accelerates harder in the draft than in the wind", () => {
+    const sheltered = advanceVirtualSpeed({ ...base, cwKgPerM: SIM_CW_KG_PER_M * 0.6 });
+    expect(sheltered).toBeGreaterThan(advanceVirtualSpeed(base));
+  });
+
+  it("removes exactly the drag the halved coefficient accounts for", () => {
+    // drag = 0.5 * cw * v^2, so halving cw returns half the drag force to the rider.
+    const halved = advanceVirtualSpeed({ ...base, cwKgPerM: SIM_CW_KG_PER_M / 2 });
+    const recovered = (0.5 * (SIM_CW_KG_PER_M / 2) * 11 * 11) / 93;
+    expect(halved - advanceVirtualSpeed(base)).toBeCloseTo(recovered, 12);
   });
 });
