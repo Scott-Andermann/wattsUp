@@ -1052,12 +1052,11 @@ Recorded rather than solved. None blocks the plan.
   speed, because it is the same number the gap and the HUD are computed from and
   the single kernel is what keeps them consistent.
 
-**One documentation gap to close.**
+**Sources are all on `main`.**
 `docs/research/draft-grade-perceptibility.md` — the source for every number in
-§5's dead-band, κ and perceptibility discussion — lives only on branch
-`claude/draft-scaling-factor-a1f0cc` and is **not on `main`**. It must land
-before or with the drafting task, or this spec cites a document that does not
-exist.
+§5's dead-band, κ and perceptibility discussion — landed on `main` in `8601887`,
+along with the matching revision to `software-simulated-draft.md`. Every citation
+in this spec resolves against `main` as it stands.
 
 ---
 
@@ -1160,8 +1159,7 @@ adding, and `track` must continue to disambiguate against
 - Research: `docs/research/ftms-simulation-mode.md` (spec behaviour, write
   rates), `docs/research/ftms-trainer-response.md` (measured latency, coast-down),
   `docs/research/software-simulated-draft.md` (the grade-offset technique),
-  `docs/research/draft-grade-perceptibility.md` (**not yet on main** — dead-band,
-  κ sizing).
+  `docs/research/draft-grade-perceptibility.md` (dead-band, κ sizing).
 - Prior spec: `docs/superpowers/specs/2026-08-02-control-point-write-safety-design.md`.
 - Landed: [#25](https://github.com/Scott-Andermann/wattsUp/pull/25) (`tracks/`,
   race prototype screen), [#26](https://github.com/Scott-Andermann/wattsUp/pull/26)

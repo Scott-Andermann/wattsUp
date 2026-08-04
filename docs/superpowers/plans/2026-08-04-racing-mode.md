@@ -1397,23 +1397,21 @@ Expected: PASS, 16 tests.
   `game/drafting.ts#DEFAULT_DRAFT_GAIN_KAPPA`
 ```
 
-- [ ] **Step 6: Land the research note this task cites**
+- [ ] **Step 6: Check the research note this task cites is present**
 
-`docs/research/draft-grade-perceptibility.md` currently exists only on branch
-`claude/draft-scaling-factor-a1f0cc`. Cherry-pick it onto this branch so the
-constants above cite a document that is actually present:
+Every constant above is sized in `docs/research/draft-grade-perceptibility.md`,
+which landed on `main` in `8601887`. Confirm it is there before committing —
+the numbers are meaningless without the ladder that produced them:
 
 ```bash
-git checkout claude/draft-scaling-factor-a1f0cc -- docs/research/draft-grade-perceptibility.md docs/research/software-simulated-draft.md
+ls docs/research/draft-grade-perceptibility.md
 ```
-
-If either path does not exist on that branch, take only the one that does and note the gap in the commit body.
 
 - [ ] **Step 7: Full suite, typecheck, commit**
 
 ```bash
 npm test && npm run typecheck
-git add game/drafting.ts game/__tests__/drafting-test.ts CLAUDE.md docs/research
+git add game/drafting.ts game/__tests__/drafting-test.ts CLAUDE.md
 git commit -m "feat: add the draft gap curve, model shelter and wire grade offset"
 ```
 
