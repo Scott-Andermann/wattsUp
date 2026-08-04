@@ -2,7 +2,11 @@ import { render } from "@testing-library/react-native";
 import React from "react";
 
 import { RideDetail } from "@/components/ride/RideDetail";
-import type { RideRecording, StoredRideOutcome } from "@/utilities/types";
+import type {
+  Course,
+  RideRecording,
+  StoredRideOutcome,
+} from "@/utilities/types";
 
 // jest.mock factories are hoisted above imports, so require() is the only option.
 jest.mock("react-native-safe-area-context", () =>
@@ -261,5 +265,138 @@ describe("RideDetail medals", () => {
       <RideDetail outcome={outcome()} recording={null} course={null} />,
     );
     expect(view.queryByTestId("ride-medals")).toBeNull();
+  });
+});
+
+const courseOutcome = (overrides: Partial<StoredRideOutcome> = {}) =>
+  outcome({
+    workoutName: "Alpine Test",
+    freeRide: false,
+    courseResult: {
+      courseId: "course:test",
+      completed: true,
+      finishTimeSec: 1400,
+      elevationGainM: 340,
+      splits: [
+        {
+          segmentId: "s1",
+          lap: 1,
+          name: "The Wall",
+          elapsedSec: 200,
+          avgWatts: 300,
+        },
+        {
+          segmentId: "s2",
+          lap: 1,
+          name: "False Flat",
+          elapsedSec: 120,
+          avgWatts: 210,
+        },
+      ],
+    },
+    ...overrides,
+  });
+
+const course: Course = {
+  id: "course:test",
+  name: "Alpine Test",
+  description: "",
+  archetype: "climb",
+  source: "catalog",
+  segments: [
+    { id: "s1", name: "The Wall", distanceM: 2000, gradePct: 6 },
+    { id: "s2", name: "False Flat", distanceM: 1000, gradePct: 1 },
+  ],
+};
+
+describe("RideDetail course blocks", () => {
+  it("draws the elevation profile and captions the terrain", async () => {
+    const view = await render(
+      <RideDetail
+        outcome={courseOutcome()}
+        recording={null}
+        course={course}
+      />,
+    );
+    expect(view.getByTestId("course-profile-chart")).toBeTruthy();
+    expect(view.getByText("3.0 km · 340 m ascent")).toBeTruthy();
+  });
+
+  it("keeps the ascent figure when the course has been deleted", async () => {
+    const view = await render(
+      <RideDetail outcome={courseOutcome()} recording={null} course={null} />,
+    );
+    expect(view.queryByTestId("course-profile-chart")).toBeNull();
+    expect(view.getByText("Ascent")).toBeTruthy();
+    expect(view.getByText("340")).toBeTruthy();
+  });
+
+  it("lists the splits with their times and power", async () => {
+    const view = await render(
+      <RideDetail
+        outcome={courseOutcome()}
+        recording={null}
+        course={course}
+      />,
+    );
+    expect(view.getByText("The Wall")).toBeTruthy();
+    expect(view.getByText("03:20 · 300 W")).toBeTruthy();
+    expect(view.getByText("02:00 · 210 W")).toBeTruthy();
+  });
+
+  it("stars a split the ride set a record on", async () => {
+    const view = await render(
+      <RideDetail
+        outcome={courseOutcome({
+          courseRecord: {
+            finishTimeIsPR: false,
+            previousFinishTimeSec: 1300,
+            segmentPRs: ["s1"],
+          },
+        })}
+        recording={null}
+        course={course}
+      />,
+    );
+    expect(view.getByTestId("split-s1-1")).toHaveTextContent(/★/);
+    expect(view.getByTestId("split-s2-1")).not.toHaveTextContent(/★/);
+  });
+
+  it("kickers a course the rider did not finish", async () => {
+    const view = await render(
+      <RideDetail
+        outcome={courseOutcome({
+          courseResult: {
+            courseId: "course:test",
+            completed: false,
+            finishTimeSec: null,
+            elevationGainM: 120,
+            splits: [],
+          },
+        })}
+        recording={null}
+        course={course}
+      />,
+    );
+    expect(view.getByText("Did not finish")).toBeTruthy();
+  });
+
+  it("does not verdict a course ride — it had no power targets", async () => {
+    const view = await render(
+      <RideDetail
+        outcome={courseOutcome()}
+        recording={null}
+        course={course}
+      />,
+    );
+    expect(view.queryByText("Held it together")).toBeNull();
+  });
+
+  it("shows no course blocks on a workout ride", async () => {
+    const view = await render(
+      <RideDetail outcome={outcome()} recording={null} course={null} />,
+    );
+    expect(view.queryByText("Splits")).toBeNull();
+    expect(view.queryByText("Ascent")).toBeNull();
   });
 });

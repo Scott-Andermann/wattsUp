@@ -2,9 +2,13 @@ import React, { useMemo } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { CourseProfileChart } from "@/components/course/CourseProfileChart";
 import { formatTime } from "@/components/ride/formatTime";
 import { PowerTraceChart } from "@/components/ride/PowerTraceChart";
 import { HUD, HUD_MONO } from "@/constants/hud";
+import { formatKm } from "@/courses/derive";
+import { expandCourse } from "@/courses/expand";
+import { courseTotalDistanceM } from "@/game/courseTracker";
 import { defaultBudgetConfig, toMatches } from "@/game/effortBudget";
 import { formatPatternKey } from "@/game/effortSets";
 import { recordingStats } from "@/game/rideRecorder";
@@ -71,7 +75,7 @@ interface Props {
  * took, what the power did, and what it earned. The debugging fields the first
  * version of this screen printed — signature, ride id, raw joules — are gone.
  */
-export function RideDetail({ outcome, recording }: Props) {
+export function RideDetail({ outcome, recording, course }: Props) {
   const insets = useSafeAreaInsets();
 
   const stats = useMemo(
@@ -86,11 +90,24 @@ export function RideDetail({ outcome, recording }: Props) {
 
   const medals = useMemo(() => medalLabels(outcome), [outcome]);
 
+  const courseResult = outcome.courseResult;
+  const segments = useMemo(
+    () => (course ? expandCourse(course) : null),
+    [course],
+  );
+  const segmentPRs = new Set(outcome.courseRecord?.segmentPRs ?? []);
+
   const title = outcome.workoutName?.trim() || "Ride";
-  const kicker = outcome.endReason === "abandoned" ? "Ended early" : null;
-  // A free ride has no targets, so `cracked` is structurally false and a
-  // verdict would be a claim the data cannot support.
-  const showVerdict = !outcome.freeRide;
+  const kicker =
+    courseResult && !courseResult.completed
+      ? "Did not finish"
+      : outcome.endReason === "abandoned"
+        ? "Ended early"
+        : null;
+  // A free ride has no targets, and a course ride has none either, so `cracked`
+  // is structurally false for both and a verdict would be a claim the data
+  // cannot support.
+  const showVerdict = !outcome.freeRide && !courseResult;
 
   return (
     <ScrollView
@@ -161,7 +178,49 @@ export function RideDetail({ outcome, recording }: Props) {
           />
         ) : null}
         <HudTile label="Matches" value={`${matches}`} width="grid" />
+        {courseResult ? (
+          <HudTile
+            label="Ascent"
+            value={`${Math.round(courseResult.elevationGainM)}`}
+            unit="m"
+            width="grid"
+          />
+        ) : null}
       </View>
+
+      {segments && segments.length > 0 ? (
+        <View style={styles.block}>
+          <Text style={styles.blockLabel}>Terrain</Text>
+          <CourseProfileChart segments={segments} width={CHART_WIDTH} />
+          <Text style={styles.note}>
+            {`${formatKm(courseTotalDistanceM(segments))} · ${Math.round(
+              courseResult?.elevationGainM ?? 0,
+            )} m ascent`}
+          </Text>
+        </View>
+      ) : null}
+
+      {courseResult && courseResult.splits.length > 0 ? (
+        <View style={styles.block}>
+          <Text style={styles.blockLabel}>Splits</Text>
+          {courseResult.splits.map((split) => (
+            <View
+              key={`${split.segmentId}-${split.lap}`}
+              testID={`split-${split.segmentId}-${split.lap}`}
+              style={styles.splitRow}
+            >
+              <Text style={styles.splitName}>
+                {segmentPRs.has(split.segmentId)
+                  ? `${split.name} ★`
+                  : split.name}
+              </Text>
+              <Text style={styles.splitStats}>
+                {`${formatTime(Math.round(split.elapsedSec))} · ${split.avgWatts} W`}
+              </Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
 
       {showVerdict ? (
         <View
@@ -236,6 +295,21 @@ const styles = StyleSheet.create({
     color: HUD.accentBright,
   },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
+  block: { gap: 8 },
+  blockLabel: {
+    fontFamily: HUD_MONO,
+    fontSize: 10,
+    letterSpacing: 2,
+    color: HUD.muted,
+    textTransform: "uppercase",
+  },
+  splitRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    gap: 12,
+  },
+  splitName: { flex: 1, fontSize: 14, color: HUD.text },
+  splitStats: { fontFamily: HUD_MONO, fontSize: 11, color: HUD.muted },
   verdict: {
     alignSelf: "flex-start",
     borderRadius: 999,
