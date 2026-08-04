@@ -1,9 +1,17 @@
 import { notifyManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import React from "react";
 
 import RaceRideScreen from "@/app/raceRide";
+import { NEUTRAL_ROLLOUT_SEC } from "@/game/neutralZone";
 import { RACE_FIELD_SIZE, RACE_LAPS } from "@/game/raceFormat";
+
+let mockParams: Record<string, string> = {
+  trackId: "block-crit",
+  difficulty: "standard",
+  seed: "42",
+  warmupMin: "0",
+};
 
 // React Query batches subscriber notifications via a scheduled macrotask by
 // default, which can land outside any act() scope in tests and flakes a
@@ -16,11 +24,7 @@ notifyManager.setScheduler((fn) => fn());
 jest.mock("expo-router", () => ({
   router: { back: jest.fn() },
   useRouter: () => ({ push: jest.fn(), back: jest.fn() }),
-  useLocalSearchParams: () => ({
-    trackId: "block-crit",
-    difficulty: "standard",
-    seed: "42",
-  }),
+  useLocalSearchParams: () => mockParams,
 }));
 
 // The screen pulls the live trainer/BLE layer through this hook. Mocking at
@@ -84,14 +88,62 @@ function renderScreen() {
 }
 
 describe("race ride screen", () => {
-  it("shows the lap and field readouts from the reducer's own state", async () => {
+  beforeEach(() => {
+    mockParams = {
+      trackId: "block-crit",
+      difficulty: "standard",
+      seed: "42",
+      warmupMin: "0",
+    };
+  });
+
+  it("shows the lap and field readouts once the race is on", async () => {
+    jest.useFakeTimers();
     await renderScreen();
+    await act(async () => {
+      jest.advanceTimersByTime((NEUTRAL_ROLLOUT_SEC + 1) * 1000);
+    });
     expect(screen.getByText(`LAP 1/${RACE_LAPS}`)).toBeTruthy();
     expect(screen.getByText(new RegExp(`P \\d/${RACE_FIELD_SIZE}`))).toBeTruthy();
+    jest.useRealTimers();
   });
 
   it("draws a dot for every rider in the field", async () => {
     await renderScreen();
+    expect(screen.getAllByTestId(/race-dot-/)).toHaveLength(RACE_FIELD_SIZE);
+  });
+
+  it("counts the neutral down before it names a lap", async () => {
+    await renderScreen();
+    expect(screen.getByText(/^NEUTRAL /)).toBeTruthy();
+    expect(screen.queryByText(`LAP 1/${RACE_LAPS}`)).toBeNull();
+  });
+
+  it("opens straight on the map when no warm-up was chosen", async () => {
+    await renderScreen();
+    expect(screen.queryByText("Warm-up")).toBeNull();
+    expect(screen.getAllByTestId(/race-dot-/)).toHaveLength(RACE_FIELD_SIZE);
+  });
+});
+
+describe("with a warm-up chosen", () => {
+  beforeEach(() => {
+    mockParams = { ...mockParams, warmupMin: "5" };
+  });
+
+  it("opens on the warm-up, not the map", async () => {
+    await renderScreen();
+    expect(screen.getByText("Warm-up")).toBeTruthy();
+    expect(screen.getByText("05:00")).toBeTruthy();
+    expect(screen.queryAllByTestId(/race-dot-/)).toHaveLength(0);
+  });
+
+  it("hands over to the race when the rider starts early", async () => {
+    await renderScreen();
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText("Start race"));
+    });
+    expect(screen.queryByText("Warm-up")).toBeNull();
     expect(screen.getAllByTestId(/race-dot-/)).toHaveLength(RACE_FIELD_SIZE);
   });
 });
