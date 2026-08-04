@@ -42,3 +42,30 @@ export function createRideRecorder(startedAtMs: number): RideRecorder {
     },
   };
 }
+
+export interface RecordingStats {
+  avgWatts: number;
+  maxWatts: number;
+}
+
+/**
+ * Average and peak power over a finished recording, or null when there is
+ * nothing to average. Zero-watt samples count: coasting is part of the ride,
+ * and dropping it would flatter every descent.
+ */
+export function recordingStats(recording: RideRecording): RecordingStats | null {
+  const { samples } = recording;
+  if (samples.length === 0) return null;
+
+  let sum = 0;
+  let max = 0;
+  for (const sample of samples) {
+    sum += sample.watts;
+    if (sample.watts > max) max = sample.watts;
+  }
+
+  return {
+    avgWatts: Math.round(sum / samples.length),
+    maxWatts: Math.round(max),
+  };
+}
