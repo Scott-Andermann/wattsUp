@@ -4,13 +4,15 @@ import { HUD, HUD_MONO } from '@/constants/hud';
 
 type Props = {
   message: string;
+  /** Defaults to the story beat this toast was built for. */
+  kicker?: string;
 };
 
 /**
  * Non-blocking flavor line for the current story beat. Name already lives in
  * the HUD title — this is color only.
  */
-export function FlavorToast({ message }: Props) {
+export function FlavorToast({ message, kicker = 'Story' }: Props) {
   return (
     <View
       style={styles.toast}
@@ -18,7 +20,7 @@ export function FlavorToast({ message }: Props) {
       accessibilityLabel={message}
       pointerEvents="none"
     >
-      <Text style={styles.kicker}>Story</Text>
+      <Text style={styles.kicker}>{kicker}</Text>
       <Text style={styles.message} numberOfLines={3}>
         {message}
       </Text>
