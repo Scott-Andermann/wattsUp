@@ -146,6 +146,9 @@ fails if a citation stops resolving, so update this block in the same commit as 
   commit. `game/rideRecorder.ts#createRideRecorder`
 - **simulated trainer** — `__DEV__` fake trainer that swaps into the registry so ride screens
   run with no hardware. `services/sensors/MockTrainerDevice.ts#MockTrainerDevice`
+- **attack** — a rider ≥140% FTP for 3 s, within 10 m of another rider, with the gap behind
+  opening; it ends when they drop under 120% FTP for 2 s, are caught within 3 m, or crack.
+  `game/attackDetection.ts#detectAttack`
 <!-- glossary:end -->
 
 ## Workflow
