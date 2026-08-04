@@ -1,6 +1,5 @@
 import { RACE_FIELD_SIZE, RACE_LAPS, ROLLING_START_SPEED_MPS, PLAYER_GRID_SLOT, gridStartDistanceM } from "@/game/raceFormat";
 import { gapAheadM, initRaceState, playerRider, raceReducer, standings } from "@/game/raceReducer";
-import { cornerTargetSpeedMps } from "@/game/cornering";
 import { BASELINE_SKILLS } from "@/game/racingSkills";
 import { deriveTrack } from "@/tracks/derive";
 import { THE_BLOCK } from "@/tracks/theBlock";
@@ -55,16 +54,50 @@ describe("tick", () => {
     expect(playerRider(after).effort.burnedJ).toBeGreaterThan(0);
   });
 
-  it("holds the corner ceiling regardless of watts", () => {
-    // Ride the opening 150 m descent into T1 flat out; the ceiling still binds.
-    const after = run(init(), 20, 600);
-    const player = playerRider(after);
-    const ceiling = cornerTargetSpeedMps(BASELINE_SKILLS, track.corners[0].radiusM);
-    const lapLocal = player.distanceM % track.lapDistanceM;
-    const inT1 =
-      lapLocal >= track.corners[0].entryDistanceM &&
-      lapLocal <= track.corners[0].exitDistanceM;
-    if (inT1) expect(player.speedMps).toBeLessThanOrEqual(ceiling + 1e-9);
+  it("arms and holds T1's gate on the opening descent", () => {
+    // The arm point is 55 m; from the grid at 10 m/s on the −5% the player
+    // reaches it around t=6 and is still shedding at t=9.
+    const player = playerRider(run(init(), 9, 250));
+    expect(player.gate).toEqual({
+      cornerIndex: 1,
+      held: true,
+      exitDistanceM: track.corners[0].exitDistanceM,
+    });
+  });
+
+  it("sheds speed under the wall until the gate is met", () => {
+    let state = init();
+    let slowest = Number.POSITIVE_INFINITY;
+    let gateCleared = false;
+    for (let i = 0; i < 250; i += 1) {
+      state = raceReducer(state, { type: "tick", watts: 250, dtSec: 0.1 });
+      slowest = Math.min(slowest, playerRider(state).speedMps);
+      if (!(playerRider(state).gate?.held ?? true)) gateCleared = true;
+    }
+    expect(slowest).toBeLessThanOrEqual(track.corners[0].gateSpeedMps);
+    expect(gateCleared).toBe(true);
+  });
+
+  it("subjects bots to the same wall through the same kernel", () => {
+    const after = run(init(), 9, 250);
+    expect(after.riders.every((r) => r.gate !== null)).toBe(true);
+    expect(after.riders.some((r) => !r.isPlayer && r.gate?.held === true)).toBe(true);
+  });
+
+  it("carries the wall past the corner when the rider refuses to shed speed", () => {
+    // 1200 W cannot be shed inside T1's 95 m lead, so the gate is still held
+    // after the exit. Under the old ceiling this was impossible by
+    // construction — the model braked whether the rider did or not.
+    let state = init();
+    let heldPastExit = false;
+    for (let i = 0; i < 30; i += 1) {
+      state = raceReducer(state, { type: "tick", watts: 1200, dtSec: 1 });
+      const player = playerRider(state);
+      if (player.gate?.held && player.distanceM > player.gate.exitDistanceM) {
+        heldPastExit = true;
+      }
+    }
+    expect(heldPastExit).toBe(true);
   });
 
   it("sub-steps cannot affect the roll stream — identical ticks produce identical streams", () => {

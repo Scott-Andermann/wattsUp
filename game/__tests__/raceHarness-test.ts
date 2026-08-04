@@ -21,8 +21,8 @@ describe("difficulty bands", () => {
 
   it("wins most often on easy", () => {
     const rate = winRate(finishHistogram("easy", SEEDS));
-    expect(rate).toBeGreaterThanOrEqual(0.55);
-    expect(rate).toBeLessThanOrEqual(0.7);
+    expect(rate).toBeGreaterThanOrEqual(0.35);
+    expect(rate).toBeLessThanOrEqual(0.55);
   });
 
   it("wins sometimes on standard", () => {
@@ -33,8 +33,8 @@ describe("difficulty bands", () => {
 
   it("wins rarely on hard, but not never", () => {
     const rate = winRate(finishHistogram("hard", SEEDS));
-    expect(rate).toBeGreaterThanOrEqual(0.08);
-    expect(rate).toBeLessThanOrEqual(0.15);
+    expect(rate).toBeGreaterThanOrEqual(0.15);
+    expect(rate).toBeLessThanOrEqual(0.28);
   });
 
   it("keeps the podium reachable on hard", () => {

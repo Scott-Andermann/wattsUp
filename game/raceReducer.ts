@@ -1,7 +1,7 @@
 import { botTargetWatts, INITIAL_BOT_MEMORY, tacticalPhase } from "@/game/botTactics";
-import { brakeArmed, speedCeilingMps } from "@/game/cornering";
-import { advanceVirtualSpeed } from "@/game/coursePhysics";
+import { advanceVirtualSpeed, SIM_CW_KG_PER_M } from "@/game/coursePhysics";
 import { draftedCwKgPerM } from "@/game/drafting";
+import { advanceGate, GATE_WALL_GRADE_PCT } from "@/game/speedGates";
 import { defaultBudgetConfig, initBudget, updateBudget } from "@/game/effortBudget";
 import { gapBetween } from "@/game/lapPosition";
 import {
@@ -49,6 +49,7 @@ export function initRaceState(opts: InitRaceOptions): RaceState {
     budget: defaultBudgetConfig(playerFtp),
     cracked: false,
     attacking: false,
+    gate: null,
     finishTimeSec: null,
     lapTimesSec: [],
   };
@@ -67,6 +68,7 @@ export function initRaceState(opts: InitRaceOptions): RaceState {
     budget: defaultBudgetConfig(spec.ftp),
     cracked: false,
     attacking: false,
+    gate: null,
     finishTimeSec: null,
     lapTimesSec: [],
   }));
@@ -180,18 +182,29 @@ function tick(
         ? gapBetween(ahead.distanceM, rider.distanceM)
         : Number.POSITIVE_INFINITY;
 
-      const gradePct = gradeFor(track, rider.distanceM);
-      const nextSpeed = advanceVirtualSpeed({
+      // The gate machine reads the position and speed already reached, then the
+      // wall it decides on is what this step integrates against. Bots run these
+      // exact lines: a bot that attacks into a corner carries the wall out the
+      // other side, same as the player.
+      const gate = advanceGate({
+        track,
+        gate: rider.gate,
+        distanceM: rider.distanceM,
+        speedMps: rider.speedMps,
         watts: rider.watts,
-        gradePct,
+        massKg: state.massKg,
+      });
+      const wall = gate?.held ?? false;
+
+      // Nothing clamps speed. The wall is the only brake in racing.
+      const speedMps = advanceVirtualSpeed({
+        watts: rider.watts,
+        gradePct: wall ? GATE_WALL_GRADE_PCT : gradeFor(track, rider.distanceM),
         massKg: state.massKg,
         speedMps: rider.speedMps,
         dt: stepSec,
-        cwKgPerM: draftedCwKgPerM(gapM, rider.skills),
+        cwKgPerM: wall ? SIM_CW_KG_PER_M : draftedCwKgPerM(gapM, rider.skills),
       });
-
-      const ceiling = speedCeilingMps(track, rider.skills, rider.distanceM, rider.speedMps);
-      const speedMps = Math.min(nextSpeed, ceiling);
       const distanceM = rider.distanceM + speedMps * stepSec;
 
       const lapsBefore = Math.floor(Math.max(0, rider.distanceM) / state.lapDistanceM);
@@ -204,7 +217,7 @@ function tick(
       const effort = updateBudget(rider.effort, rider.watts, stepSec, rider.budget);
       const finishTimeSec = distanceM >= finishM ? elapsedSec : null;
 
-      return { ...rider, speedMps, distanceM, effort, lapTimesSec, finishTimeSec };
+      return { ...rider, gate, speedMps, distanceM, effort, lapTimesSec, finishTimeSec };
     });
   }
 
