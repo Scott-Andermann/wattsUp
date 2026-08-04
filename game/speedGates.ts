@@ -1,4 +1,6 @@
 import { SIM_CW_KG_PER_M, advanceVirtualSpeed } from "@/game/coursePhysics";
+import { nextCorner } from "@/game/lapPosition";
+import type { RiderGate, Track, TrackCorner } from "@/utilities/types";
 
 /**
  * A speed gate is a per-corner speed the rider must reach before the resistance
@@ -73,4 +75,66 @@ export function secondsToGate(input: GateProjectionInput): number {
   }
 
   return elapsedSec;
+}
+
+/** The corner a gate is serving. */
+export function gateCorner(track: Track, gate: RiderGate): TrackCorner {
+  const corner = track.corners.find((c) => c.index === gate.cornerIndex);
+  if (!corner) {
+    throw new Error(`gate names corner ${gate.cornerIndex}, which this track lacks`);
+  }
+  return corner;
+}
+
+export interface FreeGateInput {
+  corner: TrackCorner;
+  speedMps: number;
+  watts: number;
+  massKg: number;
+}
+
+/**
+ * A gate the rider is already under, or one whose hold is too short for the
+ * hardware to render. Neither walls nor sounds — a free gate is a non-event.
+ */
+export function isFreeGate(input: FreeGateInput): boolean {
+  const { corner, speedMps, watts, massKg } = input;
+  if (speedMps <= corner.gateSpeedMps) return true;
+  return (
+    secondsToGate({ watts, speedMps, gateSpeedMps: corner.gateSpeedMps, massKg }) <
+    GATE_MIN_HOLD_SEC
+  );
+}
+
+export interface GateAdvanceInput {
+  track: Track;
+  gate: RiderGate | null;
+  distanceM: number;
+  speedMps: number;
+  watts: number;
+  massKg: number;
+}
+
+/**
+ * One step of the gate machine, evaluated against the position and speed the
+ * rider has already reached. Returns the gate unchanged — by identity — when
+ * nothing happened, so the reducer's structural sharing stays intact.
+ */
+export function advanceGate(input: GateAdvanceInput): RiderGate | null {
+  const { track, gate, distanceM, speedMps, watts, massKg } = input;
+
+  if (gate) {
+    if (!gate.held) return distanceM > gate.exitDistanceM ? null : gate;
+    const corner = gateCorner(track, gate);
+    return speedMps <= corner.gateSpeedMps ? { ...gate, held: false } : gate;
+  }
+
+  const { corner, distanceToEntryM } = nextCorner(track, distanceM);
+  if (distanceToEntryM > corner.gateLeadM) return null;
+
+  return {
+    cornerIndex: corner.index,
+    held: !isFreeGate({ corner, speedMps, watts, massKg }),
+    exitDistanceM: distanceM + distanceToEntryM + corner.arcLengthM,
+  };
 }
