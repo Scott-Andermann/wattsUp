@@ -75,11 +75,11 @@ describe("generateField", () => {
   });
 
   it("moves means, never bands, across difficulty", () => {
-    expect(DIFFICULTY_TABLE.easy.ftpMultiplier).toBe(0.88);
-    expect(DIFFICULTY_TABLE.standard.ftpMultiplier).toBe(0.98);
-    expect(DIFFICULTY_TABLE.hard.ftpMultiplier).toBe(1.08);
+    expect(DIFFICULTY_TABLE.easy.ftpMultiplier).toBe(0.975);
+    expect(DIFFICULTY_TABLE.standard.ftpMultiplier).toBe(1.0);
+    expect(DIFFICULTY_TABLE.hard.ftpMultiplier).toBe(1.02);
     expect(DIFFICULTY_TABLE.easy.skillMean).toBe(18);
-    expect(DIFFICULTY_TABLE.hard.skillMean).toBe(50);
+    expect(DIFFICULTY_TABLE.hard.skillMean).toBe(45);
   });
 
   it("clamps drawn skills into 0..100", () => {

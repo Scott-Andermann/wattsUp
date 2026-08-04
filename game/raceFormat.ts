@@ -55,9 +55,9 @@ export interface DifficultyProfile {
  * baseline uncompetitive on skill alone.
  */
 export const DIFFICULTY_TABLE: Record<RaceDifficulty, DifficultyProfile> = {
-  easy: { ftpMultiplier: 0.88, skillMean: 18, skillSpread: 8, matchCeiling: 4 },
-  standard: { ftpMultiplier: 0.98, skillMean: 30, skillSpread: 10, matchCeiling: 6 },
-  hard: { ftpMultiplier: 1.08, skillMean: 50, skillSpread: 12, matchCeiling: 8 },
+  easy: { ftpMultiplier: 0.975, skillMean: 18, skillSpread: 8, matchCeiling: 7 },
+  standard: { ftpMultiplier: 1.0, skillMean: 30, skillSpread: 10, matchCeiling: 7 },
+  hard: { ftpMultiplier: 1.02, skillMean: 45, skillSpread: 12, matchCeiling: 7 },
 };
 
 interface LadderRung {
