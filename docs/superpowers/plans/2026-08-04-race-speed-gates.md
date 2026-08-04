@@ -22,12 +22,17 @@ Copy these values verbatim. Every task's requirements implicitly include this se
 
 The Block's authored gates, tuned in the spec against a full-lap simulation. Do not "improve" them without re-running that simulation:
 
-| Corner | element index in `THE_BLOCK.elements` | `gateKph` | `leadM` |
-|---|---|---|---|
-| T1 | 2 (`r: 8`) | 18 | 95 |
-| T2 | 4 (`r: 18`) | 24 | 55 |
-| T3 | 7 (`r: 40`) | 36 | 40 |
-| T4 | 11 (`r: 12`) | 16 | 30 |
+| Corner | element index in `THE_BLOCK.elements` | `gateKph` | `leadM` | fires? |
+|---|---|---|---|---|
+| T1 | 2 (`r: 8`) | 18 | 95 | yes — the hard one |
+| T2 | 4 (`r: 18`) | 24 | 55 | yes |
+| T3 | 7 (`r: 40`) | 48 | 25 | **no — free at every realistic power** |
+| T4 | 11 (`r: 12`) | 27 | 30 | **no — free at every realistic power** |
+
+**Two live gates per lap is the design, not a shortfall.** Four braking-and-reacceleration
+cycles per 1200 m lap is unrideable. T3 and T4 keep the physically-derived speeds the old
+ceiling used and arm free — no wall, no tones. Do not "fix" them into firing; they stay
+authored so they can be tightened later without a code change.
 
 Project rules that apply throughout:
 
@@ -68,13 +73,13 @@ describe("gates", () => {
 
     expect(t1.gateSpeedMps).toBeCloseTo(18 / 3.6, 10);
     expect(t2.gateSpeedMps).toBeCloseTo(24 / 3.6, 10);
-    expect(t3.gateSpeedMps).toBeCloseTo(36 / 3.6, 10);
-    expect(t4.gateSpeedMps).toBeCloseTo(16 / 3.6, 10);
+    expect(t3.gateSpeedMps).toBeCloseTo(48 / 3.6, 10);
+    expect(t4.gateSpeedMps).toBeCloseTo(27 / 3.6, 10);
   });
 
   it("carries the authored lead through untouched", () => {
     const [t1, t2, t3, t4] = deriveTrack(THE_BLOCK).corners;
-    expect([t1.gateLeadM, t2.gateLeadM, t3.gateLeadM, t4.gateLeadM]).toEqual([95, 55, 40, 30]);
+    expect([t1.gateLeadM, t2.gateLeadM, t3.gateLeadM, t4.gateLeadM]).toEqual([95, 55, 25, 30]);
   });
 
   it("never arms a gate inside the previous corner", () => {
@@ -171,11 +176,11 @@ In `tracks/theBlock.ts`, replace the four corner elements. Leave every straight 
     { kind: "corner", r: 18, turnDeg: 90, pct: 0, gateKph: 24, leadM: 55 }, //  4  T2
     { kind: "straight", m: 180, pct: -2.5 }, //  5  false flat down
     { kind: "straight", m: 67, pct: 0 }, //  6  levels out before T3
-    { kind: "corner", r: 40, turnDeg: 90, pct: 0, gateKph: 36, leadM: 40 }, //  7  T3 — the sweeper, the lightest gate
+    { kind: "corner", r: 40, turnDeg: 90, pct: 0, gateKph: 48, leadM: 25 }, //  7  T3 — the sweeper; gate sits above arrival speed, so it never fires
     { kind: "straight", m: 80, pct: 0 }, //  8  run to the wall
     { kind: "straight", m: 150, pct: 8 }, //  9  the wall
     { kind: "straight", m: 30, pct: 0 }, // 10  crest — T4's lead is exactly this
-    { kind: "corner", r: 12, turnDeg: 90, pct: 0, gateKph: 16, leadM: 30 }, // 11  T4 — free unless you attacked the wall
+    { kind: "corner", r: 12, turnDeg: 90, pct: 0, gateKph: 27, leadM: 30 }, // 11  T4 — the climb dumps you under the gate, so it never fires
     { kind: "straight", m: 135, pct: 0 }, // 12  sprint to the line
 ```
 
@@ -1551,7 +1556,7 @@ After Task 8, before calling this done:
 - [ ] `grep -rn "cornering\.ts\|speedCeilingMps\|brakeArmed\|BRAKE_GRADE_OFFSET_PCT" app components game hooks tracks utilities` returns nothing outside `docs/`
 - [ ] Replace the placeholder WAVs in `assets/sounds/` with real audio
 - [ ] `npx expo run:ios` — a native rebuild is required for `expo-audio`; a Metro reload is not enough
-- [ ] Ride a race on the simulated trainer (Settings → Devices, `__DEV__` only) and confirm by hand: the cue and alert arrive before the wall on the run to T1, the confirmation lands as the resistance drops, T3 is a light touch, and T4 is silent unless you sprint the 8% wall
+- [ ] Ride a race on the simulated trainer (Settings → Devices, `__DEV__` only) and confirm by hand: the cue and alert arrive before the wall on the run to T1, the confirmation lands as the resistance drops, T2 is the same shape but shorter, and T3 and T4 are silent — two gates a lap, not four
 
 ## Known looseness, accepted for the prototype
 
@@ -1559,5 +1564,5 @@ Do not "fix" these without saying so — each is a deliberate call recorded in t
 
 - A surge after the release write has latched buys up to ~2.9 s of early relief. The model clears late while the legs are already free.
 - `wallWritePending` free-checks against the speed one onset latency before the arm point, so the write can open for a gate that then arms free — an alert tone with a short wall and no confirmation.
-- T4 is free below roughly 400 W. It is the corner that punishes a rider who attacked the climb, not one that taxes everybody.
-- At ~550 W every gate overruns its lead and the wall carries into the corner. That is the punishment for attacking into a braking zone.
+- T3 and T4 never wall, at any realistic power. Two live gates per lap is the design; four accelerations per 1200 m lap is unrideable.
+- At ~550 W both live gates overrun their lead and the wall carries into the corner. That is the punishment for attacking into a braking zone.

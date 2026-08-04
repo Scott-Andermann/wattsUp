@@ -30,6 +30,7 @@ input.
 ## Non-goals
 
 - Tuning gate numbers to a specific race feel. The values here are a starting point.
+- A gate at every corner. Two live gates per lap is the target; see The Block below.
 - Keeping `cornering` and `braking` as live traits. They go dead; see Consequences.
 - Rendering gates on the race map.
 - A feature flag. This is a prototype on a branch; the branch is the flag.
@@ -68,28 +69,36 @@ The numbers below are tuned against a full-lap forward simulation of the model i
 — constant watts, no draft, `massKg = 93`, 0.1 s steps — so each gate holds for a useful
 window at race power:
 
+**Two gates fire per lap, not four.** Four braking-and-reacceleration cycles per 1200 m lap
+is punishing to the point of being unrideable; two is a race. So only T1 and T2 are tuned to
+bite. T3 and T4 keep the physically-derived speeds the old ceiling used and are free at every
+realistic power — they stay authored so they can be tightened later without a code change.
+
 | Corner | radius | gate | lead | arms at | hold at 250 W | hold at 400 W |
 |---|---|---|---|---|---|---|
-| T1 | 8 m | 18 kph | 95 m | 55.0 m, on the −5% | 5.6 s / 45 m | 8.0 s / 67 m |
+| T1 | 8 m | 18 kph | 95 m | 55.0 m, on the −5% | 5.6 s / 45 m | 8.0 s / 68 m |
 | T2 | 18 m | 24 kph | 55 m | 393.6 m, back straight | 2.9 s / 24 m | 4.6 s / 41 m |
-| T3 | 40 m | 36 kph | 40 m | 683.8 m, the flat | 1.3 s / 14 m | 2.4 s / 27 m |
-| T4 | 12 m | 16 kph | 30 m | 1016.7 m, the crest | free | 1.3 s / 6 m |
+| T3 | 40 m | 48 kph | 25 m | 698.8 m, the flat | free | free |
+| T4 | 12 m | 27 kph | 30 m | 1016.7 m, the crest | free | free |
 
-Lap time lands at ~148 s at 250 W and ~127 s at 400 W, so a six-lap race is 13–15 minutes.
+Lap time lands at ~145 s at 250 W and ~121 s at 400 W, so a six-lap race is 12–15 minutes.
 
 Three properties this set has, which a retune must preserve:
 
 - **Every arm point clears the previous corner's exit**, so a gate never arms inside another
   corner. T4's is the tight one — its lead is exactly the 30 m crest.
-- **T4 is free below roughly 400 W, by design.** The 8% wall dumps the rider onto the crest at
-  ~22 kph already. T4 bites only for a rider who attacked the climb, which makes it the corner
-  that punishes the sprint rather than one that taxes everybody.
-- **At ~550 W every gate overruns its lead**, and the wall carries into the corner and past
-  it. That is the designed punishment for attacking into a braking zone, not a tuning failure.
+- **T3 and T4 never wall.** T3's 48 kph sits above the ~43 kph a rider actually arrives at,
+  and the 8% climb dumps the rider onto T4's crest at ~22 kph, under its 27 kph gate. Both
+  arm free — no wall, no tones. This is the intended shape, not a gap to close.
+- **At ~550 W both live gates overrun their lead**, and the wall carries into the corner and
+  past it. That is the designed punishment for attacking into a braking zone, not a tuning
+  failure.
 
-Corner speeds in this set imply 1.6–2.5 m/s² of lateral acceleration, well under the
-4.72 m/s² the old ceiling used at baseline. Gates are game objects, not a cornering estimate.
-That is the trade taken when the target became authored rather than derived.
+T1 and T2 imply 2.5–3.1 m/s² of lateral acceleration, under the 4.72 m/s² the old ceiling
+used at baseline; T3 and T4, being unchanged, still sit at ~4.4–4.7. So the two live gates are
+game objects and the two free ones are physics leftovers. That is the trade taken when the
+target became authored rather than derived, and it is why the free pair is worth keeping
+authored rather than deleted.
 
 `leadM` is the real tuning knob — see Risks.
 
