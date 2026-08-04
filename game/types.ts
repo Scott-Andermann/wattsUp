@@ -24,3 +24,13 @@ export const WORK_ARCHETYPES: readonly LandmarkArchetype[] = [
 export function isWorkArchetype(archetype: LandmarkArchetype): boolean {
   return WORK_ARCHETYPES.includes(archetype);
 }
+
+/** Four traits as integer levels 0–100. A bot is simply a rider with a
+ * different RacingSkills, so bot difficulty and player progression become the
+ * same dial. */
+export interface RacingSkills {
+  braking: number;
+  cornering: number;
+  drafting: number;
+  attacking: number;
+}
