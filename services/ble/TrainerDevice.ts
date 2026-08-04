@@ -54,6 +54,12 @@ const DEFAULT_CONNECT_TIMEOUT_MS = 15000;
  */
 export const CONTROL_POINT_INDICATION_TIMEOUT_MS = 800;
 
+/**
+ * Cap for the composite race grade (terrain + brake + draft) in percent, set
+ * so the trainer stays inside its known linear region.
+ */
+export const RACE_MAX_TRAINER_GRADE_PCT = 15;
+
 /** A newer desired snapshot replaced the one this Promise was waiting on. */
 export class SupersededError extends Error {
   constructor(message = 'Superseded') {
@@ -315,6 +321,25 @@ export class TrainerDevice implements Trainer {
     await this.setDesiredSim({
       windSpeedMps: 0,
       gradePct,
+      crr: SIM_CRR,
+      cw: SIM_CW_KG_PER_M,
+    });
+  }
+
+  async setRaceSim(
+    terrainGradePct: number,
+    brakeSpikePct: number,
+    draftOffsetPct: number,
+  ): Promise<void> {
+    const composite = compositeGrade(
+      terrainGradePct,
+      brakeSpikePct,
+      draftOffsetPct,
+      RACE_MAX_TRAINER_GRADE_PCT,
+    );
+    return this.setDesiredSim({
+      windSpeedMps: 0,
+      gradePct: composite,
       crr: SIM_CRR,
       cw: SIM_CW_KG_PER_M,
     });
@@ -635,4 +660,21 @@ function clampWatts(watts: number): number {
   return Math.max(0, Math.min(1000, Math.round(watts)));
 }
 
-export { clampWatts };
+/**
+ * The composite grade sent to the trainer on a race tick: terrain plus the
+ * brake spike, plus the draft offset. The brake spike is additive and always
+ * raises grade; the draft offset is a negative relief that is hard-zero while
+ * the brake is armed. Rounded to centi-percent and capped at `maxGrade`.
+ */
+function compositeGrade(
+  terrain: number,
+  brakeSpike: number,
+  draftOffset: number,
+  maxGrade: number,
+): number {
+  const effectiveDraft = brakeSpike > 0 ? 0 : draftOffset;
+  const raw = terrain + brakeSpike + effectiveDraft;
+  return Math.max(-maxGrade, Math.min(maxGrade, Math.round(raw * 100) / 100));
+}
+
+export { clampWatts, compositeGrade };

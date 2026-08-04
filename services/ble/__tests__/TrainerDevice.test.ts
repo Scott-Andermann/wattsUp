@@ -1,6 +1,7 @@
 import type { Device } from 'react-native-ble-plx';
 
 import {
+  compositeGrade,
   CONTROL_POINT_INDICATION_TIMEOUT_MS,
   TrainerDevice,
 } from '../TrainerDevice';
@@ -141,6 +142,28 @@ describe('TrainerDevice desired simulation state', () => {
     await flush();
 
     expect(gradesWritten()).toEqual([0]);
+  });
+});
+
+describe('compositeGrade', () => {
+  it('adds brake spike to terrain', () => {
+    expect(compositeGrade(2, 5, 0, 15)).toBe(7);
+  });
+
+  it('subtracts draft offset from terrain', () => {
+    expect(compositeGrade(2, 0, -1.2, 15)).toBe(0.8);
+  });
+
+  it('zeros the draft offset when the brake is armed', () => {
+    expect(compositeGrade(2, 5, -1.2, 15)).toBe(7);
+  });
+
+  it('caps at the maximum', () => {
+    expect(compositeGrade(10, 8, 0, 15)).toBe(15);
+  });
+
+  it('floors at the negative maximum', () => {
+    expect(compositeGrade(-8, 0, -10, 15)).toBe(-15);
   });
 });
 
