@@ -1,4 +1,5 @@
 import { useColorScheme } from '@/hooks/useColorScheme';
+import { HUD } from '@/constants/hud';
 import { getAuth, onAuthStateChanged } from '@react-native-firebase/auth';
 import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -67,8 +68,13 @@ export default function RootLayout() {
             name="ride-detail"
             options={{
               headerShown: true,
-              headerTitle: 'Ride',
+              // The screen prints the ride's own name; a title here would
+              // repeat it a centimetre higher.
+              headerTitle: '',
               headerBackTitle: 'Back',
+              headerStyle: { backgroundColor: HUD.bg },
+              headerTintColor: HUD.accent,
+              headerShadowVisible: false,
             }}
           />
           <Stack.Screen name="+not-found" />
