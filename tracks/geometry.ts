@@ -19,6 +19,11 @@ export interface TrackRun {
   startDistanceM: number;
   lengthM: number;
   points: TrackPoint[];
+  /** Present on corner runs: the authored radius and signed turn angle,
+   *  carried through the flattening so `nextCornerEntry` can compute a
+   *  speed ceiling instead of defaulting to a straight-line 0. */
+  r?: number;
+  turnDeg?: number;
 }
 
 export interface TrackBounds {
@@ -99,6 +104,7 @@ export function trackPolyline(track: AuthoredTrack): TrackGeometry {
       startDistanceM,
       lengthM,
       points,
+      ...(el.kind === "corner" ? { r: el.r, turnDeg: el.turnDeg } : {}),
     });
     startDistanceM += lengthM;
   });

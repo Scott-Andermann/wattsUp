@@ -342,6 +342,24 @@ export interface RaceRideState {
   endReason: "completed" | "abandoned" | null;
   riderDistancesM: number[];
   riderLaps: number[];
+  /** Per-rider virtual speed, mirrored onto `speedMps` for the player. */
+  riderSpeedsMps: number[];
+  /** FTP per rider; drives each bot's effort budget and %FTP bands. */
+  riderFtp: number[];
+  /** Per-rider skills; the player holds BASELINE_SKILLS for now. */
+  riderSkills: import("@/game/types").RacingSkills[];
+  /** One BotState per bot in field order; null at the player's slot. */
+  botStates: (import("@/game/botTactics").BotState | null)[];
+  /** Attack latch per rider. */
+  attacking: boolean[];
+  /** Consecutive seconds at or above 140% FTP, per rider. */
+  overThresholdSec: number[];
+  /** Consecutive seconds under 120% FTP, per rider. */
+  underThresholdSec: number[];
+  /** 1-indexed race position per rider, ordered by laps then distance. */
+  positions: number[];
+  /** Elapsed seconds when each rider crossed the line; null on course. */
+  finishTimeSec: (number | null)[];
   playerIndex: number;
   seed: number;
   prngState: number;

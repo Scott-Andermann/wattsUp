@@ -1,6 +1,6 @@
 import { brakingZoneLengthM, cornerSpeedCeilingMps } from "@/game/racingSkills";
 import { wrapDistanceM } from "@/tracks/geometry";
-import type { TrackGeometry, TrackRun } from "@/tracks/geometry";
+import type { TrackGeometry } from "@/tracks/geometry";
 
 export const RACE_BRAKE_DECEL_MPS2 = 0.9;
 export const RACE_GRADE_SPIKE_MAX_PCT = 8;
@@ -19,10 +19,9 @@ export interface CornerEntry {
   lengthM: number;
 }
 
-/** Corner runs are flattened by `trackPolyline`, which drops the authored
- *  radius and angle. Read them when present; default to zero otherwise. */
-type CornerRunFields = { r?: number; turnDeg?: number };
-
+/** Corner runs are flattened by `trackPolyline`, which now carries the
+ *  authored radius and angle through on the run itself. Absent (a straight
+ *  mislabeled as a corner) they default to zero. */
 export function nextCornerEntry(
   geometry: TrackGeometry,
   distanceM: number,
@@ -33,11 +32,10 @@ export function nextCornerEntry(
 
   for (const run of geometry.runs) {
     if (run.kind !== "corner") continue;
-    const corner = run as TrackRun & CornerRunFields;
     const entry: CornerEntry = {
       kind: "corner",
-      r: corner.r ?? 0,
-      turnDeg: corner.turnDeg ?? 0,
+      r: run.r ?? 0,
+      turnDeg: run.turnDeg ?? 0,
       distanceM: run.startDistanceM,
       lengthM: run.lengthM,
     };
