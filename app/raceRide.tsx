@@ -26,6 +26,7 @@ import { RaceHud } from "@/components/race/RaceHud";
 import { RaceMap } from "@/components/race/RaceMap";
 import { ConfirmExit } from "@/components/ride/ConfirmExit";
 import { HUD, HUD_MONO } from "@/constants/hud";
+import { buildRaceCommit } from "@/game/raceCommit";
 import { mpsToKph, totalMassKg } from "@/game/coursePhysics";
 import { DEFAULT_FTP } from "@/game/defaultWorkout";
 import { RACE_LAPS } from "@/game/raceFormat";
@@ -35,6 +36,7 @@ import {
   useRaceSession,
 } from "@/hooks/useRaceSession";
 import { useTrainer } from "@/hooks/useTrainer";
+import { commitRideOutcome } from "@/services/effortRecords";
 import { getUserProfile } from "@/services/firestore";
 import {
   fitTrack,
@@ -112,9 +114,30 @@ export default function RaceRideScreen() {
 
   // The checkpoint has no summary yet: ending (completed or abandoned) lands
   // back on the hub. Committing is Task 16.
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const committed = useRef(false);
+
   useEffect(() => {
-    if (state.status === "ended") router.back();
-  }, [state.status, router]);
+    if (state.status !== "ended" || committed.current) return;
+    committed.current = true;
+
+    const ended = stateRef.current;
+    void (async () => {
+      try {
+        const rideId = `race-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+        const commit = buildRaceCommit(ended, {
+          rideId,
+          ftpAtRide: playerFtp,
+          endedAtMs: Date.now(),
+          distanceM: 0,
+        });
+        await commitRideOutcome(commit);
+      } finally {
+        router.back();
+      }
+    })();
+  }, [state.status, router, playerFtp]);
 
   const geometry = useMemo(() => trackPolyline(THE_BLOCK), []);
 
@@ -178,6 +201,13 @@ export default function RaceRideScreen() {
     Math.floor(Math.max(0, player.distanceM) / state.lapDistanceM) + 1,
   );
 
+  const attackBanner = useMemo(() => {
+    if (!state.liveAttack || state.liveAttack.riderId === "player") return null;
+    const elapsed = state.elapsedSec - state.liveAttack.latchedAtSec;
+    if (elapsed > 3) return null;
+    return "Attack! Shut it down";
+  }, [state.liveAttack, state.elapsedSec]);
+
   // Both gaps are seconds at the player's own speed: metres mean nothing to a
   // rider deciding whether a wheel is reachable.
   const gapLeaderS = leaderRef.current.riderId
@@ -230,6 +260,7 @@ export default function RaceRideScreen() {
             shelter={shelter}
             gapLeaderS={gapLeaderS}
             gapAheadS={gapAheadS}
+            attackBanner={attackBanner}
           />
         </View>
       </View>

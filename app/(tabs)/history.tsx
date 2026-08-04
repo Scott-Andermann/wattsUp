@@ -22,6 +22,17 @@ function formatEndedAt(ms: number): string {
   });
 }
 
+function ordinal(n: number): string {
+  const s = n % 100;
+  if (s >= 11 && s <= 13) return 'th';
+  switch (n % 10) {
+    case 1: return 'st';
+    case 2: return 'nd';
+    case 3: return 'rd';
+    default: return 'th';
+  }
+}
+
 function RideRow({
   item,
   onPress,
@@ -47,7 +58,11 @@ function RideRow({
         </ThemedText>
         <ThemedText style={[styles.secondary, abandoned && styles.muted]}>
           {showDateSecondary ? `${formatEndedAt(item.endedAtMs)} · ` : ''}
-          {abandoned ? 'Abandoned' : 'Completed'}
+          {abandoned
+            ? 'Abandoned'
+            : item.raceResult
+              ? `${item.raceResult.finishPosition}${ordinal(item.raceResult.finishPosition)} of ${item.raceResult.fieldSize}`
+              : 'Completed'}
         </ThemedText>
       </ThemedView>
     </Pressable>

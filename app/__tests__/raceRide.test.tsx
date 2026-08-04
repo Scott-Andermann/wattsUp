@@ -47,6 +47,10 @@ jest.mock("@/services/firestore", () => ({
   getUserProfile: jest.fn().mockResolvedValue({ ftp: 250, weight: 70 }),
 }));
 
+jest.mock("@/services/effortRecords", () => ({
+  commitRideOutcome: jest.fn().mockResolvedValue(undefined),
+}));
+
 jest.mock("react-native-safe-area-context", () =>
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   require("react-native-safe-area-context/jest/mock").default,
