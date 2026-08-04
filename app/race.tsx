@@ -6,13 +6,19 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ConnectTrainerModal } from "@/components/devices/ConnectTrainerModal";
 import { HUD, HUD_MONO } from "@/constants/hud";
+import { WARMUP_OPTIONS_MIN } from "@/game/neutralZone";
 import {
   DIFFICULTY_TABLE,
   RACE_FIELD_SIZE,
   RACE_LAPS,
 } from "@/game/raceFormat";
 import { useStartRideGate } from "@/hooks/useStartRideGate";
-import { getRaceDifficulty, saveRaceDifficulty } from "@/services/storage";
+import {
+  getRaceDifficulty,
+  getRaceWarmupMin,
+  saveRaceDifficulty,
+  saveRaceWarmupMin,
+} from "@/services/storage";
 import { THE_BLOCK } from "@/tracks/theBlock";
 import type { RaceDifficulty } from "@/utilities/types";
 
@@ -24,15 +30,25 @@ const DIFFICULTY_LABELS: Record<RaceDifficulty, string> = {
   hard: "Hard",
 };
 
+const warmupLabel = (minutes: number): string =>
+  minutes === 0 ? "None" : `${minutes} min`;
+
 const RaceSetupScreen = () => {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { modalVisible, requestRide, cancel } = useStartRideGate();
   const [difficulty, setDifficulty] = useState<RaceDifficulty>("standard");
+  const [warmupMin, setWarmupMin] = useState(0);
 
   useEffect(() => {
     getRaceDifficulty().then((saved) => {
       if (saved) setDifficulty(saved);
+    });
+  }, []);
+
+  useEffect(() => {
+    getRaceWarmupMin().then((saved) => {
+      if (saved !== null) setWarmupMin(saved);
     });
   }, []);
 
@@ -41,10 +57,20 @@ const RaceSetupScreen = () => {
     saveRaceDifficulty(next);
   };
 
+  const selectWarmup = (next: number) => {
+    setWarmupMin(next);
+    saveRaceWarmupMin(next);
+  };
+
   const start = () => {
     const seed = Math.floor(Math.random() * 2 ** 31);
     requestRide(
-      { trackId: THE_BLOCK.slug, difficulty, seed: String(seed) },
+      {
+        trackId: THE_BLOCK.slug,
+        difficulty,
+        seed: String(seed),
+        warmupMin: String(warmupMin),
+      },
       "/raceRide",
     );
   };
@@ -104,9 +130,38 @@ const RaceSetupScreen = () => {
           })}
         </View>
 
+        <Text style={styles.sectionLabel}>Warm-up</Text>
+        <View style={styles.difficultyRow}>
+          {WARMUP_OPTIONS_MIN.map((minutes) => {
+            const selected = minutes === warmupMin;
+            return (
+              <Pressable
+                key={minutes}
+                onPress={() => selectWarmup(minutes)}
+                accessibilityRole="button"
+                accessibilityLabel={`Warm-up ${warmupLabel(minutes)}`}
+                style={[
+                  styles.difficultyButton,
+                  selected && styles.difficultySelected,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.difficultyText,
+                    selected && styles.difficultyTextSelected,
+                  ]}
+                >
+                  {warmupLabel(minutes)}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
         <Text style={styles.note}>
           Six laps of The Block against seven riders. Cornering is a grade
-          spike, drafting is a tow.
+          spike, drafting is a tow. Every race opens with a 30-second neutral
+          roll to the line.
         </Text>
 
         <Pressable

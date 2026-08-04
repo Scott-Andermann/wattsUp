@@ -6,6 +6,7 @@ const PROFILE_IMAGE_KEY = '@wattsup_profile_image_uri';
 const FTP_KEY = '@wattsup_ftp';
 const FTP_TESTED_AT_KEY = '@wattsup_ftp_tested_at';
 const RACE_DIFFICULTY_KEY = '@wattsup_race_difficulty';
+const RACE_WARMUP_MIN_KEY = '@wattsup_race_warmup_min';
 
 export const getProfileImage = async (): Promise<string | null> => {
   try {
@@ -84,5 +85,25 @@ export const saveRaceDifficulty = async (
     await AsyncStorage.setItem(RACE_DIFFICULTY_KEY, difficulty);
   } catch (e) {
     console.error('Failed to save race difficulty', e);
+  }
+};
+
+export const getRaceWarmupMin = async (): Promise<number | null> => {
+  try {
+    const raw = await AsyncStorage.getItem(RACE_WARMUP_MIN_KEY);
+    if (raw === null) return null;
+    const minutes = Number(raw);
+    return Number.isFinite(minutes) && minutes >= 0 ? minutes : null;
+  } catch (e) {
+    console.error('Failed to load race warm-up', e);
+    return null;
+  }
+};
+
+export const saveRaceWarmupMin = async (minutes: number): Promise<void> => {
+  try {
+    await AsyncStorage.setItem(RACE_WARMUP_MIN_KEY, String(minutes));
+  } catch (e) {
+    console.error('Failed to save race warm-up', e);
   }
 };
