@@ -344,9 +344,13 @@ export interface TrackCorner {
   radiusM: number;
   /** Signed: positive right, negative left. */
   turnDeg: number;
-  /** How long the speed ceiling holds. */
+  /** The corner's own length on the distance axis. */
   arcLengthM: number;
   gradePct: number;
+  /** Gate speed in m/s. Authored as kph; converted once, here. */
+  gateSpeedMps: number;
+  /** Road before `entryDistanceM` over which the gate wall is held. */
+  gateLeadM: number;
 }
 
 /** One lap. Laps wrap rather than expand, so there is only ever one of these. */
