@@ -321,6 +321,46 @@ export interface CourseRideState {
 }
 
 // ---------------------------------------------------------------------------
+// Tracks: the derived side. `tracks/types.ts` owns the authored side.
+// ---------------------------------------------------------------------------
+
+/** One authored element flattened onto the lap's distance axis. */
+export interface TrackSegment {
+  startM: number;
+  lengthM: number;
+  gradePct: number;
+}
+
+/**
+ * A corner as the physics reads it. `radiusM` is the physical primitive —
+ * there is no severity dial anywhere in the model.
+ */
+export interface TrackCorner {
+  /** 1-based — "T1". */
+  index: number;
+  /** Where braking must be finished. */
+  entryDistanceM: number;
+  exitDistanceM: number;
+  radiusM: number;
+  /** Signed: positive right, negative left. */
+  turnDeg: number;
+  /** How long the speed ceiling holds. */
+  arcLengthM: number;
+  gradePct: number;
+}
+
+/** One lap. Laps wrap rather than expand, so there is only ever one of these. */
+export interface Track {
+  slug: string;
+  name: string;
+  description: string;
+  lapDistanceM: number;
+  segments: TrackSegment[];
+  corners: TrackCorner[];
+  elevationGainM: number;
+}
+
+// ---------------------------------------------------------------------------
 // Commit payloads: what `services/` persists
 // ---------------------------------------------------------------------------
 
@@ -509,6 +549,26 @@ export type StoredRideOutcome = RideOutcome & {
   /** Present only on a course ride. */
   courseResult?: CourseResult;
 };
+
+// ---------------------------------------------------------------------------
+// Racing skills: the trait-to-physics boundary for racing mode
+// ---------------------------------------------------------------------------
+
+/**
+ * Four independent traits, integer levels 0..100. One trait, one physical
+ * quantity, no cross-terms — the interaction between them is emergent through
+ * the physics. `game/racingSkills.ts` owns what a level means; nothing else
+ * may re-derive it.
+ *
+ * Lives here rather than in `game/types.ts` because `RaceRider` carries it and
+ * the HUD reads `RaceRider`.
+ */
+export interface RacingSkills {
+  braking: number;
+  cornering: number;
+  drafting: number;
+  attacking: number;
+}
 
 // ---------------------------------------------------------------------------
 // Rider profile
