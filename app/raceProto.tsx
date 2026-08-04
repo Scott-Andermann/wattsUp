@@ -16,11 +16,11 @@ import {
   updateLeader,
   type AheadState,
   type LeaderState,
-} from "@/components/race/prototype/gap";
+} from "@/components/race/gap";
 import { RaceDevControls } from "@/components/race/prototype/RaceDevControls";
-import { RaceDots } from "@/components/race/prototype/RaceDots";
-import { RaceHud } from "@/components/race/prototype/RaceHud";
-import { RaceMap } from "@/components/race/prototype/RaceMap";
+import { RaceDots } from "@/components/race/RaceDots";
+import { RaceHud } from "@/components/race/RaceHud";
+import { RaceMap } from "@/components/race/RaceMap";
 import { useCannedRace } from "@/components/race/prototype/useCannedRace";
 import { HUD, HUD_MONO } from "@/constants/hud";
 import {

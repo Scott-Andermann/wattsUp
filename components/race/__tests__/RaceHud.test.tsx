@@ -1,7 +1,7 @@
 import { render } from "@testing-library/react-native";
 import React from "react";
 
-import { RaceHud } from "@/components/race/prototype/RaceHud";
+import { RaceHud } from "@/components/race/RaceHud";
 
 const props = {
   lap: 3,

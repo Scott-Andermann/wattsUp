@@ -3,7 +3,7 @@ import {
   GLIDE_OVERSHOOT_MS,
   MIN_GLIDE_MS,
   NOMINAL_TICK_MS,
-} from "@/components/race/prototype/glide";
+} from "@/components/race/glide";
 
 describe("glide", () => {
   it("targets a tick of travel ahead of the reported distance", () => {

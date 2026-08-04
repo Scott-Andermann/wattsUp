@@ -13,7 +13,7 @@ import {
   PLAYER_ID,
   type RiderSample,
 } from "@/components/race/prototype/cannedRace";
-import { glide, NOMINAL_TICK_MS } from "@/components/race/prototype/glide";
+import { glide, NOMINAL_TICK_MS } from "@/components/race/glide";
 import { HUD } from "@/constants/hud";
 import { SCREEN_TABLE_STEP_M, type ScreenPoint } from "@/tracks/geometry";
 
