@@ -35,7 +35,7 @@ function RideCard({
 /**
  * The one way into every ride type. Adding a ride type is adding a card, not
  * adding a tab. Only Just Ride starts a ride from here, so only it passes
- * through the connect gate; the other two open browsing screens that gate for
+ * through the connect gate; the other three open browsing screens that gate for
  * themselves before they start anything.
  */
 export default function RideHubScreen() {
@@ -79,13 +79,11 @@ export default function RideHubScreen() {
           blurb="Distance and grade."
           onPress={() => router.push("/courses")}
         />
-        {__DEV__ && (
-          <RideCard
-            title="Race (prototype)"
-            blurb="Canned crit on The Block. No trainer, no physics."
-            onPress={() => router.push("/raceProto")}
-          />
-        )}
+        <RideCard
+          title="Race"
+          blurb="Six laps of The Block against seven riders"
+          onPress={() => router.push("/race")}
+        />
       </ScrollView>
 
       <ConnectTrainerModal visible={modalVisible} onCancel={cancel} />
