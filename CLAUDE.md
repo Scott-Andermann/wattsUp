@@ -116,6 +116,29 @@ fails if a citation stops resolving, so update this block in the same commit as 
   "Burning a match" is spending one. `game/effortBudget.ts#toMatches`
 - **crack** — a sustained shortfall against target that latches; the rider has blown up
   rather than dipped. `game/crackDetector.ts#hasLatched`
+- **racing skill** (**trait**) — one of four independent rider attributes — braking,
+  cornering, drafting, attacking — as an integer level 0–100. A bot is a rider with a
+  different set. `game/racingSkills.ts#BASELINE_SKILLS`
+- **shelter** — the fraction of aero drag a rider ahead removes, on a linear gap curve.
+  Modelled as reduced `cw`; felt as a grade offset. `game/drafting.ts#MAX_SHELTER`
+- **draft gain** — wire-only multiplier on the felt draft offset, because physics-faithful
+  shelter is barely perceptible. Never reaches the physics.
+  `game/drafting.ts#DEFAULT_DRAFT_GAIN_KAPPA`
+- **bot** — a computer-controlled rider. Same physics kernel, same effort budget, same
+  crack rule as the player; only the numbers differ. `game/botTactics.ts#botTargetWatts`
+- **race** — a ride against a field of bots over laps of a track, graded by finish
+  position rather than by power held. `game/raceReducer.ts#initRaceState`
+- **lap** — one circuit of a track. Laps wrap rather than expand: one lap of geometry,
+  `distance mod lapDistanceM` for position. `game/lapPosition.ts#lapPosition`
+- **field** — every rider in a race, the player included. Bot count is derived from it.
+  `game/raceFormat.ts#RACE_FIELD_SIZE`
+- **rolling start** — the field crosses the line already at speed, staggered single-file
+  so drafting is live from the first tick. `game/raceFormat.ts#ROLLING_START_SPEED_MPS`
+- **grid slot** — a rider's 1-based place in that stagger; the player's is fixed mid-pack.
+  `game/raceFormat.ts#PLAYER_GRID_SLOT`
+- **braking zone** — the stretch before a corner where the model caps speed, stretched
+  to a time floor so the trainer has a window to write into.
+  `game/cornering.ts#MIN_BRAKE_ZONE_SEC`
 - **capacity bracket** — the rider's match ceiling bracketed between the most burn survived
   and the least that cracked them, over a rolling window. `game/capacity.ts#estimateCapacity`
 - **course** — a distance-and-grade route ridden instead of a power workout, optionally

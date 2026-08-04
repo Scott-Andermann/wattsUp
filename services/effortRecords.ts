@@ -107,6 +107,10 @@ export const commitRideOutcome = async (commit: RideCommit): Promise<void> => {
     payload.courseResult = commit.courseResult;
   }
 
+  if (commit.raceResult) {
+    payload.raceResult = commit.raceResult;
+  }
+
   await userDoc()
     .collection('rideOutcomes')
     .doc(commit.rideId)

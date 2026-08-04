@@ -1,8 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+import type { RaceDifficulty } from '@/utilities/types';
+
 const PROFILE_IMAGE_KEY = '@wattsup_profile_image_uri';
 const FTP_KEY = '@wattsup_ftp';
 const FTP_TESTED_AT_KEY = '@wattsup_ftp_tested_at';
+const RACE_DIFFICULTY_KEY = '@wattsup_race_difficulty';
 
 export const getProfileImage = async (): Promise<string | null> => {
   try {
@@ -60,5 +63,26 @@ export const saveLocalFtp = async (
   } catch (e) {
     console.error('Failed to save local FTP', e);
     throw e;
+  }
+};
+
+export const getRaceDifficulty = async (): Promise<RaceDifficulty | null> => {
+  try {
+    const raw = await AsyncStorage.getItem(RACE_DIFFICULTY_KEY);
+    if (raw === 'easy' || raw === 'standard' || raw === 'hard') return raw;
+    return null;
+  } catch (e) {
+    console.error('Failed to load race difficulty', e);
+    return null;
+  }
+};
+
+export const saveRaceDifficulty = async (
+  difficulty: RaceDifficulty,
+): Promise<void> => {
+  try {
+    await AsyncStorage.setItem(RACE_DIFFICULTY_KEY, difficulty);
+  } catch (e) {
+    console.error('Failed to save race difficulty', e);
   }
 };

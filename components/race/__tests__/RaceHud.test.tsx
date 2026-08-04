@@ -1,7 +1,7 @@
 import { render } from "@testing-library/react-native";
 import React from "react";
 
-import { RaceHud } from "@/components/race/prototype/RaceHud";
+import { RaceHud } from "@/components/race/RaceHud";
 
 const props = {
   lap: 3,
@@ -14,6 +14,7 @@ const props = {
   shelter: 0.5,
   gapLeaderS: null as number | null,
   gapAheadS: null as number | null,
+  attackBanner: null as string | null,
 };
 
 describe("RaceHud", () => {

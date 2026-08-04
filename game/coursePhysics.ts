@@ -43,6 +43,13 @@ export interface AdvanceSpeedInput {
   massKg: number;
   speedMps: number;
   dt: number;
+  /**
+   * Effective wind resistance coefficient. Defaults to `SIM_CW_KG_PER_M`, so
+   * course and free rides are untouched. Racing passes a reduced value for a
+   * rider in the draft — the model half of shelter. The *written* draft is a
+   * grade offset and never arrives here.
+   */
+  cwKgPerM?: number;
 }
 
 /**
@@ -53,13 +60,15 @@ export interface AdvanceSpeedInput {
  * most of what makes a simulated course feel like a road.
  */
 export function advanceVirtualSpeed(input: AdvanceSpeedInput): number {
-  const { watts, gradePct, massKg, speedMps, dt } = input;
+  const { watts, gradePct, massKg, speedMps, dt, cwKgPerM } = input;
   if (dt <= 0 || massKg <= 0) return speedMps;
+
+  const cw = cwKgPerM ?? SIM_CW_KG_PER_M;
 
   const theta = Math.atan(gradePct / 100);
   const gravity = massKg * GRAVITY_MPS2 * Math.sin(theta);
   const rolling = massKg * GRAVITY_MPS2 * SIM_CRR * Math.cos(theta);
-  const drag = 0.5 * SIM_CW_KG_PER_M * speedMps * speedMps;
+  const drag = 0.5 * cw * speedMps * speedMps;
 
   const propulsive = watts / Math.max(speedMps, MIN_SPEED_FOR_FORCE_MPS);
   const accel = (propulsive - gravity - rolling - drag) / massKg;
