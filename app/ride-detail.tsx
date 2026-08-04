@@ -1,97 +1,63 @@
 import { useQuery } from '@tanstack/react-query';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import React from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
-import { ThemedText } from '@/components/ThemedText';
-import { ThemedView } from '@/components/ThemedView';
+import { RideDetail } from '@/components/ride/RideDetail';
+import { HUD, HUD_MONO } from '@/constants/hud';
+import { useCourse } from '@/hooks/useCourseLibrary';
 import { loadRideOutcome } from '@/services/effortRecords';
-
-function Field({ label, value }: { label: string; value: string }) {
-  return (
-    <ThemedView style={styles.field}>
-      <ThemedText style={styles.label}>{label}</ThemedText>
-      <ThemedText>{value}</ThemedText>
-    </ThemedView>
-  );
-}
+import { loadRideSamples } from '@/services/rideSamples';
 
 export default function RideDetailScreen() {
   const { rideId } = useLocalSearchParams<{ rideId: string }>();
   const id = typeof rideId === 'string' ? rideId : rideId?.[0];
 
-  const { data, isLoading, isError } = useQuery({
+  const outcome = useQuery({
     queryKey: ['rideOutcome', id],
     queryFn: () => loadRideOutcome(id!),
     enabled: Boolean(id),
   });
 
-  const title = data?.workoutName?.trim() || 'Ride';
+  // The recording is supplementary: a ride from before the sample recorder
+  // existed has none, and one whose sample write failed still has an outcome.
+  // Failing to load it costs the chart, never the screen.
+  const samples = useQuery({
+    queryKey: ['rideSamples', id],
+    queryFn: () => loadRideSamples(id!),
+    enabled: Boolean(id),
+    retry: false,
+  });
+
+  const { course } = useCourse(outcome.data?.courseResult?.courseId ?? '');
 
   return (
     <>
-      <Stack.Screen options={{ title, headerShown: true }} />
-      <ThemedView style={styles.container}>
-        {isLoading ? (
-          <ActivityIndicator style={styles.centered} />
-        ) : isError || !data ? (
-          <ThemedText style={styles.centered}>Ride not found</ThemedText>
+      <Stack.Screen options={{ headerShown: true }} />
+      <View style={styles.container}>
+        {outcome.isLoading ? (
+          <ActivityIndicator style={styles.centered} color={HUD.accent} />
+        ) : outcome.isError || !outcome.data ? (
+          <Text style={styles.centered}>Ride not found</Text>
         ) : (
-          <ScrollView contentContainerStyle={styles.content}>
-            <Field label="Name" value={data.workoutName?.trim() || '—'} />
-            <Field
-              label="Date"
-              value={new Date(data.endedAtMs).toLocaleString()}
-            />
-            <Field label="End reason" value={data.endReason} />
-            <Field label="FTP" value={`${data.ftpAtRide} W`} />
-            <Field
-              label="Total burn"
-              value={`${Math.round(data.totalBurnJ)} J`}
-            />
-            <Field
-              label="Peak burn"
-              value={`${Math.round(data.peakBurnJ)} J`}
-            />
-            {/* A free ride has no targets, so it can never have cracked and
-                its signature is a fixed sentinel — all four read as noise. */}
-            {data.freeRide ? null : (
-              <>
-                <Field label="Cracked" value={data.cracked ? 'Yes' : 'No'} />
-                <Field
-                  label="Burn at crack"
-                  value={
-                    data.burnAtCrackJ == null
-                      ? '—'
-                      : `${Math.round(data.burnAtCrackJ)} J`
-                  }
-                />
-                <Field
-                  label="Crack at"
-                  value={
-                    data.crackAtElapsedSec == null
-                      ? '—'
-                      : `${data.crackAtElapsedSec}s`
-                  }
-                />
-              </>
-            )}
-            <Field label="Paused" value={`${data.pausedSec}s`} />
-            {data.freeRide ? null : (
-              <Field label="Workout signature" value={data.workoutSignature} />
-            )}
-            <Field label="Ride ID" value={data.rideId} />
-          </ScrollView>
+          <RideDetail
+            outcome={outcome.data}
+            recording={samples.data ?? null}
+            course={course}
+          />
         )}
-      </ThemedView>
+      </View>
     </>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  content: { padding: 16, gap: 12, paddingBottom: 40 },
-  field: { backgroundColor: 'transparent', gap: 2 },
-  label: { opacity: 0.6, fontSize: 13 },
-  centered: { textAlign: 'center', padding: 24 },
+  container: { flex: 1, backgroundColor: HUD.bg },
+  centered: {
+    fontFamily: HUD_MONO,
+    fontSize: 12,
+    color: HUD.muted,
+    textAlign: 'center',
+    padding: 24,
+  },
 });

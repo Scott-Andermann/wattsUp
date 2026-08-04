@@ -321,6 +321,46 @@ export interface CourseRideState {
 }
 
 // ---------------------------------------------------------------------------
+// Tracks: the derived side. `tracks/types.ts` owns the authored side.
+// ---------------------------------------------------------------------------
+
+/** One authored element flattened onto the lap's distance axis. */
+export interface TrackSegment {
+  startM: number;
+  lengthM: number;
+  gradePct: number;
+}
+
+/**
+ * A corner as the physics reads it. `radiusM` is the physical primitive —
+ * there is no severity dial anywhere in the model.
+ */
+export interface TrackCorner {
+  /** 1-based — "T1". */
+  index: number;
+  /** Where braking must be finished. */
+  entryDistanceM: number;
+  exitDistanceM: number;
+  radiusM: number;
+  /** Signed: positive right, negative left. */
+  turnDeg: number;
+  /** How long the speed ceiling holds. */
+  arcLengthM: number;
+  gradePct: number;
+}
+
+/** One lap. Laps wrap rather than expand, so there is only ever one of these. */
+export interface Track {
+  slug: string;
+  name: string;
+  description: string;
+  lapDistanceM: number;
+  segments: TrackSegment[];
+  corners: TrackCorner[];
+  elevationGainM: number;
+}
+
+// ---------------------------------------------------------------------------
 // Commit payloads: what `services/` persists
 // ---------------------------------------------------------------------------
 
@@ -384,6 +424,8 @@ export interface RideCommit {
    * existed has none.
    */
   courseResult?: CourseResult;
+  /** Present only on a race ride. */
+  raceResult?: RaceResult;
 }
 
 // ---------------------------------------------------------------------------
@@ -506,9 +548,146 @@ export type StoredRideOutcome = RideOutcome & {
    * distance at all. Always written for new rides.
    */
   distanceM?: number;
+  /**
+   * Effort-set records this ride set, frozen at commit time. Stored rather
+   * than looked up so a medal survives the record being beaten later.
+   * Absent on every ride committed before this field existed.
+   */
+  records?: RideCommitRecord[];
+  /**
+   * Course records this ride set. Written by `saveCourseRecordDelta` after the
+   * outcome itself, because the delta is only known once the ride has been
+   * folded into the course's record document.
+   */
+  courseRecord?: CourseRecordDelta;
   /** Present only on a course ride. */
   courseResult?: CourseResult;
+  /** Present only on a race ride. */
+  raceResult?: RaceResult;
 };
+
+// ---------------------------------------------------------------------------
+// Racing skills: the trait-to-physics boundary for racing mode
+// ---------------------------------------------------------------------------
+
+/**
+ * Four independent traits, integer levels 0..100. One trait, one physical
+ * quantity, no cross-terms — the interaction between them is emergent through
+ * the physics. `game/racingSkills.ts` owns what a level means; nothing else
+ * may re-derive it.
+ *
+ * Lives here rather than in `game/types.ts` because `RaceRider` carries it and
+ * the HUD reads `RaceRider`.
+ */
+export interface RacingSkills {
+  braking: number;
+  cornering: number;
+  drafting: number;
+  attacking: number;
+}
+
+/** Moves bot means and ceilings only. Never the %FTP bands, never the player. */
+export type RaceDifficulty = "easy" | "standard" | "hard";
+
+// ---------------------------------------------------------------------------
+// Racing: ride-time state. The HUD reads these.
+// ---------------------------------------------------------------------------
+
+/**
+ * One rider. The player and every bot carry the same fields and run the same
+ * physics kernel — a bot is a rider with different numbers, which is what makes
+ * bot difficulty and player progression the same dial.
+ */
+export interface RaceRider {
+  riderId: string;
+  name: string;
+  isPlayer: boolean;
+  ftp: number;
+  skills: RacingSkills;
+  matchCeiling: number;
+  /** Counts up across laps; the finish is absolute. */
+  distanceM: number;
+  speedMps: number;
+  watts: number;
+  effort: EffortBudgetState;
+  budget: EffortBudgetConfig;
+  /** Latched for the whole race once crossed. No mid-race recovery. */
+  cracked: boolean;
+  attacking: boolean;
+  finishTimeSec: number | null;
+  lapTimesSec: number[];
+}
+
+export interface LiveAttack {
+  riderId: string;
+  latchedAtSec: number;
+  latencySec: number;
+}
+
+export interface RaceState {
+  trackSlug: string;
+  lapDistanceM: number;
+  laps: number;
+  difficulty: RaceDifficulty;
+  seed: number;
+  /** Advances only on the 1 Hz tactical phase. Sub-steps are sterile. */
+  rngCursor: number;
+  /** Wire-only draft gain, carried here so `buildRaceCommit` can record it. */
+  draftGainKappa: number;
+  massKg: number;
+  elapsedSec: number;
+  pausedSec: number;
+  paused: boolean;
+  riders: RaceRider[];
+  /** Bot memories, keyed by riderId. Stored in state so they survive tick replay. */
+  botMemories: Record<string, import("@/game/types").BotMemory>;
+  /** The live attack, if any. */
+  liveAttack: LiveAttack | null;
+  status: "active" | "ended";
+  endReason: "completed" | "abandoned" | null;
+}
+
+export type RaceAction =
+  | { type: "tick"; watts: number; dtSec: number }
+  | { type: "pause" }
+  | { type: "resume" }
+  | { type: "end"; reason: "completed" | "abandoned" };
+
+export interface RaceRiderResult {
+  riderId: string;
+  name: string;
+  isPlayer: boolean;
+  /** 1-based. */
+  position: number;
+  /** Null for a rider still on the road when the player finished. */
+  finishTimeSec: number | null;
+  ftp: number;
+  cracked: boolean;
+}
+
+/**
+ * All eight rows are stored rather than re-derived from the seed: determinism
+ * makes a replay valid only against the code that produced it, and the first
+ * tuning commit to `botTactics` would make every stored race unreadable.
+ *
+ * No `RacingSkills` here, deliberately — `ftp` is what makes a result readable a
+ * month later, skills are never shown to the rider, and keeping them out is what
+ * lets this type stay free of ride-time detail.
+ */
+export interface RaceResult {
+  trackId: string;
+  laps: number;
+  fieldSize: number;
+  difficulty: RaceDifficulty;
+  seed: number;
+  /** Wire-only draft gain in force for this ride. Without it, races are not comparable. */
+  draftGainKappa: number;
+  finishPosition: number;
+  finishTimeSec: number | null;
+  /** The player's. */
+  lapTimesSec: number[];
+  riders: RaceRiderResult[];
+}
 
 // ---------------------------------------------------------------------------
 // Rider profile

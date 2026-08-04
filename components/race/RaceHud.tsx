@@ -38,6 +38,7 @@ export function RaceHud({
   shelter,
   gapLeaderS,
   gapAheadS,
+  attackBanner,
 }: {
   lap: number;
   laps: number;
@@ -47,10 +48,9 @@ export function RaceHud({
   speedKph: number;
   gradePct: number;
   shelter: number;
-  /** Null when the player leads the race. */
   gapLeaderS: number | null;
-  /** Null when there is nobody between the player and the front. */
   gapAheadS: number | null;
+  attackBanner: string | null;
 }) {
   return (
     <>
@@ -59,13 +59,17 @@ export function RaceHud({
       </View>
       <View style={styles.topRight} pointerEvents="none">
         <Text style={styles.corner}>{`P ${position}/${fieldSize}`}</Text>
-        {/* Fixed in the corner, not pinned to a dot: a figure that travels
-            with the pack is unreadable exactly when the pack is interesting. */}
         <Text style={[styles.gap, styles.gapFirst]}>
           {gapText("LEADER", gapLeaderS)}
         </Text>
         <Text style={styles.gap}>{gapText("AHEAD", gapAheadS)}</Text>
       </View>
+
+      {attackBanner ? (
+        <View style={styles.attackBanner} pointerEvents="none">
+          <Text style={styles.attackText}>{attackBanner}</Text>
+        </View>
+      ) : null}
 
       <View style={styles.bar} pointerEvents="none">
         <Text style={styles.metric}>{`${watts} W`}</Text>
@@ -113,4 +117,20 @@ const styles = StyleSheet.create({
   },
   draft: { flexDirection: "row", gap: 2 },
   chevron: { fontFamily: HUD_MONO, fontSize: 15 },
+  attackBanner: {
+    position: "absolute",
+    top: "42%",
+    alignSelf: "center",
+    backgroundColor: "rgba(255, 59, 48, 0.85)",
+    paddingHorizontal: 18,
+    paddingVertical: 8,
+    borderRadius: 8,
+  },
+  attackText: {
+    fontFamily: HUD_MONO,
+    fontSize: 15,
+    color: "#FFFFFF",
+    letterSpacing: 1,
+    fontWeight: "700",
+  },
 });

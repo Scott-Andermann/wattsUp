@@ -4,7 +4,11 @@ import {
   rideReducer,
 } from "@/game/rideReducer";
 import { generateStage } from "@/game/storyGenerator";
-import type { RideInterval, RideState, Stage } from "@/utilities/types";
+import { defaultBudgetConfig, initBudget } from "@/game/effortBudget";
+import { BASELINE_SKILLS } from "@/game/racingSkills";
+import { RACE_LAPS } from "@/game/raceFormat";
+import type { BotMemory } from "@/game/types";
+import type { RaceRider, RaceState, RideInterval, RideState, Stage } from "@/utilities/types";
 
 /** The FTP every fixture is built against. */
 export const FTP = 250;
@@ -73,3 +77,59 @@ export const ride = (state: RideState, watts: number, seconds: number): RideStat
   }
   return next;
 };
+
+export function makeRaceRider(overrides: Partial<RaceRider> = {}): RaceRider {
+  const ftp = overrides.ftp ?? 250;
+  return {
+    riderId: "r1",
+    name: "Rider",
+    isPlayer: false,
+    ftp,
+    skills: BASELINE_SKILLS,
+    matchCeiling: 6,
+    distanceM: 0,
+    speedMps: 10,
+    watts: 0,
+    effort: initBudget(),
+    budget: defaultBudgetConfig(ftp),
+    cracked: false,
+    attacking: false,
+    finishTimeSec: null,
+    lapTimesSec: [],
+    ...overrides,
+  };
+}
+
+export function makeRaceState(overrides: Partial<RaceState> = {}): RaceState {
+  return {
+    trackSlug: "block-crit",
+    lapDistanceM: 1200.5,
+    laps: RACE_LAPS,
+    difficulty: "standard",
+    seed: 1,
+    rngCursor: 0,
+    draftGainKappa: 1,
+    massKg: 93,
+    elapsedSec: 0,
+    pausedSec: 0,
+    paused: false,
+    riders: [],
+    botMemories: {},
+    liveAttack: null,
+    status: "active",
+    endReason: null,
+    ...overrides,
+  };
+}
+
+export function makeBotMemory(overrides: Partial<BotMemory> = {}): BotMemory {
+  return {
+    state: "sitting in",
+    kickUntilSec: null,
+    pullUntilSec: null,
+    chaseCommitted: null,
+    overThresholdSec: 0,
+    underThresholdSec: 0,
+    ...overrides,
+  };
+}

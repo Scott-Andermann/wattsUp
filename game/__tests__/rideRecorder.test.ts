@@ -1,5 +1,5 @@
-import { createRideRecorder } from "@/game/rideRecorder";
-import type { ResolvedTick } from "@/utilities/types";
+import { createRideRecorder, recordingStats } from "@/game/rideRecorder";
+import type { ResolvedTick, RideRecording } from "@/utilities/types";
 
 const START = 1_700_000_000_000;
 
@@ -103,5 +103,40 @@ describe("createRideRecorder", () => {
     const recorder = createRideRecorder(START);
     rideFor(recorder, 3600);
     expect(recorder.snapshot().samples).toHaveLength(3600);
+  });
+});
+
+describe("recordingStats", () => {
+  const recording = (watts: number[]): RideRecording => ({
+    startedAtMs: 0,
+    distanceM: 0,
+    samples: watts.map((w, i) => ({
+      tMs: i * 1000,
+      watts: w,
+      cadence: null,
+      speedKph: null,
+      hr: null,
+      distanceM: 0,
+    })),
+  });
+
+  it("returns null for a recording with no samples", () => {
+    expect(recordingStats(recording([]))).toBeNull();
+  });
+
+  it("averages and peaks the watts channel", () => {
+    expect(recordingStats(recording([100, 200, 300]))).toEqual({
+      avgWatts: 200,
+      maxWatts: 300,
+    });
+  });
+
+  it("rounds the average to whole watts", () => {
+    expect(recordingStats(recording([100, 101]))?.avgWatts).toBe(101);
+  });
+
+  it("counts zero-watt coasting in the average", () => {
+    // Coasting is riding. Dropping zeros would flatter every descent.
+    expect(recordingStats(recording([0, 200]))?.avgWatts).toBe(100);
   });
 });

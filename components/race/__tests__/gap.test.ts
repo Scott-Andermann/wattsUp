@@ -7,7 +7,7 @@ import {
   updateAhead,
   updateLeader,
   type RiderSnapshot,
-} from "@/components/race/prototype/gap";
+} from "@/components/race/gap";
 
 const riders = (...pairs: [string, number][]): RiderSnapshot[] =>
   pairs.map(([id, distanceM]) => ({ id, distanceM }));

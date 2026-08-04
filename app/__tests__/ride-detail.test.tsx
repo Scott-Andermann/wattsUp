@@ -4,6 +4,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import type { StoredRideOutcome } from "@/utilities/types";
 
+// jest.mock factories are hoisted above imports, so require() is the only option.
+jest.mock("react-native-safe-area-context", () =>
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  require("react-native-safe-area-context/jest/mock").default,
+);
+
 const mockLoadRideOutcome = jest.fn();
 
 jest.mock("@/services/effortRecords", () => ({
@@ -13,6 +19,16 @@ jest.mock("@/services/effortRecords", () => ({
 jest.mock("expo-router", () => ({
   useLocalSearchParams: () => ({ rideId: "r1" }),
   Stack: { Screen: () => null },
+}));
+
+const mockLoadRideSamples = jest.fn();
+
+jest.mock("@/services/rideSamples", () => ({
+  loadRideSamples: (...args: unknown[]) => mockLoadRideSamples(...args),
+}));
+
+jest.mock("@/hooks/useCourseLibrary", () => ({
+  useCourse: () => ({ course: null, isLoading: false }),
 }));
 
 import RideDetailScreen from "@/app/ride-detail";
@@ -52,24 +68,31 @@ async function renderDetail() {
 }
 
 describe("RideDetailScreen", () => {
-  it("shows the crack fields for a workout ride", async () => {
+  beforeEach(() => {
+    mockLoadRideSamples.mockResolvedValue(null);
+  });
+
+  it("renders the ride once it loads", async () => {
     mockLoadRideOutcome.mockResolvedValue(outcome());
     const view = await renderDetail();
 
-    expect(await view.findByText("Cracked")).toBeTruthy();
-    expect(view.getByText("Workout signature")).toBeTruthy();
+    expect(await view.findByText("default ride")).toBeTruthy();
+    expect(view.getByText("30:00")).toBeTruthy();
   });
 
-  it("hides fields a free ride could never have answered", async () => {
-    mockLoadRideOutcome.mockResolvedValue(
-      outcome({ freeRide: true, workoutName: "Just Ride" }),
-    );
+  it("reports a ride it cannot find", async () => {
+    mockLoadRideOutcome.mockResolvedValue(null);
     const view = await renderDetail();
 
-    expect(await view.findByText("Name")).toBeTruthy();
-    expect(view.queryByText("Cracked")).toBeNull();
-    expect(view.queryByText("Burn at crack")).toBeNull();
-    expect(view.queryByText("Crack at")).toBeNull();
-    expect(view.queryByText("Workout signature")).toBeNull();
+    expect(await view.findByText("Ride not found")).toBeTruthy();
+  });
+
+  it("still renders the ride when its recording will not load", async () => {
+    mockLoadRideOutcome.mockResolvedValue(outcome());
+    mockLoadRideSamples.mockRejectedValue(new Error("offline"));
+    const view = await renderDetail();
+
+    expect(await view.findByText("default ride")).toBeTruthy();
+    expect(view.queryByTestId("power-trace-chart")).toBeNull();
   });
 });

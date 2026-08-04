@@ -71,6 +71,7 @@ import {
   loadRecentOutcomes,
   loadRideOutcome,
   loadRideOutcomes,
+  saveCourseRecordDelta,
 } from '@/services/effortRecords';
 
 // Reach into the self-contained mock's tracking state. These are plain aliases
@@ -205,6 +206,20 @@ describe('commitRideOutcome', () => {
     const call = setCalls.find((c) => c.path.includes('rideOutcomes'));
     expect(call?.data.distanceM).toBe(12_345);
   });
+
+  it('persists the records this ride set', async () => {
+    await commitRideOutcome(commit);
+    const written = setCalls.find((c) => c.path.includes('rideOutcomes/ride-1'));
+    expect(written?.data.records).toEqual([
+      { patternKey: '4x120', bestAvgWatts: 320 },
+    ]);
+  });
+
+  it('writes an empty record list rather than omitting the field', async () => {
+    await commitRideOutcome({ ...commit, records: [] });
+    const written = setCalls.find((c) => c.path.includes('rideOutcomes/ride-1'));
+    expect(written?.data.records).toEqual([]);
+  });
 });
 
 describe('loadRecentOutcomes', () => {
@@ -273,5 +288,23 @@ describe('loadRideOutcome', () => {
     const row = await loadRideOutcome('ride-1');
     expect(row?.rideId).toBe('ride-1');
     expect(row?.workoutName).toBe('default ride');
+  });
+});
+
+describe('saveCourseRecordDelta', () => {
+  it('merges the delta into the existing outcome document', async () => {
+    const delta = {
+      finishTimeIsPR: true,
+      previousFinishTimeSec: 1500,
+      segmentPRs: ['s1'],
+    };
+
+    await saveCourseRecordDelta('ride-1', delta);
+
+    const written = setCalls.find((c) => c.path.includes('rideOutcomes/ride-1'));
+    expect(written?.data).toEqual({ courseRecord: delta });
+    // merge:true matters — the outcome document is already written by the time
+    // the delta is known, and a plain set would drop every other field.
+    expect(written?.options).toEqual({ merge: true });
   });
 });
