@@ -136,9 +136,11 @@ fails if a citation stops resolving, so update this block in the same commit as 
   so drafting is live from the first tick. `game/raceFormat.ts#ROLLING_START_SPEED_MPS`
 - **grid slot** — a rider's 1-based place in that stagger; the player's is fixed mid-pack.
   `game/raceFormat.ts#PLAYER_GRID_SLOT`
-- **braking zone** — the stretch before a corner where the model caps speed, stretched
-  to a time floor so the trainer has a window to write into.
-  `game/cornering.ts#MIN_BRAKE_ZONE_SEC`
+- **speed gate** — a per-corner speed a rider must reach before the resistance wall
+  releases. Nothing clamps speed; the wall is the only brake.
+  `game/speedGates.ts#GATE_WALL_GRADE_PCT`
+- **gate lead** — authored road before a corner over which the wall is held; the knob
+  that decides whether a gate is passable. `tracks/types.ts#TrackElement`
 - **capacity bracket** — the rider's match ceiling bracketed between the most burn survived
   and the least that cracked them, over a rolling window. `game/capacity.ts#estimateCapacity`
 - **course** — a distance-and-grade route ridden instead of a power workout, optionally
@@ -147,8 +149,9 @@ fails if a citation stops resolving, so update this block in the same commit as 
   than as a polyline. `tracks/types.ts#AuthoredTrack`
 - **element** — the authored unit of a track: a straight or a corner, each with a
   constant grade. `tracks/types.ts#TrackElement`
-- **corner** — a turn of fixed radius and signed angle. Radius is the physical
-  primitive, not a severity number. `tracks/geometry.ts#trackPolyline`
+- **corner** — a turn of fixed radius and signed angle. Radius drives the geometry;
+  the speed a rider must reach through it is authored, not derived.
+  `tracks/geometry.ts#trackPolyline`
 - **virtual speed** — position derived from watts, grade and rider mass, because FTMS
   simulation mode carries no mass field. `game/coursePhysics.ts#advanceVirtualSpeed`
 - **split** — per-segment elapsed time and average watts on a course ride.
