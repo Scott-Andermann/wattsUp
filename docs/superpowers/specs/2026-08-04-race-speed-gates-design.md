@@ -59,15 +59,37 @@ derive time so the physics never divides by 3.6) and `gateLeadM`.
 
 ### The Block
 
-Gate speeds are seeded from what the old ceiling produced at `BASELINE_SKILLS`
-(`lateralGrip = 4.72 m/s²`), so the track keeps its character on the first ride.
+Gate speeds cannot be seeded from what the old ceiling produced. The ceiling was also
+*shaping* approach speeds; with it gone, a solo rider at 250 W free-runs the lap at 39–50 kph,
+and every physically-derived target except T1's sits above the speed the rider actually
+arrives at. Two of the four gates would never bite.
 
-| Corner | radius | gate | lead | road available before entry |
-|---|---|---|---|---|
-| T1 | 8 m | 22 kph | 60 m | 150 m of −5% |
-| T2 | 18 m | 33 kph | 30 m | 286 m straight |
-| T3 | 40 m | 48 kph | 25 m | 67 m flat, 180 m of −2.5% before that |
-| T4 | 12 m | 27 kph | 30 m | the 30 m crest, exactly |
+The numbers below are tuned against a full-lap forward simulation of the model in this spec
+— constant watts, no draft, `massKg = 93`, 0.1 s steps — so each gate holds for a useful
+window at race power:
+
+| Corner | radius | gate | lead | arms at | hold at 250 W | hold at 400 W |
+|---|---|---|---|---|---|---|
+| T1 | 8 m | 18 kph | 95 m | 55.0 m, on the −5% | 5.6 s / 45 m | 8.0 s / 67 m |
+| T2 | 18 m | 24 kph | 55 m | 393.6 m, back straight | 2.9 s / 24 m | 4.6 s / 41 m |
+| T3 | 40 m | 36 kph | 40 m | 683.8 m, the flat | 1.3 s / 14 m | 2.4 s / 27 m |
+| T4 | 12 m | 16 kph | 30 m | 1016.7 m, the crest | free | 1.3 s / 6 m |
+
+Lap time lands at ~148 s at 250 W and ~127 s at 400 W, so a six-lap race is 13–15 minutes.
+
+Three properties this set has, which a retune must preserve:
+
+- **Every arm point clears the previous corner's exit**, so a gate never arms inside another
+  corner. T4's is the tight one — its lead is exactly the 30 m crest.
+- **T4 is free below roughly 400 W, by design.** The 8% wall dumps the rider onto the crest at
+  ~22 kph already. T4 bites only for a rider who attacked the climb, which makes it the corner
+  that punishes the sprint rather than one that taxes everybody.
+- **At ~550 W every gate overruns its lead**, and the wall carries into the corner and past
+  it. That is the designed punishment for attacking into a braking zone, not a tuning failure.
+
+Corner speeds in this set imply 1.6–2.5 m/s² of lateral acceleration, well under the
+4.72 m/s² the old ceiling used at baseline. Gates are game objects, not a cornering estimate.
+That is the trade taken when the target became authored rather than derived.
 
 `leadM` is the real tuning knob — see Risks.
 
@@ -115,9 +137,12 @@ Holds `watts` constant and steps `advanceVirtualSpeed` forward at 0.1 s, at
 `GATE_WALL_GRADE_PCT` with `cw = SIM_CW_KG_PER_M` (undrafted), until speed reaches the gate.
 Reuses the real integrator, so the estimate and the truth are the same function.
 
-Holding watts constant is sound here for the reason in Risks: at 14% the wall swamps rider
-input. Between 100 W and 400 W the projected clear moves about 12%, comfortably inside the
-release latency window.
+Holding watts constant is not because watts barely matter — they matter more than first
+assumed (see Risks). It is sound because the projection is re-evaluated every tick and only
+has to be right over the last `GATE_RELEASE_LATENCY_SEC` of the hold. Measured at T1: from
+the speed where the 250 W projection reads 2.9 s, a rider who slams to 450 W actually clears
+at 4.2 s, and one who drops to 100 W clears at 2.3 s. So the misalignment band is about
+−0.6 s to +1.3 s, and the +1.3 s end requires deliberately fighting the wall.
 
 ## Reducer
 
@@ -232,13 +257,13 @@ Geometry and gate speed can now drift apart without anything complaining.
 
 ## Risks
 
-**At 14% the wall swamps rider input.** From 14.5 m/s, soft-pedalling at 100 W reaches a
-6.1 m/s gate in ~49 m; hammering 400 W takes ~52 m. The rider's agency is therefore not
-modulation inside the zone — it is approach speed, and how fast they are back on the gas
-after the confirmation tone. That is consistent with "ramp to max to slow the rider as much
-as possible", but it means **`leadM` alone decides whether a gate is passable**, and a lead
-that is too short is unrecoverable rather than merely expensive. T4's 30 m is the one at
-risk.
+**Watts inside the zone matter more than a back-of-envelope suggests.** Simulated at T1:
+shedding to the gate takes 4.2 s / 31 m at 150 W but 8.0 s / 67 m at 400 W — the hold gets
+~90% longer across the realistic band. Soft-pedalling under the wall is therefore a real
+skill, not a formality, which is better for the mechanic than the flat wall first assumed.
+It also means **`leadM` decides whether a gate is passable at the top of the watt range**,
+and a lead that is too short is unrecoverable rather than merely expensive. The leads above
+are sized against 400 W with margin; at ~550 W they are deliberately not enough.
 
 **A surge after the release write has latched buys up to ~3 s of early relief.** The model
 clears late while the legs are already free. Bounded and small, and the only way to cheat a
