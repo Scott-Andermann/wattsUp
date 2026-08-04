@@ -6,6 +6,7 @@ import { formatTime } from "@/components/ride/formatTime";
 import { PowerTraceChart } from "@/components/ride/PowerTraceChart";
 import { HUD, HUD_MONO } from "@/constants/hud";
 import { defaultBudgetConfig, toMatches } from "@/game/effortBudget";
+import { formatPatternKey } from "@/game/effortSets";
 import { recordingStats } from "@/game/rideRecorder";
 import { HudTile } from "./HudTile";
 import type {
@@ -22,6 +23,39 @@ export function formatRideDate(ms: number): string {
     dateStyle: "medium",
     timeStyle: "short",
   });
+}
+
+/**
+ * Every record this ride set, as one flat list of chips. Effort records and
+ * course records are the same thing to the rider, so they are not separated.
+ */
+function medalLabels(outcome: StoredRideOutcome): string[] {
+  const labels = (outcome.records ?? []).map(
+    (record) =>
+      `${formatPatternKey(record.patternKey)} — ${record.bestAvgWatts} W`,
+  );
+
+  const courseRecord = outcome.courseRecord;
+  if (!courseRecord) return labels;
+
+  if (courseRecord.finishTimeIsPR) {
+    labels.push(
+      courseRecord.previousFinishTimeSec !== null
+        ? `Course record — ${formatTime(courseRecord.previousFinishTimeSec)} before`
+        : "Course record",
+    );
+  }
+
+  const splits = outcome.courseResult?.splits ?? [];
+  for (const segmentId of courseRecord.segmentPRs) {
+    // An id with no split is not possible from a live ride, but a stored
+    // document is not something this screen gets to assume about.
+    labels.push(
+      splits.find((split) => split.segmentId === segmentId)?.name ?? segmentId,
+    );
+  }
+
+  return labels;
 }
 
 interface Props {
@@ -50,6 +84,8 @@ export function RideDetail({ outcome, recording }: Props) {
     defaultBudgetConfig(outcome.ftpAtRide),
   );
 
+  const medals = useMemo(() => medalLabels(outcome), [outcome]);
+
   const title = outcome.workoutName?.trim() || "Ride";
   const kicker = outcome.endReason === "abandoned" ? "Ended early" : null;
   // A free ride has no targets, so `cracked` is structurally false and a
@@ -77,6 +113,19 @@ export function RideDetail({ outcome, recording }: Props) {
           <Text style={styles.note}>{formatTime(outcome.pausedSec)} paused</Text>
         ) : null}
       </View>
+
+      {medals.length > 0 ? (
+        <View style={styles.medals} testID="ride-medals">
+          {medals.map((label) => (
+            <View key={label} style={styles.medal}>
+              {/* The star is its own node so the label stays addressable on
+                  its own — a fused `★ ${label}` string would not be. */}
+              <Text style={styles.medalText}>★ </Text>
+              <Text style={styles.medalText}>{label}</Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
 
       {recording ? (
         <PowerTraceChart
@@ -170,6 +219,22 @@ const styles = StyleSheet.create({
     color: HUD.accent,
   },
   note: { fontFamily: HUD_MONO, fontSize: 11, color: HUD.muted },
+  medals: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  medal: {
+    flexDirection: "row",
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "rgba(245,197,24,0.35)",
+    backgroundColor: "rgba(245,197,24,0.10)",
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  medalText: {
+    fontFamily: HUD_MONO,
+    fontSize: 11,
+    letterSpacing: 1.2,
+    color: HUD.accentBright,
+  },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
   verdict: {
     alignSelf: "flex-start",

@@ -175,3 +175,91 @@ describe("RideDetail", () => {
     expect(view.queryByText("r1")).toBeNull();
   });
 });
+
+describe("RideDetail medals", () => {
+  it("badges an effort record with its pattern and watts", async () => {
+    const view = await render(
+      <RideDetail
+        outcome={outcome({ records: [{ patternKey: "4x120", bestAvgWatts: 320 }] })}
+        recording={null}
+        course={null}
+      />,
+    );
+    expect(view.getByText("4 x 2:00 — 320 W")).toBeTruthy();
+  });
+
+  it("badges a course record against the time it beat", async () => {
+    const view = await render(
+      <RideDetail
+        outcome={outcome({
+          courseResult: {
+            courseId: "course:test",
+            completed: true,
+            finishTimeSec: 1400,
+            elevationGainM: 100,
+            splits: [],
+          },
+          courseRecord: {
+            finishTimeIsPR: true,
+            previousFinishTimeSec: 1500,
+            segmentPRs: [],
+          },
+        })}
+        recording={null}
+        course={null}
+      />,
+    );
+    expect(view.getByText("Course record — 25:00 before")).toBeTruthy();
+  });
+
+  it("names a segment record from the ride's own splits", async () => {
+    const view = await render(
+      <RideDetail
+        outcome={outcome({
+          courseResult: {
+            courseId: "course:test",
+            completed: true,
+            finishTimeSec: 1400,
+            elevationGainM: 100,
+            splits: [
+              {
+                segmentId: "s1",
+                lap: 1,
+                name: "The Wall",
+                elapsedSec: 200,
+                avgWatts: 300,
+              },
+            ],
+          },
+          courseRecord: {
+            finishTimeIsPR: false,
+            previousFinishTimeSec: 1300,
+            segmentPRs: ["s1"],
+          },
+        })}
+        recording={null}
+        course={null}
+      />,
+    );
+    expect(view.getByText("The Wall")).toBeTruthy();
+    expect(view.queryByText(/Course record/)).toBeNull();
+  });
+
+  it("shows no medal block on a ride that set nothing", async () => {
+    const view = await render(
+      <RideDetail
+        outcome={outcome({ records: [] })}
+        recording={null}
+        course={null}
+      />,
+    );
+    expect(view.queryByTestId("ride-medals")).toBeNull();
+  });
+
+  it("shows no medal block on a ride committed before medals were stored", async () => {
+    const view = await render(
+      <RideDetail outcome={outcome()} recording={null} course={null} />,
+    );
+    expect(view.queryByTestId("ride-medals")).toBeNull();
+  });
+});
