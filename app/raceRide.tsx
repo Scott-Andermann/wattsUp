@@ -30,8 +30,6 @@ import { HUD, HUD_MONO } from "@/constants/hud";
 import { buildRaceCommit } from "@/game/raceCommit";
 import {
   mpsToKph,
-  SIM_CRR,
-  SIM_CW_KG_PER_M,
   totalMassKg,
 } from "@/game/coursePhysics";
 import { DEFAULT_FTP } from "@/game/defaultWorkout";
@@ -41,6 +39,7 @@ import { playerRider, standings } from "@/game/raceReducer";
 import { useFreshTick } from "@/hooks/useFreshTick";
 import { useRideClock } from "@/hooks/useRideClock";
 import {
+  FLAT_SIM_PARAMS,
   type RaceSimParameters,
   useRaceSession,
 } from "@/hooks/useRaceSession";
@@ -139,12 +138,7 @@ export default function RaceRideScreen() {
   // flatten it now rather than at the line.
   useEffect(() => {
     if (!warmingUp) return;
-    void setDesiredSim({
-      gradePct: 0,
-      crr: SIM_CRR,
-      cw: SIM_CW_KG_PER_M,
-      windSpeedMps: 0,
-    });
+    void setDesiredSim(FLAT_SIM_PARAMS);
   }, [warmingUp, setDesiredSim]);
 
   // The checkpoint has no summary yet: ending (completed or abandoned) lands

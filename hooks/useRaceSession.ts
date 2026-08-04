@@ -64,6 +64,14 @@ export interface RaceSimParameters {
   windSpeedMps: number;
 }
 
+/** Flat road, no wind: the sim snapshot every neutral/flat write is built on. */
+export const FLAT_SIM_PARAMS: RaceSimParameters = {
+  gradePct: 0,
+  crr: SIM_CRR,
+  cw: SIM_CW_KG_PER_M,
+  windSpeedMps: 0,
+};
+
 export interface UseRaceSessionOptions {
   playerFtp: number;
   massKg: number;
@@ -133,12 +141,7 @@ export function useRaceSession(
       lastDraftPct.current = 0;
       setShelter(0);
       setGradePct(0);
-      onSimParameters?.({
-        gradePct: 0,
-        crr: SIM_CRR,
-        cw: SIM_CW_KG_PER_M,
-        windSpeedMps: 0,
-      });
+      onSimParameters?.(FLAT_SIM_PARAMS);
       return;
     }
 
@@ -164,10 +167,8 @@ export function useRaceSession(
     // Dedup, indication gating and desired-to-applied reconciliation all live in
     // the BLE layer. This hook writes what it wants and does not rate-limit.
     onSimParameters?.({
-      gradePct: next,
-      crr: SIM_CRR,
-      cw: SIM_CW_KG_PER_M, // pinned — `cw` is not honoured, the grade carries the draft
-      windSpeedMps: 0,
+      ...FLAT_SIM_PARAMS,
+      gradePct: next, // `cw` is pinned flat — the grade carries the draft
     });
   }, [state, player, onSimParameters, ended, enabled]);
 
