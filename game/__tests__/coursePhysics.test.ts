@@ -3,6 +3,7 @@ import {
   BIKE_MASS_KG,
   DEFAULT_RIDER_MASS_KG,
   mpsToKph,
+  SIM_CW_KG_PER_M,
   totalMassKg,
 } from "@/game/coursePhysics";
 
@@ -96,5 +97,45 @@ describe("advanceVirtualSpeed", () => {
 
   it("converts to kph", () => {
     expect(mpsToKph(10)).toBeCloseTo(36, 6);
+  });
+});
+
+describe("advanceVirtualSpeed with cwKgPerM", () => {
+  it("reduces drag for a lower effective cw (drafting)", () => {
+    const fullDrag = advanceVirtualSpeed({
+      watts: 250, gradePct: 0, massKg: 83, speedMps: 10, dt: 1,
+    });
+    const draftDrag = advanceVirtualSpeed({
+      watts: 250, gradePct: 0, massKg: 83, speedMps: 10, dt: 1,
+      cwKgPerM: SIM_CW_KG_PER_M * 0.6,
+    });
+
+    // Drafting should yield higher speed at the same watts.
+    expect(draftDrag).toBeGreaterThan(fullDrag);
+  });
+
+  it("defaults to SIM_CW_KG_PER_M when not passed", () => {
+    const explicit = advanceVirtualSpeed({
+      watts: 250, gradePct: 0, massKg: 83, speedMps: 10, dt: 1,
+      cwKgPerM: SIM_CW_KG_PER_M,
+    });
+    const implicit = advanceVirtualSpeed({
+      watts: 250, gradePct: 0, massKg: 83, speedMps: 10, dt: 1,
+    });
+
+    expect(explicit).toBe(implicit);
+  });
+
+  it("applies drag proportionally to cw", () => {
+    const base = advanceVirtualSpeed({
+      watts: 250, gradePct: 0, massKg: 83, speedMps: 10, dt: 1,
+      cwKgPerM: 0.2,
+    });
+    const half = advanceVirtualSpeed({
+      watts: 250, gradePct: 0, massKg: 83, speedMps: 10, dt: 1,
+      cwKgPerM: 0.1,
+    });
+
+    expect(half).toBeGreaterThan(base);
   });
 });
