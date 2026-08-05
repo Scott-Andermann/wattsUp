@@ -1,8 +1,8 @@
 import { setAudioModeAsync, useAudioPlayer } from "expo-audio";
 import { useEffect, useRef } from "react";
 
-const GATE_ARM = require("../assets/sounds/gate-arm.wav");
-const GATE_CLEAR = require("../assets/sounds/gate-clear.wav");
+const GATE_ARM = require("../assets/sounds/gate-arm.mp3");
+const GATE_CLEAR = require("../assets/sounds/gate-clear.mp3");
 
 export interface GateAudioInput {
   /** The write edge — the alert leads the wall by the actuation latency. */
@@ -32,11 +32,15 @@ export function useGateAudio({ wallWrite, gateHeld }: GateAudioInput): void {
   }, []);
 
   useEffect(() => {
-    if (wallWrite && !wasWriting.current) {
+    if (!wallWrite) return;
+
+    const beep = () => {
       alert.seekTo(0);
       alert.play();
-    }
-    wasWriting.current = wallWrite;
+    };
+    beep();
+    const timers = [1000, 2000].map((ms) => setTimeout(beep, ms));
+    return () => timers.forEach(clearTimeout);
   }, [wallWrite, alert]);
 
   useEffect(() => {
