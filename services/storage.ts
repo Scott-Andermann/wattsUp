@@ -109,15 +109,20 @@ export const saveRaceWarmupMin = async (minutes: number): Promise<void> => {
   }
 };
 
-const TERRAIN_VIEWS: CourseTerrainView[] = ['profile', 'route', 'follow'];
+// `satisfies` rather than an annotation: a member added to CourseTerrainView
+// without being listed here becomes a compile error rather than a value this
+// reader silently rejects.
+const TERRAIN_VIEWS = ['profile', 'route', 'follow'] as const satisfies
+  readonly CourseTerrainView[];
+
+const isTerrainView = (raw: string | null): raw is CourseTerrainView =>
+  TERRAIN_VIEWS.includes(raw as CourseTerrainView);
 
 export const getCourseTerrainView =
   async (): Promise<CourseTerrainView | null> => {
     try {
       const raw = await AsyncStorage.getItem(COURSE_TERRAIN_VIEW_KEY);
-      return TERRAIN_VIEWS.includes(raw as CourseTerrainView)
-        ? (raw as CourseTerrainView)
-        : null;
+      return isTerrainView(raw) ? raw : null;
     } catch (e) {
       console.error('Failed to load course terrain view', e);
       return null;
