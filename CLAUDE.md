@@ -146,6 +146,9 @@ fails if a citation stops resolving, so update this block in the same commit as 
   and the least that cracked them, over a rolling window. `game/capacity.ts#estimateCapacity`
 - **course** — a distance-and-grade route ridden instead of a power workout, optionally
   lapped. `utilities/types.ts#Course`
+- **route** — the real-world line an imported GPX course was flown from: coordinates and
+  altitude, placed in the course's own distance domain. Only imported courses have one.
+  `utilities/types.ts#RoutePoint`
 - **track** — a closed circuit ridden in laps, authored as ordered elements rather
   than as a polyline. `tracks/types.ts#AuthoredTrack`
 - **element** — the authored unit of a track: a straight or a corner, each with a

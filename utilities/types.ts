@@ -242,6 +242,22 @@ export interface CourseSegment {
   gradePct: number;
 }
 
+/**
+ * One real-world point on an imported route, placed in the course's own
+ * distance domain.
+ *
+ * `distanceM` is the cumulative distance this point had in the raw GPX track,
+ * carried through simplification untouched. That is what lets the reducer's
+ * virtual `distanceM` index the route with no rescaling.
+ */
+export interface RoutePoint {
+  lat: number;
+  lon: number;
+  eleM: number;
+  /** Metres from the start line. Shares the domain CourseSegment distances sum to. */
+  distanceM: number;
+}
+
 export interface Course {
   id: string;
   name: string;
@@ -250,6 +266,8 @@ export interface Course {
   /** Where the course came from. Imported GPX courses are `"user"`. */
   source: "catalog" | "user";
   segments: CourseSegment[];
+  /** The real-world line. Present only on GPX imports; absent means no map. */
+  route?: RoutePoint[];
   /** The segment list repeats this many times. Absent means one pass. */
   laps?: number;
 }
