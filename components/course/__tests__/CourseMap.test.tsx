@@ -1,5 +1,6 @@
 import { render } from "@testing-library/react-native";
 import React from "react";
+import { processColor } from "react-native";
 
 import {
   CourseMap,
@@ -7,6 +8,7 @@ import {
   DISPLAY_TOLERANCE_PX,
   FOLLOW_RADIUS_M,
 } from "@/components/course/CourseMap";
+import { HUD } from "@/constants/hud";
 import { routeSlice } from "@/courses/route/lookup";
 import type { RoutePoint } from "@/utilities/types";
 
@@ -23,6 +25,7 @@ describe("courseMapGeometry", () => {
   it("draws nothing for an empty route", () => {
     expect(courseMapGeometry([], 0, 300, 90)).toEqual({
       path: "",
+      donePath: "",
       marker: null,
     });
   });
@@ -78,6 +81,37 @@ describe("courseMapGeometry", () => {
     expect(marker!.x).toBeCloseTo(150, 6);
   });
 
+  it("draws the ridden stretch from the start of the line to the rider", () => {
+    const { path, donePath } = courseMapGeometry(eastward(3), 100, 300, 90);
+
+    expect(path).toBe("M 6.00 45.00 L 294.00 45.00");
+    // Halfway along: the ridden line stops where the marker sits.
+    expect(donePath).toBe("M 6.00 45.00 L 150.00 45.00");
+  });
+
+  it("rides nothing at the start line", () => {
+    expect(courseMapGeometry(eastward(3), 0, 300, 90).donePath).toBe("");
+  });
+
+  it("rides the whole line at the finish", () => {
+    const { path, donePath } = courseMapGeometry(eastward(3), 200, 300, 90);
+
+    expect(donePath).toBe(path);
+  });
+
+  it("omits the ridden stretch when no distance is given", () => {
+    const { donePath } = courseMapGeometry(eastward(3), undefined, 300, 90);
+
+    expect(donePath).toBe("");
+  });
+
+  it("thins the ridden stretch the same way it thins the line", () => {
+    // 2500 collinear points behind the rider collapse to two endpoints.
+    const { donePath } = courseMapGeometry(eastward(5000), 250_000, 300, 90);
+
+    expect(donePath.split("L")).toHaveLength(2);
+  });
+
   it("omits the marker when no distance is given", () => {
     expect(courseMapGeometry(eastward(3), undefined, 300, 90).marker).toBeNull();
   });
@@ -122,6 +156,42 @@ describe("CourseMap", () => {
 
     expect(getByTestId("course-map")).toBeTruthy();
     expect(getByTestId("course-map-marker")).toBeTruthy();
+  });
+
+  it("paints the ridden stretch in the accent colour", async () => {
+    const { getByTestId } = await render(
+      <CourseMap route={eastward(10)} distanceM={400} />,
+    );
+
+    // react-native-svg hands the renderer a processed colour, not the string.
+    expect(getByTestId("course-map-done").props.stroke.payload).toBe(
+      processColor(HUD.accent),
+    );
+  });
+
+  it("renders no ridden stretch without a rider on the route", async () => {
+    const { queryByTestId } = await render(<CourseMap route={eastward(10)} />);
+
+    expect(queryByTestId("course-map-done")).toBeNull();
+  });
+
+  it("ends the ridden stretch at the marker inside a follow window", async () => {
+    const { getByTestId } = await render(
+      <CourseMap
+        route={eastward(101)}
+        distanceM={2000}
+        followRadiusM={1000}
+        width={300}
+        height={90}
+      />,
+    );
+
+    const done: string = getByTestId("course-map-done").props.d;
+    const [, x] = done.split(" ").slice(-3);
+
+    // The window's own start is ridden ground, and the line stops dead centre.
+    expect(done.startsWith("M 6.00")).toBe(true);
+    expect(Number(x)).toBeCloseTo(150, 6);
   });
 
   it("wires followRadiusM through to a windowed route, not the whole one", async () => {

@@ -15,18 +15,37 @@ export const DISPLAY_TOLERANCE_PX = 0.5;
 /** Keeps the stroke and the marker off the frame edge. */
 const PADDING_PX = 6;
 
+/** A drawn corner of the line, tagged with how far along the route it sits. */
+export interface MapVertex extends Point2 {
+  distanceM: number;
+}
+
 export interface MapGeometry {
   /** SVG path of the visible line. Empty when there is nothing to draw. */
   path: string;
+  /** SVG path of the stretch already ridden. Empty before the rider moves. */
+  donePath: string;
   marker: { x: number; y: number } | null;
 }
 
 export interface MapProjection {
   /** SVG path of the visible line. Empty when there is nothing to draw. */
   path: string;
+  /** The corners `path` was drawn through, in order. */
+  vertices: MapVertex[];
   /** Places any point on the same plane the path was drawn on. */
   project: (point: { lat: number; lon: number }) => Point2;
 }
+
+const svgPath = (points: Point2[]): string =>
+  points.length < 2
+    ? ""
+    : points
+        .map(
+          ({ x, y }, i) =>
+            `${i === 0 ? "M" : "L"} ${x.toFixed(2)} ${y.toFixed(2)}`,
+        )
+        .join(" ");
 
 /**
  * The expensive half: fit the route to the frame and draw it.
@@ -50,7 +69,7 @@ export function courseMapProjection(
 ): MapProjection {
   const bounds = routeBounds(points);
   if (!bounds || points.length < 2) {
-    return { path: "", project: () => ({ x: 0, y: 0 }) };
+    return { path: "", vertices: [], project: () => ({ x: 0, y: 0 }) };
   }
 
   // Equirectangular about the visible mid-latitude. Longitude is scaled by
@@ -86,14 +105,35 @@ export function courseMapProjection(
   const projected = points.map(project);
   const kept = simplifyIndices(projected, DISPLAY_TOLERANCE_PX);
 
-  const path = kept
-    .map((index, i) => {
-      const { x, y } = projected[index];
-      return `${i === 0 ? "M" : "L"} ${x.toFixed(2)} ${y.toFixed(2)}`;
-    })
-    .join(" ");
+  const vertices = kept.map((index) => ({
+    ...projected[index],
+    distanceM: points[index].distanceM,
+  }));
 
-  return { path, project };
+  return { path: svgPath(vertices), vertices, project };
+}
+
+/**
+ * The ridden stretch, as the drawn line cut at the rider.
+ *
+ * Cut from the corners the line was already drawn through rather than
+ * re-projecting and re-thinning the route behind the rider. That is what keeps
+ * the yellow exactly on top of the grey — an independently simplified prefix
+ * would pick its own corners and drift off the line — and it is why this can
+ * run every tick where the projection cannot.
+ */
+export function riddenPath(
+  vertices: MapVertex[],
+  rider: Point2 | null,
+  distanceM: number | undefined,
+): string {
+  if (rider === null || distanceM === undefined) return "";
+
+  // Strictly before the rider, so a rider sitting on a corner does not get that
+  // corner twice — the interpolated rider point stands in for it.
+  const ridden = vertices.filter((vertex) => vertex.distanceM < distanceM);
+
+  return svgPath([...ridden, rider]);
 }
 
 /**
@@ -110,12 +150,17 @@ export function courseMapGeometry(
   width: number,
   height: number,
 ): MapGeometry {
-  const { path, project } = courseMapProjection(points, width, height);
-  if (path === "") return { path: "", marker: null };
+  const { path, vertices, project } = courseMapProjection(
+    points,
+    width,
+    height,
+  );
+  if (path === "") return { path: "", donePath: "", marker: null };
 
   const at = distanceM === undefined ? null : routePointAt(points, distanceM);
+  const marker = at ? project(at) : null;
 
-  return { path, marker: at ? project(at) : null };
+  return { path, donePath: riddenPath(vertices, marker, distanceM), marker };
 }
 
 interface Props {
@@ -143,10 +188,11 @@ export function CourseMap({
     [route, distanceM, followRadiusM],
   );
 
-  // Two memos, not one: the path is invariant while the rider moves along it,
+  // Split memos, not one: the path is invariant while the rider moves along it,
   // and re-fitting a 30,000-point route every tick to shift a dot is the one
-  // avoidable cost on this screen.
-  const { path, project } = useMemo(
+  // avoidable cost on this screen. Only the marker and the ridden cut of the
+  // line — both O(drawn corners) — recompute per tick.
+  const { path, vertices, project } = useMemo(
     () => courseMapProjection(visible, width, height),
     [visible, width, height],
   );
@@ -156,6 +202,11 @@ export function CourseMap({
     const at = routePointAt(visible, distanceM);
     return at ? project(at) : null;
   }, [visible, distanceM, path, project]);
+
+  const donePath = useMemo(
+    () => riddenPath(vertices, marker, distanceM),
+    [vertices, marker, distanceM],
+  );
 
   if (path === "") return null;
 
@@ -169,6 +220,18 @@ export function CourseMap({
         strokeLinecap="round"
         strokeLinejoin="round"
       />
+
+      {donePath === "" ? null : (
+        <Path
+          testID="course-map-done"
+          d={donePath}
+          fill="none"
+          stroke={HUD.accent}
+          strokeWidth={2}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      )}
 
       {marker ? (
         <Circle
