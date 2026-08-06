@@ -23,7 +23,6 @@ is deferred, but it shapes one decision here — see *Deferred: activity export*
 - During a course ride, the rider can see the whole route with their position on it, and can
   zoom to a window around themselves on a long route.
 - The rider is told, at import, when the route is steeper than the app will simulate.
-- Nothing needed to export the ride later is discarded at ride time.
 
 ## Non-goals
 
@@ -50,7 +49,6 @@ is deferred, but it shapes one decision here — see *Deferred: activity export*
 | Storage | Delta + zigzag varint, encoded in the `Course` doc |
 | HUD placement | Tap cycles profile → whole route → follow window |
 | Follow window | ±2 km along the route, slice fitted to the frame |
-| Per-sample position | Recorded now, read by nothing yet |
 
 ## Data model
 
@@ -82,28 +80,30 @@ The load-bearing invariant:
 route.at(-1).distanceM === courseTotalDistanceM(expandCourse(course))
 ```
 
-exactly. It holds because Douglas–Peucker keeps original points rather than synthesising new
-ones, so every survivor carries the cumulative distance it had in the raw track. The reducer's
-virtual `distanceM` therefore indexes straight into the route with no rescaling, and no drift
-accumulates between the terrain the rider felt and the position drawn on the map.
+to within the codec's 0.1 m storage quantum. It holds because Douglas–Peucker keeps original
+points rather than synthesising new ones, so every survivor carries the cumulative distance it
+had in the raw track — rather than being remeasured along the simplified line, which is shorter.
+The reducer's virtual `distanceM` therefore indexes straight into the route with no rescaling,
+and no drift accumulates between the terrain the rider felt and the position drawn on the map.
+The residual 0.1 m is two orders of magnitude below the 2 m simplification tolerance and lands
+inside `routePointAt`'s end clamp, so it is never visible.
 
-`RideSample` gains one field, which nothing in this scope reads:
+`RideSample` needs no change. An earlier draft of this design added a `courseDistanceM` field on
+the theory that `RideSample.distanceM` holds the trainer's own speed integral, which would be
+the wrong number for a course. That is false for course rides specifically:
+`hooks/useCourseSession.ts:146` substitutes the reducer's virtual speed into the recorder before
+recording, precisely so the two integrals agree —
 
 ```ts
-/** The reducer's virtual course distance. Null on rides that are not course rides. */
-courseDistanceM?: number | null;
+recorder.record({ ...tick, speedKph: mpsToKph(speedMps) }, dt, Date.now());
 ```
 
-This is the one deliberate exception to YAGNI in this design, and the reason is that the value
-is **unrecoverable after the ride ends**. The live map has no need of it — it reads
-`session.distanceM` from the reducer directly. But a finished ride's samples record the
-trainer's own speed integral in `RideSample.distanceM`, which is the wrong number for a course:
-position comes from `advanceVirtualSpeed`, not from what the trainer reports. Without capturing
-it at ride time there is no way to reconstruct where on the route each sample was, so every ride
-completed before export ships would be permanently unexportable.
-
-`null` rather than `undefined` because Firestore rejects the latter.
-`services/rideSamples.ts` carries the field through the chunked write and read.
+The recorder integrates `speedKph * KPH_TO_MPS * dt`; `game/courseReducer.ts:67` integrates
+`state.distanceM + speedMps * dt` from the same `speedMps` and the same `dt`. So a course ride's
+recorded `distanceM` already *is* its position along the course, and the export work deferred
+below can index the route with it directly. The only divergence is the reducer's
+`Math.min(…, totalDistanceM)` clamp on the finishing tick, which `routePointAt` clamps for
+anyway.
 
 ## Modules
 
@@ -170,11 +170,13 @@ geometry function.
 Projection is equirectangular about the visible points' mid-latitude, with longitude scaled by
 cos φ, fitted to the box preserving aspect ratio, so no route renders sheared.
 
-Re-simplifying the overview is not optional: a 100 km route is tens of thousands of points, and
-that many SVG path commands would choke `react-native-svg`. At 300 px wide one pixel spans over
-300 m, so display simplification costs nothing visible. The follow view needs none — a 4 km
-slice at 2 m tolerance is a few hundred points, so it renders sharper than the overview as well
-as cheaper.
+Thinning at `DISPLAY_TOLERANCE_PX` runs inside `courseMapGeometry`, so it applies to both views
+rather than being a third thing the caller decides. On the whole route it is not optional: a
+100 km route is tens of thousands of points, and that many SVG path commands would choke
+`react-native-svg`. At 300 px wide one pixel spans over 300 m, so it costs nothing visible. On a
+4 km slice at 2 m tolerance almost every point already survives half a pixel, so the follow view
+pays nothing for the same code path — and still renders sharper than the overview, because its
+points describe a fifth of the distance across the same frame.
 
 `FOLLOW_RADIUS_M = 2000` sits beside the component and is the single tuning knob.
 
@@ -241,10 +243,10 @@ Test-first throughout, per the project's TDD rule.
 | `courses/route/__tests__/lookup.test.ts` | `routePointAt` at boundaries, midpoints and past the end; `routeSlice` endpoint interpolation and truncation at both ends |
 | `courses/gpx/__tests__/import.test.ts` | Imported course carries a route whose final `distanceM` equals `courseTotalDistanceM`; new clamp notice wording and steepest raw grade |
 | `courses/gpx/__tests__/sample.test.ts` | `rawPct` survives clamping |
-| `components/course/__tests__/CourseMap.test.tsx` | Projection geometry exact; marker position; renders nothing without a route; overview re-simplifies and follow does not |
-| `services/__tests__/rideSamples.test.ts` | `courseDistanceM` round-trips through chunking; absent becomes `null` |
+| `components/course/__tests__/CourseMap.test.tsx` | Projection geometry exact; aspect ratio preserved; north up; marker position in both views; renders nothing without a route; a route the renderer could not take is thinned |
+| `components/course/__tests__/terrainCycle.test.ts` | The tap cycle; `follow` dropped when the window covers the route; no route never leaves `profile` |
 | `services/__tests__/courses.test.ts` | Route encodes on write and decodes on read; a course with no route round-trips unchanged |
-| `app/__tests__/courseRide.test.tsx` | Tap cycles the three views; follow is dropped on a short route; no tap target without a route |
+| `app/__tests__/courseRide-terrain.test.tsx` | Tap cycles the three views; each is persisted; a stored view is restored and validated against the course; no tap target without a route |
 
 ## Deferred: activity export
 
@@ -252,12 +254,13 @@ Exporting a finished course ride as a real-world activity file is out of scope. 
 leaves the interface it needs in place, so adding it later is additive:
 
 - `Course.route` — coordinates and altitude, at 2 m fidelity.
-- `RideSample.courseDistanceM` — where on that route each 1 Hz sample was taken.
+- `RideSample.distanceM` — already the course distance on a course ride, per the data model
+  section above. Nothing had to be added for this.
 - `courses/route/lookup.ts#routePointAt` — the join between the two.
 
 What remains is a pure builder, `(recording, course, commit) => string`, plus a service that
 writes the file and opens a share sheet. No data model change, no reducer change, no new
-recording.
+recording, and no field that exists only for a feature that has not shipped.
 
 Two decisions were explored and are recorded here rather than re-derived later:
 
