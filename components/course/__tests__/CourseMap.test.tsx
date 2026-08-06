@@ -88,6 +88,24 @@ describe("courseMapGeometry", () => {
 
     expect(path.split("L")).toHaveLength(2);
   });
+
+  it("produces a different marker position for a follow window than for the whole route", () => {
+    // A 10 km route with the rider 2 km in — a fifth of the way along. In the
+    // whole-route view the marker sits a fifth across the frame; in a +/-1 km
+    // window it is dead centre, because the window is centred on the rider.
+    const route = eastward(101);
+
+    const whole = courseMapGeometry(route, 2000, 300, 90);
+    const window = courseMapGeometry(
+      routeSlice(route, 2000, 1000),
+      2000,
+      300,
+      90,
+    );
+
+    expect(whole.marker!.x).toBeCloseTo(6 + 288 * 0.2, 6);
+    expect(window.marker!.x).toBeCloseTo(150, 6);
+  });
 });
 
 describe("CourseMap", () => {
@@ -106,22 +124,24 @@ describe("CourseMap", () => {
     expect(getByTestId("course-map-marker")).toBeTruthy();
   });
 
-  it("draws only the window when following", () => {
-    // A 10 km route with the rider 2 km in — a fifth of the way along. In the
-    // whole-route view the marker sits a fifth across the frame; in a +/-1 km
-    // window it is dead centre, because the window is centred on the rider.
+  it("wires followRadiusM through to a windowed route, not the whole one", async () => {
+    // Same fixture and expectation as the geometry-level test above, but
+    // driven through the component's props — this is what actually exercises
+    // the useMemo in CourseMap that decides whether to call routeSlice.
     const route = eastward(101);
 
-    const whole = courseMapGeometry(route, 2000, 300, 90);
-    const window = courseMapGeometry(
-      routeSlice(route, 2000, 1000),
-      2000,
-      300,
-      90,
+    const { getByTestId } = await render(
+      <CourseMap
+        route={route}
+        distanceM={2000}
+        followRadiusM={1000}
+        width={300}
+        height={90}
+      />,
     );
 
-    expect(whole.marker!.x).toBeCloseTo(6 + 288 * 0.2, 6);
-    expect(window.marker!.x).toBeCloseTo(150, 6);
+    // Follow window: the rider sits dead centre of a +/-1 km slice.
+    expect(getByTestId("course-map-marker").props.cx).toBeCloseTo(150, 6);
   });
 });
 
