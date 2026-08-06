@@ -272,6 +272,9 @@ export interface Course {
   laps?: number;
 }
 
+/** Which terrain graphic the course HUD is showing. */
+export type CourseTerrainView = "profile" | "route" | "follow";
+
 /**
  * One traversal of one authored segment, placed on the course.
  *
