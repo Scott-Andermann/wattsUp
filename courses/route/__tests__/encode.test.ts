@@ -89,4 +89,10 @@ describe("encodeRoute / decodeRoute", () => {
   it("rejects a character below the encoding offset", () => {
     expect(() => decodeRoute("!!!!")).toThrow(RouteDecodeError);
   });
+
+  it("rejects a character above the encoding offset", () => {
+    expect(() => decodeRoute(String.fromCharCode(137, 70))).toThrow(
+      RouteDecodeError,
+    );
+  });
 });

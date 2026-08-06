@@ -57,7 +57,8 @@ const readSigned = (text: string, cursor: Cursor): number => {
     chunk = text.charCodeAt(cursor.index) - 63;
     cursor.index += 1;
 
-    if (chunk < 0) throw new RouteDecodeError("Route data is not valid.");
+    if (chunk < 0 || chunk > 0x3f)
+      throw new RouteDecodeError("Route data is not valid.");
 
     result |= (chunk & 0x1f) << shift;
     shift += 5;
