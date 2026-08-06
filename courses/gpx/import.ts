@@ -2,6 +2,8 @@ import { MAX_IMPORTED_GRADE_PCT } from "@/courses/catalog";
 import { mergeSamples } from "@/courses/gpx/merge";
 import { parseGpx } from "@/courses/gpx/parse";
 import { sampleGrades } from "@/courses/gpx/sample";
+import { toRoute } from "@/courses/gpx/toRoute";
+import { ROUTE_SIMPLIFY_TOLERANCE_M } from "@/courses/route/simplify";
 import type { Course, CourseArchetype, CourseSegment } from "@/utilities/types";
 
 /** Gain per kilometre above which a route reads as a climb. */
@@ -54,14 +56,22 @@ export function importGpx(
   const parsed = parseGpx(gpxText);
   const samples = sampleGrades(parsed.points);
   const segments = mergeSamples(samples);
+  const { route, toleranceUsedM } = toRoute(parsed.points);
 
   const clampedCount = samples.filter((sample) => sample.clamped).length;
-  const notices =
-    clampedCount > 0
-      ? [
-          `${clampedCount} of ${samples.length} stretches were clamped to ${MAX_IMPORTED_GRADE_PCT}%.`,
-        ]
-      : [];
+  const notices: string[] = [];
+
+  if (clampedCount > 0) {
+    notices.push(
+      `${clampedCount} of ${samples.length} stretches were clamped to ${MAX_IMPORTED_GRADE_PCT}%.`,
+    );
+  }
+
+  if (toleranceUsedM > ROUTE_SIMPLIFY_TOLERANCE_M) {
+    notices.push(
+      `This route has more detail than the map stores, so it was drawn coarser — to within ${Math.round(toleranceUsedM)} m of the road.`,
+    );
+  }
 
   return {
     course: {
@@ -71,6 +81,7 @@ export function importGpx(
       archetype: archetypeFor(segments),
       source: "user",
       segments,
+      route,
     },
     notices,
   };

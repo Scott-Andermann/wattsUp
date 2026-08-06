@@ -117,3 +117,44 @@ describe("importGpx", () => {
     );
   });
 });
+
+describe("importGpx route", () => {
+  it("attaches a route whose final distance is the course total", () => {
+    const { course } = importGpx(climb, "climb.gpx");
+    const total = course.segments.reduce(
+      (sum, segment) => sum + segment.distanceM,
+      0,
+    );
+
+    expect(course.route).toBeDefined();
+    expect(course.route!.at(-1)!.distanceM).toBeCloseTo(total, 6);
+  });
+
+  it("starts the route at the start line", () => {
+    const { course } = importGpx(climb, "climb.gpx");
+
+    expect(course.route![0].distanceM).toBeCloseTo(0, 6);
+  });
+
+  it("carries latitude and elevation through from the track", () => {
+    const { course } = importGpx(climb, "climb.gpx");
+
+    expect(course.route![0].lat).toBeCloseTo(45, 9);
+    expect(course.route![0].eleM).toBe(0);
+    expect(course.route!.at(-1)!.eleM).toBe(100);
+  });
+
+  it("collapses a straight climb to its two endpoints", () => {
+    // Every point of `climb` is due north at a constant grade, so nothing in
+    // between deviates from the straight line by 2 m.
+    const { course } = importGpx(climb, "climb.gpx");
+
+    expect(course.route).toHaveLength(2);
+  });
+
+  it("says nothing about coarsening when the point cap does not bite", () => {
+    const { notices } = importGpx(climb, "climb.gpx");
+
+    expect(notices.some((notice) => notice.includes("coarser"))).toBe(false);
+  });
+});
