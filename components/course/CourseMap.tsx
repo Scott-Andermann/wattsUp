@@ -21,9 +21,21 @@ export interface MapGeometry {
   marker: { x: number; y: number } | null;
 }
 
+export interface MapProjection {
+  /** SVG path of the visible line. Empty when there is nothing to draw. */
+  path: string;
+  /** Places any point on the same plane the path was drawn on. */
+  project: (point: { lat: number; lon: number }) => Point2;
+}
+
 /**
- * Geometry for the route map. Pure, so the layout can be asserted exactly in
- * tests — the same split `CourseProfileChart` uses.
+ * The expensive half: fit the route to the frame and draw it.
+ *
+ * Separate from the marker because the two change on different clocks. The path
+ * depends only on the points and the frame, while the marker moves every tick —
+ * and at the 30,000-point cap, re-projecting and re-thinning the whole route
+ * once a second costs tens of milliseconds on the same thread as the reducer
+ * and the BLE callbacks. The component memoises this on the points alone.
  *
  * Whole-route and follow views both call this and differ only in which points
  * they hand it, so there is no mode flag and no branch here. Thinning runs
@@ -31,14 +43,15 @@ export interface MapGeometry {
  * commands away from `react-native-svg`, and on a 4 km slice it costs nothing
  * because almost every point already survives.
  */
-export function courseMapGeometry(
+export function courseMapProjection(
   points: RoutePoint[],
-  distanceM: number | undefined,
   width: number,
   height: number,
-): MapGeometry {
+): MapProjection {
   const bounds = routeBounds(points);
-  if (!bounds || points.length < 2) return { path: "", marker: null };
+  if (!bounds || points.length < 2) {
+    return { path: "", project: () => ({ x: 0, y: 0 }) };
+  }
 
   // Equirectangular about the visible mid-latitude. Longitude is scaled by
   // cos(lat) so a route is not stretched east-west away from the equator.
@@ -48,8 +61,10 @@ export function courseMapGeometry(
   const spanX = (bounds.maxLon - bounds.minLon) * lonScale;
   const spanY = bounds.maxLat - bounds.minLat;
 
-  const innerW = width - PADDING_PX * 2;
-  const innerH = height - PADDING_PX * 2;
+  // Clamped, because a frame narrower than its own padding would otherwise
+  // give a negative span and flip the route inside out.
+  const innerW = Math.max(0, width - PADDING_PX * 2);
+  const innerH = Math.max(0, height - PADDING_PX * 2);
 
   // One scale for both axes, so the route keeps its real shape. A dead-straight
   // route has no span on one axis at all, hence the guards and the fallback.
@@ -77,6 +92,26 @@ export function courseMapGeometry(
       return `${i === 0 ? "M" : "L"} ${x.toFixed(2)} ${y.toFixed(2)}`;
     })
     .join(" ");
+
+  return { path, project };
+}
+
+/**
+ * Geometry for the route map. Pure, so the layout can be asserted exactly in
+ * tests — the same split `CourseProfileChart` uses.
+ *
+ * Path and marker in one call, for a caller that recomputes both together. The
+ * component does not: it memoises the two halves separately, because only the
+ * marker changes as the rider moves.
+ */
+export function courseMapGeometry(
+  points: RoutePoint[],
+  distanceM: number | undefined,
+  width: number,
+  height: number,
+): MapGeometry {
+  const { path, project } = courseMapProjection(points, width, height);
+  if (path === "") return { path: "", marker: null };
 
   const at = distanceM === undefined ? null : routePointAt(points, distanceM);
 
@@ -108,10 +143,19 @@ export function CourseMap({
     [route, distanceM, followRadiusM],
   );
 
-  const { path, marker } = useMemo(
-    () => courseMapGeometry(visible, distanceM, width, height),
-    [visible, distanceM, width, height],
+  // Two memos, not one: the path is invariant while the rider moves along it,
+  // and re-fitting a 30,000-point route every tick to shift a dot is the one
+  // avoidable cost on this screen.
+  const { path, project } = useMemo(
+    () => courseMapProjection(visible, width, height),
+    [visible, width, height],
   );
+
+  const marker = useMemo(() => {
+    if (path === "" || distanceM === undefined) return null;
+    const at = routePointAt(visible, distanceM);
+    return at ? project(at) : null;
+  }, [visible, distanceM, path, project]);
 
   if (path === "") return null;
 
