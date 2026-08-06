@@ -15,6 +15,27 @@ export function isFollowUseful(
 }
 
 /**
+ * Which view to open on, given what the rider last chose.
+ *
+ * A stored view outlives the course it was chosen on, so it is validated
+ * against this one rather than trusted: a course with no route always opens on
+ * the profile, and a `follow` window the course is too short for falls back to
+ * the whole route rather than to a view that would look broken.
+ */
+export function resolveTerrainView(
+  stored: CourseTerrainView | null,
+  hasRoute: boolean,
+  totalDistanceM: number,
+  followRadiusM: number,
+): CourseTerrainView {
+  if (!hasRoute || stored === null) return "profile";
+  if (stored === "follow" && !isFollowUseful(totalDistanceM, followRadiusM))
+    return "route";
+
+  return stored;
+}
+
+/**
  * The next view in the HUD's tap cycle.
  *
  * `follow` drops out when the window would cover the whole route: the slice

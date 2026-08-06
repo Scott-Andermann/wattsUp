@@ -171,7 +171,10 @@ describe("course ride terrain view", () => {
     expect(mockSaveTerrainView).toHaveBeenCalledWith("follow");
   });
 
-  it("restores a stored view on mount", async () => {
+  // Which of the two map views was restored is asserted exactly against
+  // `resolveTerrainView`; from here both render the same testID, so this
+  // covers only that a stored view is read and honoured at all.
+  it("leaves the profile for a stored map view on mount", async () => {
     mockGetTerrainView.mockResolvedValue("follow");
 
     const view = await renderScreen();

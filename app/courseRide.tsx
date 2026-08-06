@@ -17,8 +17,8 @@ import { CourseProfileChart } from "@/components/course/CourseProfileChart";
 import { CourseStatTiles } from "@/components/course/CourseStatTiles";
 import { CourseSummary } from "@/components/course/CourseSummary";
 import {
-  isFollowUseful,
   nextTerrainView,
+  resolveTerrainView,
 } from "@/components/course/terrainCycle";
 import { MockTrainerOverlay } from "@/components/devices/MockTrainerOverlay";
 import { ConfirmExit } from "@/components/ride/ConfirmExit";
@@ -138,21 +138,18 @@ const CourseRideHud = ({ course }: { course: Course }) => {
 
   const hasRoute = (course.route?.length ?? 0) > 1;
 
-  // A stored view outlives the course it was chosen on, so it is validated
-  // against this one rather than trusted.
   useEffect(() => {
     let cancelled = false;
     getCourseTerrainView().then((stored) => {
-      if (cancelled || !stored || stored === "profile") return;
-      if (!hasRoute) return;
-      if (
-        stored === "follow" &&
-        !isFollowUseful(session.totalDistanceM, FOLLOW_RADIUS_M)
-      ) {
-        setTerrainView("route");
-        return;
-      }
-      setTerrainView(stored);
+      if (cancelled) return;
+      setTerrainView(
+        resolveTerrainView(
+          stored,
+          hasRoute,
+          session.totalDistanceM,
+          FOLLOW_RADIUS_M,
+        ),
+      );
     });
     return () => {
       cancelled = true;
@@ -161,18 +158,17 @@ const CourseRideHud = ({ course }: { course: Course }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // The write stays out of the updater, which React may run more than once.
   const cycleTerrainView = useCallback(() => {
-    setTerrainView((current) => {
-      const next = nextTerrainView(
-        current,
-        hasRoute,
-        session.totalDistanceM,
-        FOLLOW_RADIUS_M,
-      );
-      void saveCourseTerrainView(next);
-      return next;
-    });
-  }, [hasRoute, session.totalDistanceM]);
+    const next = nextTerrainView(
+      terrainView,
+      hasRoute,
+      session.totalDistanceM,
+      FOLLOW_RADIUS_M,
+    );
+    setTerrainView(next);
+    void saveCourseTerrainView(next);
+  }, [terrainView, hasRoute, session.totalDistanceM]);
 
   const deviceLabel = !supported
     ? "bluetooth unavailable"

@@ -1,6 +1,7 @@
 import {
   isFollowUseful,
   nextTerrainView,
+  resolveTerrainView,
 } from "@/components/course/terrainCycle";
 
 const LONG = 10_000;
@@ -34,6 +35,39 @@ describe("nextTerrainView", () => {
 
   it("returns to profile from a stale view when the route is gone", () => {
     expect(nextTerrainView("follow", false, LONG, RADIUS)).toBe("profile");
+  });
+});
+
+describe("resolveTerrainView", () => {
+  it("falls back to the profile when nothing was stored", () => {
+    expect(resolveTerrainView(null, true, LONG, RADIUS)).toBe("profile");
+  });
+
+  it("adopts a stored route view", () => {
+    expect(resolveTerrainView("route", true, LONG, RADIUS)).toBe("route");
+  });
+
+  it("adopts a stored follow view when the course is long enough", () => {
+    expect(resolveTerrainView("follow", true, LONG, RADIUS)).toBe("follow");
+  });
+
+  it("downgrades a stored follow view the course is too short for", () => {
+    expect(resolveTerrainView("follow", true, SHORT, RADIUS)).toBe("route");
+  });
+
+  it("treats a course exactly the width of the window as too short", () => {
+    expect(resolveTerrainView("follow", true, RADIUS * 2, RADIUS)).toBe(
+      "route",
+    );
+  });
+
+  it("ignores any stored view on a course with no route", () => {
+    expect(resolveTerrainView("follow", false, LONG, RADIUS)).toBe("profile");
+    expect(resolveTerrainView("route", false, LONG, RADIUS)).toBe("profile");
+  });
+
+  it("keeps a stored profile view as it is", () => {
+    expect(resolveTerrainView("profile", true, LONG, RADIUS)).toBe("profile");
   });
 });
 
