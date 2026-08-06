@@ -1,4 +1,4 @@
-import { encodeRoute } from "@/courses/route/encode";
+import { decodeRoute, encodeRoute } from "@/courses/route/encode";
 import {
   deleteUserCourse,
   getUserCourse,
@@ -231,7 +231,20 @@ describe("saveUserCourse", () => {
 
     const payload = mockSet.mock.calls[0][0] as Record<string, unknown>;
     expect(typeof payload.route).toBe("string");
-    expect(payload.route).toBe(encodeRoute(route));
+
+    // Decode what was actually written and compare against the literal
+    // points, rather than re-deriving the expectation from encodeRoute —
+    // an encoder that was subtly wrong would still satisfy that.
+    const decoded = decodeRoute(payload.route as string);
+    expect(decoded).toHaveLength(2);
+    expect(decoded[0].lat).toBeCloseTo(route[0].lat, 6);
+    expect(decoded[0].lon).toBeCloseTo(route[0].lon, 6);
+    expect(decoded[0].eleM).toBeCloseTo(route[0].eleM, 1);
+    expect(decoded[0].distanceM).toBeCloseTo(route[0].distanceM, 1);
+    expect(decoded[1].lat).toBeCloseTo(route[1].lat, 6);
+    expect(decoded[1].lon).toBeCloseTo(route[1].lon, 6);
+    expect(decoded[1].eleM).toBeCloseTo(route[1].eleM, 1);
+    expect(decoded[1].distanceM).toBeCloseTo(route[1].distanceM, 1);
   });
 
   it("omits route entirely for a course without one", async () => {
