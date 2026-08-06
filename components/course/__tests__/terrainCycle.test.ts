@@ -1,4 +1,7 @@
-import { nextTerrainView } from "@/components/course/terrainCycle";
+import {
+  isFollowUseful,
+  nextTerrainView,
+} from "@/components/course/terrainCycle";
 
 const LONG = 10_000;
 const SHORT = 3_000;
@@ -31,5 +34,19 @@ describe("nextTerrainView", () => {
 
   it("returns to profile from a stale view when the route is gone", () => {
     expect(nextTerrainView("follow", false, LONG, RADIUS)).toBe("profile");
+  });
+});
+
+describe("isFollowUseful", () => {
+  it("is useful on a route longer than the window", () => {
+    expect(isFollowUseful(LONG, RADIUS)).toBe(true);
+  });
+
+  it("is not useful on a route shorter than the window", () => {
+    expect(isFollowUseful(SHORT, RADIUS)).toBe(false);
+  });
+
+  it("treats a route exactly the width of the window as too short", () => {
+    expect(isFollowUseful(RADIUS * 2, RADIUS)).toBe(false);
   });
 });

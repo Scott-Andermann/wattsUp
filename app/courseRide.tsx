@@ -16,7 +16,10 @@ import { CourseMap, FOLLOW_RADIUS_M } from "@/components/course/CourseMap";
 import { CourseProfileChart } from "@/components/course/CourseProfileChart";
 import { CourseStatTiles } from "@/components/course/CourseStatTiles";
 import { CourseSummary } from "@/components/course/CourseSummary";
-import { nextTerrainView } from "@/components/course/terrainCycle";
+import {
+  isFollowUseful,
+  nextTerrainView,
+} from "@/components/course/terrainCycle";
 import { MockTrainerOverlay } from "@/components/devices/MockTrainerOverlay";
 import { ConfirmExit } from "@/components/ride/ConfirmExit";
 import { HudCard } from "@/components/ride/HudCard";
@@ -142,7 +145,10 @@ const CourseRideHud = ({ course }: { course: Course }) => {
     getCourseTerrainView().then((stored) => {
       if (cancelled || !stored || stored === "profile") return;
       if (!hasRoute) return;
-      if (stored === "follow" && session.totalDistanceM <= FOLLOW_RADIUS_M * 2) {
+      if (
+        stored === "follow" &&
+        !isFollowUseful(session.totalDistanceM, FOLLOW_RADIUS_M)
+      ) {
         setTerrainView("route");
         return;
       }
@@ -183,6 +189,36 @@ const CourseRideHud = ({ course }: { course: Course }) => {
   }
 
   const next = session.position?.next ?? null;
+
+  const terrain =
+    terrainView !== "profile" && course.route ? (
+      <CourseMap
+        route={course.route}
+        distanceM={session.distanceM}
+        followRadiusM={terrainView === "follow" ? FOLLOW_RADIUS_M : undefined}
+        width={300}
+        height={90}
+      />
+    ) : (
+      <CourseProfileChart
+        segments={expandCourse(course)}
+        distanceM={session.distanceM}
+        width={300}
+        height={90}
+      />
+    );
+
+  const terrainElement = hasRoute ? (
+    <Pressable
+      onPress={cycleTerrainView}
+      accessibilityRole="button"
+      accessibilityLabel="Change terrain view"
+    >
+      {terrain}
+    </Pressable>
+  ) : (
+    terrain
+  );
 
   return (
     <View style={[styles.page, { paddingTop: insets.top + 8 }]}>
@@ -233,39 +269,7 @@ const CourseRideHud = ({ course }: { course: Course }) => {
             </Text>
           ) : null}
 
-          {(() => {
-            const terrain =
-              terrainView !== "profile" && course.route ? (
-                <CourseMap
-                  route={course.route}
-                  distanceM={session.distanceM}
-                  followRadiusM={
-                    terrainView === "follow" ? FOLLOW_RADIUS_M : undefined
-                  }
-                  width={300}
-                  height={90}
-                />
-              ) : (
-                <CourseProfileChart
-                  segments={expandCourse(course)}
-                  distanceM={session.distanceM}
-                  width={300}
-                  height={90}
-                />
-              );
-
-            return hasRoute ? (
-              <Pressable
-                onPress={cycleTerrainView}
-                accessibilityRole="button"
-                accessibilityLabel="Change terrain view"
-              >
-                {terrain}
-              </Pressable>
-            ) : (
-              terrain
-            );
-          })()}
+          {terrainElement}
 
           <Text testID="course-grade" style={styles.grade}>
             {session.gradePct.toFixed(1)}%
