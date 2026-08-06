@@ -1,9 +1,9 @@
-# wattsUp — Course Route Map and TCX Export (Design)
+# wattsUp — Course Route Map (Design)
 
 **Date:** 2026-08-06
 **Status:** Approved
-**Scope:** Keep an imported GPX's real-world geometry, draw the rider's position on it during a
-course ride, and export the finished ride as a TCX activity with real coordinates.
+**Scope:** Keep an imported GPX's real-world geometry on the course, and draw the rider's
+position on it during a course ride.
 
 ## Problem
 
@@ -11,23 +11,23 @@ course ride, and export the finished ride as a TCX activity with real coordinate
 `sampleGrades` and `mergeSamples` collapse the track into `{ distanceM, gradePct }` segments. A
 saved `Course` holds no coordinates at all.
 
-Two things follow. During the ride there is nothing to draw a map from — the rider can see how
-much climbing is left on `CourseProfileChart` but has no sense of *where* they are. And after
-the ride there is no way to produce a file that represents the ride as it would have happened on
-the real road, because the road's position is gone.
+So during a course ride there is nothing to draw a map from. The rider can see how much climbing
+is left on `CourseProfileChart`, but has no sense of *where* they are on the road they imported.
+
+The same missing geometry is what blocks exporting a ride as a real-world activity later. That
+is deferred, but it shapes one decision here — see *Deferred: activity export*.
 
 ## Goals
 
 - A saved GPX course keeps the real-world line it was imported from.
 - During a course ride, the rider can see the whole route with their position on it, and can
   zoom to a window around themselves on a long route.
-- A finished GPX-course ride exports a TCX activity carrying real coordinates and altitude,
-  real timestamps, and measured power and cadence.
-- The exported activity is marked as a virtual ride.
 - The rider is told, at import, when the route is steeper than the app will simulate.
+- Nothing needed to export the ride later is discarded at ride time.
 
 ## Non-goals
 
+- **No activity export.** No TCX, no FIT, no share sheet, no export button. See *Deferred*.
 - **No basemap.** No tiles, roads, place names or labels. The map is an SVG trace of the route.
   This keeps the feature dependency-free, offline, pure and testable, and avoids a native
   rebuild and an Android Maps key.
@@ -35,11 +35,9 @@ the real road, because the road's position is gone.
   coordinates. The map affordance does not appear for them.
 - **No migration.** Courses imported before this change have no route. They show no map; the
   rider re-imports the GPX to get one.
-- **No FIT export.** See *Rejected alternatives*.
 - **No map on the ride-detail, summary or course-detail screens.** `CourseMap` renders without a
-  marker if `distanceM` is omitted, so showing a route preview on `app/course/[id].tsx` is nearly
-  free — but it is a separate change and is not in this scope. The export is the post-ride
-  artifact; the in-ride HUD is the only place the map appears.
+  marker if `distanceM` is omitted, so a route preview on `app/course/[id].tsx` is nearly free —
+  but it is a separate change. The in-ride HUD is the only place the map appears.
 - **No grade colouring on the map.** The elevation profile is one tap away.
 - **No route editing, trimming or reversing.**
 
@@ -52,9 +50,7 @@ the real road, because the road's position is gone.
 | Storage | Delta + zigzag varint, encoded in the `Course` doc |
 | HUD placement | Tap cycles profile → whole route → follow window |
 | Follow window | ±2 km along the route, slice fitted to the frame |
-| Export format | TCX, single lap |
-| Virtual marking | Human-readable only — `Notes`, `Creator`, filename |
-| Exported altitude | The real route's, not the clamped profile's |
+| Per-sample position | Recorded now, read by nothing yet |
 
 ## Data model
 
@@ -91,16 +87,22 @@ ones, so every survivor carries the cumulative distance it had in the raw track.
 virtual `distanceM` therefore indexes straight into the route with no rescaling, and no drift
 accumulates between the terrain the rider felt and the position drawn on the map.
 
-`RideSample` gains one field:
+`RideSample` gains one field, which nothing in this scope reads:
 
 ```ts
 /** The reducer's virtual course distance. Null on rides that are not course rides. */
 courseDistanceM?: number | null;
 ```
 
-The existing `RideSample.distanceM` is the trainer's own speed integral and is the wrong number
-for a course — position must come from `advanceVirtualSpeed`, which is what the reducer
-advances. `null` rather than `undefined` because Firestore rejects the latter.
+This is the one deliberate exception to YAGNI in this design, and the reason is that the value
+is **unrecoverable after the ride ends**. The live map has no need of it — it reads
+`session.distanceM` from the reducer directly. But a finished ride's samples record the
+trainer's own speed integral in `RideSample.distanceM`, which is the wrong number for a course:
+position comes from `advanceVirtualSpeed`, not from what the trainer reports. Without capturing
+it at ride time there is no way to reconstruct where on the route each sample was, so every ride
+completed before export ships would be permanently unexportable.
+
+`null` rather than `undefined` because Firestore rejects the latter.
 `services/rideSamples.ts` carries the field through the chunked write and read.
 
 ## Modules
@@ -126,11 +128,11 @@ until the route fits, and the import emits a notice saying it happened.
 **`encode.ts`** — `encodeRoute(points): string` / `decodeRoute(text): RoutePoint[]`. Delta plus
 zigzag varint at 1e-6° (≈0.11 m), roughly 6 bytes per point. A 100 km route at 2 m tolerance
 lands around 60–90 KB, comfortably inside Firestore's 1 MB document ceiling, and decodes in
-under 10 ms at ride start. Round-trip tested against fixed fixtures.
+under 10 ms at ride start.
 
-A struct array was measured first and rejected: at ~60 B/point, a route dense enough to be
-useful exceeds the document limit and forces a chunked subcollection, which costs a second read
-before the ride can start.
+Encoding is not optional at this tolerance: a struct array costs ~60 B/point, so 8–15k points
+exceeds the document limit and forces a chunked subcollection and a second read before the ride
+can start. Round-trip tested against fixed fixtures.
 
 **`lookup.ts`** — `routePointAt(route, distanceM)` (binary search plus linear interpolation),
 `routeSlice(route, centreM, radiusM)`, `routeBounds(route)`. `routeSlice` interpolates its two
@@ -145,31 +147,6 @@ which is what keeps the follow view's scale steady as the rider moves between st
 parseGpx ─┬─ sampleGrades → mergeSamples → segments
           └─ simplifyIndices → route
 ```
-
-### `activities/tcx.ts`
-
-A pure builder, `(recording, course, commit) => string`, using `fast-xml-parser`'s builder.
-
-This is a new top-level directory holding one module, and it needs a row in the CLAUDE.md layer
-table. The placement is deliberate: a TCX file is neither a course nor reducer logic, so
-`courses/` and `game/` are both wrong homes for it. If the directory later holds only this one
-file it should be collapsed into `courses/`, but the boundary is stated rather than assumed.
-
-One trackpoint per ride sample, positioned by
-`routePointAt(course.route, sample.courseDistanceM)`. Point density is therefore set by the 1 Hz
-sample rate — roughly every 8 m at 30 km/h — not by the route's own density. That is why route
-*deviation* rather than route *point count* is the fidelity that matters.
-
-**One `<Lap>`, not one per segment.** Merged GPX segments are arbitrary runs of similar grade,
-so a 40-segment import would emit 40 laps that mean nothing to a reader.
-
-`AltitudeMeters` comes from the real route.
-
-### `services/shareActivity.ts`
-
-Writes the built string to the `expo-file-system` cache as
-`wattsup-virtual-<slug>-<date>.tcx` and opens the React Native share sheet. The side effect,
-correctly outside the builder.
 
 ## The map
 
@@ -221,11 +198,6 @@ window, because it would render identically to the overview.
 The `Pressable` only wraps the chart when `course.route` exists, so catalog courses keep exactly
 their current behaviour — no toggle, no dead tap target.
 
-### Export entry point
-
-A button in `components/ride/RideDetail.tsx`, shown only when the ride has a `courseResult` *and*
-the course has a `route`.
-
 ## Steep-grade notice
 
 `importGpx` already emits a notice when samples are clamped, and `app/course/import.tsx:148`
@@ -241,48 +213,9 @@ Replaced with:
 `GradeSample` currently stores the clamped value plus a `clamped` boolean and discards the
 original, so it gains a `rawPct` field. One field on a pure type, one line in `sampleGrades`.
 
-This matters more than cosmetics here, because clamping is the reason exported altitude and
-in-app elevation diverge.
-
-## Virtual marking
-
-TCX has no machine-readable virtual flag. Its `Sport` attribute is the enum
-`Running | Biking | Other` and nothing else in the schema carries activity origin. Marking is
-therefore human-readable:
-
-```xml
-<Activity Sport="Biking">
-  <Notes>Virtual ride — indoor smart trainer over the route "Col du Galibier".
-Power and cadence measured; speed and position simulated from power, gradient and rider mass.</Notes>
-  <Creator xsi:type="Device_t"><Name>wattsUp virtual trainer</Name></Creator>
-</Activity>
-```
-
-plus the `wattsup-virtual-` filename prefix. Strava imports this as a Ride; changing it to
-Virtual Ride is a one-tap edit after upload, and the export sheet says so.
-
-## What the exported data means
-
-Every field is either measured or derived consistently from measured values:
-
-| Field | Source |
-|---|---|
-| Power, cadence, heart rate | Measured from the trainer and sensors |
-| Time | Real wall clock |
-| Position, altitude | The real route, at the rider's virtual distance |
-| Speed, distance | Virtual — from power, gradient and rider mass |
-
-The claim the file makes is therefore true: riding these watts on this road would have put the
-rider here at this time. Nothing is invented, and nothing measured is discarded.
-
-## Known divergence
-
-Exported altitude comes from the real route; `elevationGainM` comes from grades clamped to
-`MAX_IMPORTED_GRADE_PCT = 15`. On an alpine GPX with pitches above 15%, exported total ascent
-will exceed the figure the app shows, and the two will not match to the metre.
-
-Exporting the clamped profile instead would make altitude disagree with latitude and longitude
-in the same file, which is worse. The real altitude is exported and the divergence is accepted.
+This matters beyond wording, because the stored route's altitude is the *real* altitude while
+the ridden grades are clamped to `MAX_IMPORTED_GRADE_PCT = 15`. On an alpine GPX those two
+descriptions of the same road genuinely disagree, and the notice is where the rider is told.
 
 ## Vocabulary
 
@@ -295,7 +228,7 @@ enforces citations:
 > altitude, placed in the course's own distance domain. Only imported courses have one.
 > `utilities/types.ts#RoutePoint`
 
-`activities/` needs a row in the CLAUDE.md layer table alongside `courses/` and `tracks/`.
+No new layer-table row: everything here lands in directories that already exist.
 
 ## Testing
 
@@ -309,10 +242,36 @@ Test-first throughout, per the project's TDD rule.
 | `courses/gpx/__tests__/import.test.ts` | Imported course carries a route whose final `distanceM` equals `courseTotalDistanceM`; new clamp notice wording and steepest raw grade |
 | `courses/gpx/__tests__/sample.test.ts` | `rawPct` survives clamping |
 | `components/course/__tests__/CourseMap.test.tsx` | Projection geometry exact; marker position; renders nothing without a route; overview re-simplifies and follow does not |
-| `activities/__tests__/tcx.test.ts` | Golden XML for a three-sample ride; null heart rate and cadence omitted rather than zeroed; virtual `Notes` and `Creator` present; ISO timestamps from `startedAtMs` |
 | `services/__tests__/rideSamples.test.ts` | `courseDistanceM` round-trips through chunking; absent becomes `null` |
 | `services/__tests__/courses.test.ts` | Route encodes on write and decodes on read; a course with no route round-trips unchanged |
 | `app/__tests__/courseRide.test.tsx` | Tap cycles the three views; follow is dropped on a short route; no tap target without a route |
+
+## Deferred: activity export
+
+Exporting a finished course ride as a real-world activity file is out of scope. This design
+leaves the interface it needs in place, so adding it later is additive:
+
+- `Course.route` — coordinates and altitude, at 2 m fidelity.
+- `RideSample.courseDistanceM` — where on that route each 1 Hz sample was taken.
+- `courses/route/lookup.ts#routePointAt` — the join between the two.
+
+What remains is a pure builder, `(recording, course, commit) => string`, plus a service that
+writes the file and opens a share sheet. No data model change, no reducer change, no new
+recording.
+
+Two decisions were explored and are recorded here rather than re-derived later:
+
+**Format.** TCX carries watts, heart rate, cadence and distance in first-class elements and is
+buildable with `fast-xml-parser`, already in the tree. FIT needs a binary encoder dependency but
+has a real `virtual_ride` sport type — **TCX has no machine-readable virtual flag at all**; its
+`Sport` attribute is the enum `Running | Biking | Other` and nothing else in the schema carries
+activity origin. TCX marking would be human-readable only: `Notes`, `Creator` name, and a
+filename prefix, with the rider changing the type after upload. If a machine-readable virtual
+flag is a requirement, that decides it for FIT.
+
+**Placement.** Neither `courses/` nor `game/` is a natural home — an activity file is not a
+course, and it is not reducer logic. A new top-level `activities/` directory was proposed and
+would need a CLAUDE.md layer-table row. Unresolved, and cheap to resolve when the code exists.
 
 ## Rejected alternatives
 
@@ -321,7 +280,7 @@ would be more immersive, but it costs a native dependency and rebuild, an Androi
 network at ride time or a tile cache, and it drags a WebView or native view into a HUD that is
 currently pure SVG. The route's shape is the information the rider needs; the surrounding
 geography is decoration. Revisitable — `CourseMap` is a component seam, and nothing in the data
-model or the export would change.
+model would change.
 
 **Uniform 5 m resampling** instead of Douglas–Peucker. It bounds point spacing but not
 deviation, spends 400 points on a 2 km straight that two points describe exactly, and produces
@@ -329,17 +288,13 @@ deviation, spends 400 points on a 2 km straight that two points describe exactly
 fidelity. Most Garmin and Strava GPX is recorded at 1 s intervals — 8–10 m at riding speed — so
 sub-10 m points are interpolated rather than measured.
 
+**A coarser tolerance now that export is deferred.** The map alone would be served by 20 m and a
+plain struct array, since one pixel spans 300 m at HUD size. Rejected because re-importing every
+course is the only way to raise fidelity afterwards, and 2 m costs one encoder module.
+
 **Chunked route subcollection**, mirroring `services/rideSamples.ts`. Necessary if routes are
 stored as struct arrays, and the precedent exists. Encoding removes the need: one document, one
 read, no chunk assembly before the ride can start.
-
-**FIT export.** FIT has a real `virtual_ride` sport type, which is the one thing TCX cannot
-express, and better downstream fidelity. It needs a binary FIT encoder dependency and is
-substantially more work than an XML builder over a library already in the tree. Deferred, not
-dismissed — `activities/` is where it would go.
-
-**One TCX lap per course segment.** Superficially richer, but merged segments are runs of
-similar grade, not meaningful efforts, so it would produce dozens of laps carrying no meaning.
 
 **Grade-coloured route polyline.** The elevation data is present and `gradeColor` already
 exists, so it is nearly free. Left out because a multicoloured squiggle at HUD size reads worse
