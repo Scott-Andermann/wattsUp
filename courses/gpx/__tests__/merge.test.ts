@@ -4,6 +4,7 @@ import { mergeSamples } from "@/courses/gpx/merge";
 const sample = (gradePct: number, distanceM = 100): GradeSample => ({
   distanceM,
   gradePct,
+  rawPct: gradePct,
   clamped: false,
 });
 

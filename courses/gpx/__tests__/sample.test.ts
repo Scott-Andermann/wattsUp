@@ -76,4 +76,25 @@ describe("sampleGrades", () => {
     expect(samples[0].gradePct).toBeCloseTo(12, 3);
     expect(samples[0].clamped).toBe(false);
   });
+
+  it("keeps the unclamped grade alongside the clamped one", () => {
+    // Each 100 m gains 25 m: a 25% grade, well past the cap.
+    const samples = sampleGrades(ladder([0, 25, 50], 100));
+
+    expect(samples[0].gradePct).toBe(15);
+    expect(samples[0].rawPct).toBeCloseTo(25, 3);
+  });
+
+  it("keeps the raw grade on a descent too", () => {
+    const samples = sampleGrades(ladder([50, 25, 0], 100));
+
+    expect(samples[0].gradePct).toBe(-15);
+    expect(samples[0].rawPct).toBeCloseTo(-25, 3);
+  });
+
+  it("matches the clamped grade when nothing was clamped", () => {
+    const samples = sampleGrades(ladder([0, 12, 24], 100));
+
+    expect(samples[0].rawPct).toBeCloseTo(samples[0].gradePct, 9);
+  });
 });

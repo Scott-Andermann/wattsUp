@@ -108,7 +108,10 @@ describe("importGpx", () => {
     const { notices } = importGpx(spiky, "s.gpx");
 
     expect(notices).toHaveLength(1);
-    expect(notices[0]).toBe("10 of 20 stretches were clamped to 15%.");
+    expect(notices[0]).toBe(
+      "10 of 20 stretches hit 15%, the cap for imported courses. " +
+        "The steepest is really 25.0%.",
+    );
   });
 
   it("lets a parse failure through to the caller", () => {
@@ -156,5 +159,33 @@ describe("importGpx route", () => {
     const { notices } = importGpx(climb, "climb.gpx");
 
     expect(notices.some((notice) => notice.includes("coarser"))).toBe(false);
+  });
+});
+
+describe("importGpx steep-grade notice", () => {
+  it("names the steepest real grade behind the cap", () => {
+    // 600 m: two 100 m stretches at 25%, then four inside the cap.
+    const gpx = gpxFixture([0, 25, 50, 55, 60, 65, 70], 100);
+
+    const { notices } = importGpx(gpx, "steep.gpx");
+
+    expect(notices[0]).toBe(
+      "2 of 6 stretches hit 15%, the cap for imported courses. " +
+        "The steepest is really 25.0%.",
+    );
+  });
+
+  it("reports a steep descent with its sign", () => {
+    const gpx = gpxFixture([70, 45, 20, 15, 10, 5, 0], 100);
+
+    const { notices } = importGpx(gpx, "steep.gpx");
+
+    expect(notices[0]).toContain("The steepest is really -25.0%.");
+  });
+
+  it("says nothing when no stretch was clamped", () => {
+    const gpx = gpxFixture([0, 5, 10, 15, 20, 25, 30], 100);
+
+    expect(importGpx(gpx, "gentle.gpx").notices).toEqual([]);
   });
 });

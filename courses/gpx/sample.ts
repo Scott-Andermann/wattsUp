@@ -13,6 +13,8 @@ export const MIN_TRAILING_SAMPLE_M = 50;
 export interface GradeSample {
   distanceM: number;
   gradePct: number;
+  /** The grade before clamping. Equal to `gradePct` when nothing was clamped. */
+  rawPct: number;
   /** True when the raw grade was steeper than the cap and had to be pulled in. */
   clamped: boolean;
 }
@@ -67,6 +69,7 @@ export function sampleGrades(points: TrackPoint[]): GradeSample[] {
 
     samples.push({
       distanceM,
+      rawPct,
       gradePct: clamped
         ? Math.sign(rawPct) * MAX_IMPORTED_GRADE_PCT
         : rawPct,

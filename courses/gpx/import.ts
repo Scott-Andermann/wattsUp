@@ -58,12 +58,20 @@ export function importGpx(
   const segments = mergeSamples(samples);
   const { route, toleranceUsedM } = toRoute(parsed.points);
 
-  const clampedCount = samples.filter((sample) => sample.clamped).length;
+  const clamped = samples.filter((sample) => sample.clamped);
   const notices: string[] = [];
 
-  if (clampedCount > 0) {
+  if (clamped.length > 0) {
+    // Signed, so a clamped descent reads as a descent. The steepest is the one
+    // furthest from flat in either direction.
+    const steepest = clamped.reduce((worst, sample) =>
+      Math.abs(sample.rawPct) > Math.abs(worst.rawPct) ? sample : worst,
+    );
+
     notices.push(
-      `${clampedCount} of ${samples.length} stretches were clamped to ${MAX_IMPORTED_GRADE_PCT}%.`,
+      `${clamped.length} of ${samples.length} stretches hit ${MAX_IMPORTED_GRADE_PCT}%, ` +
+        `the cap for imported courses. ` +
+        `The steepest is really ${steepest.rawPct.toFixed(1)}%.`,
     );
   }
 
