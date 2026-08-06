@@ -1,10 +1,11 @@
+import { encodeRoute } from "@/courses/route/encode";
 import {
   deleteUserCourse,
   getUserCourse,
   listUserCourses,
   saveUserCourse,
 } from "@/services/courses";
-import type { Course } from "@/utilities/types";
+import type { Course, RoutePoint } from "@/utilities/types";
 
 const mockSet = jest.fn((_data: unknown, _options?: unknown) =>
   Promise.resolve(),
@@ -53,6 +54,11 @@ const course = (overrides: Partial<Course> = {}): Course => ({
   segments: [{ id: "s0", name: "Climb 1", distanceM: 800, gradePct: 6.2 }],
   ...overrides,
 });
+
+const route: RoutePoint[] = [
+  { lat: 45.0612, lon: 6.4021, eleM: 1200, distanceM: 0 },
+  { lat: 45.0625, lon: 6.4038, eleM: 1247.5, distanceM: 210.4 },
+];
 
 beforeEach(() => {
   mockSet.mockClear();
@@ -134,6 +140,47 @@ describe("getUserCourse", () => {
 
     expect((await getUserCourse("abc"))?.source).toBe("user");
   });
+
+  it("decodes a stored route back to points", async () => {
+    mockDocGet.mockResolvedValue({
+      exists: () => true,
+      data: () => ({ ...course(), route: encodeRoute(route) }),
+    });
+
+    const loaded = await getUserCourse("c1");
+
+    expect(loaded!.route).toHaveLength(2);
+    expect(loaded!.route![1].lat).toBeCloseTo(45.0625, 6);
+    expect(loaded!.route![1].distanceM).toBeCloseTo(210.4, 1);
+  });
+
+  it("returns a course with no route unchanged", async () => {
+    mockDocGet.mockResolvedValue({
+      exists: () => true,
+      data: () => ({ ...course() }),
+    });
+
+    const loaded = await getUserCourse("c1");
+
+    expect(loaded!.route).toBeUndefined();
+    expect(loaded!.name).toBe("Sunday Loop");
+  });
+
+  it("drops an unreadable route rather than failing the whole course", async () => {
+    const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+    mockDocGet.mockResolvedValue({
+      exists: () => true,
+      data: () => ({ ...course(), route: "!!!not-a-route!!!" }),
+    });
+
+    const loaded = await getUserCourse("c1");
+
+    expect(loaded!.route).toBeUndefined();
+    expect(loaded!.name).toBe("Sunday Loop");
+    expect(errorSpy).toHaveBeenCalled();
+
+    errorSpy.mockRestore();
+  });
 });
 
 describe("saveUserCourse", () => {
@@ -177,6 +224,28 @@ describe("saveUserCourse", () => {
 
     expect(mockDoc).toHaveBeenCalledWith("c1");
     expect(id).toBe("c1");
+  });
+
+  it("writes the route as an encoded string, not an array", async () => {
+    await saveUserCourse(course({ route }));
+
+    const payload = mockSet.mock.calls[0][0] as Record<string, unknown>;
+    expect(typeof payload.route).toBe("string");
+    expect(payload.route).toBe(encodeRoute(route));
+  });
+
+  it("omits route entirely for a course without one", async () => {
+    await saveUserCourse(course());
+
+    const payload = mockSet.mock.calls[0][0] as Record<string, unknown>;
+    expect("route" in payload).toBe(false);
+  });
+
+  it("omits route for an empty array rather than writing an empty string", async () => {
+    await saveUserCourse(course({ route: [] }));
+
+    const payload = mockSet.mock.calls[0][0] as Record<string, unknown>;
+    expect("route" in payload).toBe(false);
   });
 });
 
