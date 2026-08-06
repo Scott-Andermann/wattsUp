@@ -1,4 +1,5 @@
 import { importGpx } from "@/courses/gpx/import";
+import { decodeRoute, encodeRoute } from "@/courses/route/encode";
 
 const DEG_PER_M = 1 / 111194.9;
 
@@ -122,6 +123,38 @@ describe("importGpx", () => {
 });
 
 describe("importGpx route", () => {
+  it("keeps the route in the course's distance domain through storage", () => {
+    // The feature's load-bearing claim, asserted across both halves at once:
+    // simplification keeps each survivor's *raw* cumulative distance, and the
+    // codec quantises to 0.1 m. Pinning those separately leaves the
+    // composition true only by inference.
+    //
+    // The weave is what gives the test teeth. Each odd point sits ~1.6 m off
+    // the straight line — inside the 2 m tolerance, so every one of them is
+    // discarded — but the road through them is ~0.25 m longer than the chord
+    // the survivors span. A route remeasured along the simplified line would
+    // report that shorter figure and miss the segment total by five times the
+    // codec's quantum. A dead-straight fixture cannot tell the two apart.
+    const weave = `<?xml version="1.0"?><gpx><trk><name>Weave</name><trkseg>${Array.from(
+      { length: 21 },
+      (_, i) =>
+        `<trkpt lat="${45 + i * 100 * DEG_PER_M}" lon="${
+          7 + (i % 2 === 0 ? 0 : 0.00002)
+        }"><ele>${i * 5}</ele></trkpt>`,
+    ).join("")}</trkseg></trk></gpx>`;
+
+    const { course } = importGpx(weave, "weave.gpx");
+    const total = course.segments.reduce(
+      (sum, segment) => sum + segment.distanceM,
+      0,
+    );
+
+    const stored = decodeRoute(encodeRoute(course.route!));
+
+    expect(stored[0].distanceM).toBeCloseTo(0, 1);
+    expect(stored.at(-1)!.distanceM).toBeCloseTo(total, 1);
+  });
+
   it("attaches a route whose final distance is the course total", () => {
     const { course } = importGpx(climb, "climb.gpx");
     const total = course.segments.reduce(
