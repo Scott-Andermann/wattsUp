@@ -192,6 +192,7 @@ const CourseRideHud = ({ course }: { course: Course }) => {
         route={course.route}
         distanceM={session.distanceM}
         followRadiusM={terrainView === "follow" ? FOLLOW_RADIUS_M : undefined}
+        stretches={session.stretches}
         width={300}
         height={90}
       />

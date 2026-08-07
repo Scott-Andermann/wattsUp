@@ -5,12 +5,15 @@ import { processColor } from "react-native";
 import {
   CourseMap,
   courseMapGeometry,
+  courseMapProjection,
   DISPLAY_TOLERANCE_PX,
   FOLLOW_RADIUS_M,
+  stretchPath,
 } from "@/components/course/CourseMap";
 import { HUD } from "@/constants/hud";
-import { routeSlice } from "@/courses/route/lookup";
-import type { RoutePoint } from "@/utilities/types";
+import { STRETCH_COLORS } from "@/constants/gradeColors";
+import { routePointAt, routeSlice } from "@/courses/route/lookup";
+import type { KeyStretch, RoutePoint } from "@/utilities/types";
 
 /** A route due east along the equator, one point every 100 m of distance. */
 const eastward = (count: number): RoutePoint[] =>
@@ -219,5 +222,106 @@ describe("constants", () => {
   it("pins the follow window and the display tolerance", () => {
     expect(FOLLOW_RADIUS_M).toBe(2000);
     expect(DISPLAY_TOLERANCE_PX).toBe(0.5);
+  });
+});
+
+const climb = (startDistanceM: number, distanceM: number): KeyStretch => ({
+  id: "k0",
+  lap: 0,
+  name: "Climb 1",
+  kind: "climb",
+  startDistanceM,
+  distanceM,
+  gradePct: 6,
+  reliefM: 100,
+});
+
+describe("stretchPath", () => {
+  it("starts and ends on the boundary, not on the nearest corner", () => {
+    // A 1 km straight route drawn across a 300 px frame. The stretch runs from
+    // 250 m to 750 m, which is nowhere near a stored point after thinning.
+    const { vertices, project } = courseMapProjection(eastward(11), 300, 90);
+    const from = project(routePointAt(eastward(11), 250)!);
+    const to = project(routePointAt(eastward(11), 750)!);
+
+    const d = stretchPath(vertices, from, to, 250, 750);
+
+    // 6 px padding, 288 px of line: a quarter along is 78, three quarters 222.
+    expect(d).toBe("M 78.00 45.00 L 222.00 45.00");
+  });
+
+  it("draws nothing for an empty range", () => {
+    const { vertices, project } = courseMapProjection(eastward(11), 300, 90);
+    const at = project(routePointAt(eastward(11), 500)!);
+
+    expect(stretchPath(vertices, at, at, 500, 500)).toBe("");
+  });
+
+  it("draws nothing without both endpoints", () => {
+    const { vertices, project } = courseMapProjection(eastward(11), 300, 90);
+    const at = project(routePointAt(eastward(11), 500)!);
+
+    expect(stretchPath(vertices, null, at, 250, 750)).toBe("");
+    expect(stretchPath(vertices, at, null, 250, 750)).toBe("");
+  });
+});
+
+describe("CourseMap key stretches", () => {
+  it("draws no highlights when none are given", async () => {
+    const { queryByTestId } = await render(
+      <CourseMap route={eastward(11)} distanceM={400} />,
+    );
+
+    expect(queryByTestId("course-map-stretch-k0")).toBeNull();
+  });
+
+  it("paints a stretch in its kind's colour", async () => {
+    const { getByTestId } = await render(
+      <CourseMap
+        route={eastward(11)}
+        distanceM={400}
+        stretches={[climb(250, 500)]}
+      />,
+    );
+
+    expect(getByTestId("course-map-stretch-k0").props.stroke.payload).toBe(
+      processColor(STRETCH_COLORS.climb),
+    );
+  });
+
+  it("clips a stretch running out of the follow window to the frame edge", async () => {
+    // A 10 km route, rider at 2 km, +/-1 km window: the window covers
+    // 1000-3000 m. The stretch runs 2500-5000 m, so it must stop at 3000 m —
+    // the right-hand edge of the drawn line, 294 px in.
+    const { getByTestId } = await render(
+      <CourseMap
+        route={eastward(101)}
+        distanceM={2000}
+        followRadiusM={1000}
+        stretches={[climb(2500, 2500)]}
+        width={300}
+        height={90}
+      />,
+    );
+
+    const d: string = getByTestId("course-map-stretch-k0").props.d;
+    const [, x] = d.split(" ").slice(-3);
+
+    expect(Number(x)).toBeCloseTo(294, 6);
+  });
+
+  it("draws nothing for a stretch outside the follow window", async () => {
+    const { queryByTestId } = await render(
+      <CourseMap
+        route={eastward(101)}
+        distanceM={2000}
+        followRadiusM={1000}
+        stretches={[climb(6000, 1000)]}
+        width={300}
+        height={90}
+      />,
+    );
+
+    expect(queryByTestId("course-map-stretch-k0")).toBeNull();
   });
 });

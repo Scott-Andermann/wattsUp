@@ -2,9 +2,10 @@ import React, { useMemo } from "react";
 import Svg, { Circle, Path } from "react-native-svg";
 
 import { HUD } from "@/constants/hud";
+import { STRETCH_COLORS } from "@/constants/gradeColors";
 import { routeBounds, routePointAt, routeSlice } from "@/courses/route/lookup";
 import { simplifyIndices, type Point2 } from "@/courses/route/simplify";
-import type { RoutePoint } from "@/utilities/types";
+import type { KeyStretch, RoutePoint } from "@/utilities/types";
 import CheckeredFlag from "@/assets/images/svg/CheckeredFlag";
 
 /** Half the follow window, along the route. The one tuning knob. */
@@ -141,6 +142,31 @@ export function riddenPath(
 }
 
 /**
+ * One key stretch, as a cut of the drawn line.
+ *
+ * Cut from the corners the line was already drawn through, for the same reason
+ * `riddenPath` is: a highlight simplified on its own would pick its own corners
+ * and drift off the road underneath it. The two endpoints are interpolated so
+ * the colour begins and ends exactly where the stretch does rather than at the
+ * nearest stored point.
+ */
+export function stretchPath(
+  vertices: MapVertex[],
+  from: Point2 | null,
+  to: Point2 | null,
+  startM: number,
+  endM: number,
+): string {
+  if (from === null || to === null || endM <= startM) return "";
+
+  const middle = vertices.filter(
+    (vertex) => vertex.distanceM > startM && vertex.distanceM < endM,
+  );
+
+  return svgPath([from, ...middle, to]);
+}
+
+/**
  * Geometry for the route map. Pure, so the layout can be asserted exactly in
  * tests — the same split `CourseProfileChart` uses.
  *
@@ -173,6 +199,8 @@ interface Props {
   distanceM?: number;
   /** Metres either side of the rider. Omit to draw the whole route. */
   followRadiusM?: number;
+  /** Key stretches to paint on the line. Omit to draw the road plain. */
+  stretches?: KeyStretch[];
   width?: number;
   height?: number;
 }
@@ -181,6 +209,7 @@ export function CourseMap({
   route,
   distanceM,
   followRadiusM,
+  stretches,
   width = 300,
   height = 90,
 }: Props) {
@@ -211,6 +240,37 @@ export function CourseMap({
     () => riddenPath(vertices, marker, distanceM),
     [vertices, marker, distanceM],
   );
+
+  // Independent of the rider, so the whole-route view computes this once. In
+  // follow view the vertices change every tick anyway, and the work is
+  // O(drawn corners) against a handful of stretches — the same order as the
+  // ridden cut this already does per tick.
+  const highlights = useMemo(() => {
+    if (path === "" || stretches === undefined) return [];
+
+    const firstM = vertices[0].distanceM;
+    const lastM = vertices[vertices.length - 1].distanceM;
+
+    return stretches.flatMap((stretch) => {
+      // Clamped to what is on screen, so a stretch running out of a follow
+      // window is drawn to the frame edge rather than dropped.
+      const startM = Math.max(firstM, stretch.startDistanceM);
+      const endM = Math.min(lastM, stretch.startDistanceM + stretch.distanceM);
+      if (endM <= startM) return [];
+
+      const from = routePointAt(visible, startM);
+      const to = routePointAt(visible, endM);
+      const d = stretchPath(
+        vertices,
+        from ? project(from) : null,
+        to ? project(to) : null,
+        startM,
+        endM,
+      );
+
+      return d === "" ? [] : [{ id: stretch.id, kind: stretch.kind, d }];
+    });
+  }, [visible, vertices, project, path, stretches]);
 
   // Only when the end of the route is actually on screen: a follow window drawn
   // mid-course ends at the edge of the slice, not at the finish.
@@ -247,6 +307,19 @@ export function CourseMap({
           strokeLinejoin="round"
         />
       )}
+
+      {highlights.map((highlight) => (
+        <Path
+          key={highlight.id}
+          testID={`course-map-stretch-${highlight.id}`}
+          d={highlight.d}
+          fill="none"
+          stroke={STRETCH_COLORS[highlight.kind]}
+          strokeWidth={3}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      ))}
 
       {finish ? (
         <CheckeredFlag
