@@ -374,4 +374,55 @@ describe("CourseMap key stretches", () => {
     expect(getByTestId("course-map-stretch-k0")).toBeTruthy();
     expect(getByTestId("course-map-stretch-k1")).toBeTruthy();
   });
+
+  /** A third stretch, so "all" cannot be mistaken for "the first two". */
+  const climb3 = (
+    startDistanceM: number,
+    distanceM: number,
+  ): KeyStretch => ({
+    id: "k2",
+    lap: 0,
+    name: "Climb 3",
+    kind: "climb",
+    startDistanceM,
+    distanceM,
+    gradePct: 4,
+    reliefM: 60,
+  });
+
+  it("paints every stretch when there is no rider on the line", async () => {
+    // The course-detail preview: a route and its stretches, nobody riding it.
+    // With no rider there is no "current" and no "next" to mean anything.
+    const { getByTestId } = await render(
+      <CourseMap
+        route={eastward(101)}
+        stretches={[climb(250, 500), climb2(2000, 500), climb3(5000, 500)]}
+        width={300}
+        height={90}
+      />,
+    );
+
+    expect(getByTestId("course-map-stretch-k0")).toBeTruthy();
+    expect(getByTestId("course-map-stretch-k1")).toBeTruthy();
+    expect(getByTestId("course-map-stretch-k2")).toBeTruthy();
+  });
+
+  it("still looks ahead from a rider sitting on the start line", async () => {
+    // Distance 0 is a rider, not an absence: the lookahead still applies and
+    // the third climb stays off the line.
+    const { getByTestId, queryByTestId } = await render(
+      <CourseMap
+        route={eastward(101)}
+        distanceM={0}
+        stretches={[climb(250, 500), climb2(2000, 500), climb3(5000, 500)]}
+        width={300}
+        height={90}
+      />,
+    );
+
+    // Nothing is current at 0 m; the first climb is next.
+    expect(getByTestId("course-map-stretch-k0")).toBeTruthy();
+    expect(queryByTestId("course-map-stretch-k1")).toBeNull();
+    expect(queryByTestId("course-map-stretch-k2")).toBeNull();
+  });
 });

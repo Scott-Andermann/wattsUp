@@ -241,10 +241,15 @@ export function CourseMap({
     [vertices, marker, distanceM],
   );
 
-  // Show only the stretch the rider is in and the one they are riding towards.
-  // The HUD grade readout already says where they are, and a handful of coloured
-  // bands on the map already tells enough of the story without painting every
-  // stretch at once.
+  // With a rider on the line, show only the stretch they are in and the one
+  // they are riding towards. The HUD grade readout already says where they
+  // are, and a handful of coloured bands already tells enough of the story
+  // without painting every stretch at once.
+  //
+  // With no rider — the course-detail preview — there is nothing for
+  // "current" and "next" to denote, so paint them all. The absence of a
+  // distance is the signal rather than a flag, because a flag would let a
+  // caller ask for a lookahead with no rider to look ahead from.
   const highlights = useMemo(() => {
     if (path === "" || stretches === undefined || stretches.length === 0) {
       return [];
@@ -253,19 +258,22 @@ export function CourseMap({
     const firstM = vertices[0].distanceM;
     const lastM = vertices[vertices.length - 1].distanceM;
 
-    const rider = distanceM ?? 0;
+    // Bound to a const so the narrowing below survives into the callbacks —
+    // a destructured prop is a parameter binding, and TypeScript drops
+    // narrowing on those inside a closure.
+    const rider = distanceM;
 
-    const current = stretches.find(
-      (s) =>
-        rider >= s.startDistanceM &&
-        rider < s.startDistanceM + s.distanceM,
-    );
-
-    const next = stretches.find((s) => s.startDistanceM > rider);
-
-    const picked = [current, next].filter(
-      (s): s is KeyStretch => s !== undefined,
-    );
+    const picked =
+      rider === undefined
+        ? stretches
+        : [
+            stretches.find(
+              (s) =>
+                rider >= s.startDistanceM &&
+                rider < s.startDistanceM + s.distanceM,
+            ),
+            stretches.find((s) => s.startDistanceM > rider),
+          ].filter((s): s is KeyStretch => s !== undefined);
 
     return picked.flatMap((stretch) => {
       const startM = Math.max(firstM, stretch.startDistanceM);
