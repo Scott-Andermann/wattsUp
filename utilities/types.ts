@@ -322,14 +322,15 @@ export interface KeyStretch {
 // ---------------------------------------------------------------------------
 
 /**
- * One traversal of one segment, as ridden.
+ * One traversal of one key stretch, as ridden.
  *
- * Keyed by instance, not by authored segment: a crit records eight rows for
- * the same `segmentId`, one per lap, so the summary can show lap 1 against
- * lap 8. Folding those down to one record per segment is `courseCommit`'s job,
+ * Keyed by instance, not by authored segment: `segmentId` carries a key-stretch
+ * id rather than a segment id, and a crit records one row per lap for the same
+ * stretch. Folding those down to one record per stretch is `courseCommit`'s job,
  * not this module's.
  */
 export interface CourseSplit {
+  /** A key-stretch id. The field keeps its name for downstream compatibility. */
   segmentId: string;
   lap: number;
   name: string;
