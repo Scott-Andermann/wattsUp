@@ -79,6 +79,11 @@ Per lap, over `course.segments`:
    An interruption shorter than `ABSORB_M` (300 m) is absorbed into the surrounding run when the
    run resumes the same class. This is what holds a long climb of varying grades together across
    a false flat or a short dip, instead of shattering it into three.
+
+   **Only climbs and descents absorb.** A flat run ends at the first segment that is not flat.
+   Absorption exists to keep a climb whole across a lull; applied symmetrically it does the
+   opposite, letting quiet road swallow the very thing worth naming — The Crit's 250 m wall sits
+   between two flats and is shorter than the absorb window, so a symmetric rule would erase it.
 2. **Drop flat runs.** Connecting road is never a key stretch.
 3. **Score by relief.** Climbs by metres gained, descents by metres dropped. Relief already
    scales with length times steepness, so no separate length weighting is invented. A run needs
@@ -202,7 +207,7 @@ All exported from `courses/keyStretches.ts` so they stay tunable and assertable:
 |---|---|---|
 | `MAX_KEY_STRETCHES` | 10 | Cap per lap, counting the finale |
 | `FLAT_GRADE_PCT` | 1.0 | Dead band below which a segment is flat |
-| `ABSORB_M` | 300 | Longest interruption a run swallows |
+| `ABSORB_M` | 300 | Longest interruption a climb or descent swallows |
 | `MIN_RELIEF_M` | 20 | Metres gained or dropped to be a candidate |
 | `MIN_STRETCH_M` | 200 | Shortest surviving stretch after truncation |
 | `FINALE_MAX_M` | 5000 | Longest finale |
@@ -211,7 +216,8 @@ All exported from `courses/keyStretches.ts` so they stay tunable and assertable:
 ## Tests
 
 - `courses/__tests__/keyStretches.test.ts` — run building and absorption across a false flat;
-  flat runs dropped; ranking by relief; the cap leaving the finale its slot; finale truncation
+  a short wall between two flats surviving rather than being absorbed; flat runs dropped;
+  ranking by relief; the cap leaving the finale its slot; finale truncation
   with the `-cut` id and the drop of a candidate inside it; finale scaling on a sub-5 km course;
   a flat course yielding only the finale; lap repetition with stable ids across laps and the
   finale once at the end. Every assertion exact, and each pins the constant its rule depends on.
@@ -246,6 +252,8 @@ Amend **split** from "per-segment elapsed time and average watts on a course rid
 - **Fixed thresholds with no cap.** Rejected: a large alpine import would still produce twenty.
 - **Ranking across all laps at once.** Rejected: on an eight-lap crit the same climb ranks eight
   times and consumes the entire budget.
+- **Symmetric absorption**, where any run swallows a short interruption. Rejected: flat road
+  then eats a short wall, which is the opposite of what the rule is for.
 - **Map highlights drawn under the ridden line**, so progress always shows through. Rejected in
   favour of a stretch that reads as one continuous thing; the tiles already carry progress.
 - **A dot at each stretch's start**, leaving the road untouched. Rejected: it shows where a

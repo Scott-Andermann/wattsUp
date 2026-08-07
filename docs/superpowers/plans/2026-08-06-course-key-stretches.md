@@ -122,6 +122,24 @@ describe("rankedRuns", () => {
     expect(runs[0].distanceM).toBe(2000 + ABSORB_M - 100);
   });
 
+  it("keeps a wall shorter than ABSORB_M between two flats", () => {
+    // The Crit's shape: quiet road, a short steep wall, quiet road. Flat must
+    // not absorb the wall the way a climb absorbs a false flat.
+    const runs = rankedRuns([
+      seg("s0", 800, -0.3),
+      seg("s1", ABSORB_M - 50, 8),
+      seg("s2", 550, 0),
+    ]);
+
+    expect(runs).toHaveLength(1);
+    expect(runs[0]).toMatchObject({
+      kind: "climb",
+      name: "Climb 1",
+      startDistanceM: 800,
+      distanceM: ABSORB_M - 50,
+    });
+  });
+
   it("splits a climb at an interruption longer than ABSORB_M", () => {
     const runs = rankedRuns([
       seg("s0", 1000, 6),
@@ -300,7 +318,7 @@ export function statsOver(
 
 /**
  * Group spans into runs of one character, swallowing interruptions shorter
- * than `ABSORB_M`.
+ * than `ABSORB_M` — but only into a climb or a descent, never into flat road.
  *
  * The rewind is the point: when an interruption is too long to swallow, the
  * run ends before it and the walk resumes *at* the interruption, so the road
@@ -330,7 +348,10 @@ const buildRuns = (spans: Span[]): Run[] => {
       } else {
         if (pendingFrom === -1) pendingFrom = j;
         pendingM += span.distanceM;
-        if (pendingM > ABSORB_M) break;
+        // Only a climb or a descent absorbs. Absorption is there to keep a
+        // climb whole across a lull; let flat road do it and quiet ground
+        // swallows the wall that was the one thing worth naming.
+        if (kind === "flat" || pendingM > ABSORB_M) break;
       }
 
       j++;
@@ -1363,6 +1384,8 @@ In `app/course/__tests__/course-detail.test.tsx`, replace the test named `"lists
     expect(view.queryByText("The pitch")).toBeNull();
     // The label and its marker are one text node, hence the pattern.
     expect(view.getByText(/Key stretches · per lap/)).toBeTruthy();
+    // The 250 m wall and the 400 m descent, plus the run-in to the line.
+    expect(view.getByText("Climb 1")).toBeTruthy();
     expect(view.getByText("Descent 1")).toBeTruthy();
     expect(view.getByText("Last 5.0 km")).toBeTruthy();
   });
