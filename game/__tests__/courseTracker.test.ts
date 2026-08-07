@@ -1,6 +1,14 @@
 import { expandCourse } from "@/courses/expand";
-import { courseTotalDistanceM, trackPosition } from "@/game/courseTracker";
-import type { Course, ExpandedSegment } from "@/utilities/types";
+import {
+  courseTotalDistanceM,
+  nextStretch,
+  trackPosition,
+} from "@/game/courseTracker";
+import type {
+  Course,
+  ExpandedSegment,
+  KeyStretch,
+} from "@/utilities/types";
 
 const crit: Course = {
   id: "course:test",
@@ -91,5 +99,46 @@ describe("trackPosition", () => {
 
   it("clamps a negative distance to the start", () => {
     expect(trackPosition(segments, -100)!.segmentIndex).toBe(0);
+  });
+});
+
+const stretch = (
+  id: string,
+  startDistanceM: number,
+  distanceM: number,
+): KeyStretch => ({
+  id,
+  lap: 0,
+  name: id,
+  kind: "climb",
+  startDistanceM,
+  distanceM,
+  gradePct: 6,
+  reliefM: 100,
+});
+
+describe("nextStretch", () => {
+  const stretches = [stretch("k0", 1000, 500), stretch("k1", 4000, 500)];
+
+  it("names the next one and how far off it is", () => {
+    expect(nextStretch(stretches, 200)).toEqual({
+      stretch: stretches[0],
+      distanceToM: 800,
+    });
+  });
+
+  it("looks past the one the rider is inside", () => {
+    expect(nextStretch(stretches, 1200)).toEqual({
+      stretch: stretches[1],
+      distanceToM: 2800,
+    });
+  });
+
+  it("has nothing to say past the last one", () => {
+    expect(nextStretch(stretches, 4600)).toBeNull();
+  });
+
+  it("has nothing to say on a course with no stretches", () => {
+    expect(nextStretch([], 0)).toBeNull();
   });
 });

@@ -1,5 +1,5 @@
 import { segmentRiseM } from "@/courses/derive";
-import type { ExpandedSegment } from "@/utilities/types";
+import type { ExpandedSegment, KeyStretch } from "@/utilities/types";
 
 /** Where the rider is, and what is coming. */
 export interface CoursePosition {
@@ -69,4 +69,25 @@ export function trackPosition(
       ? { segment: upcoming, distanceToM: upcoming.startDistanceM - clamped }
       : null,
   };
+}
+
+/**
+ * The next key stretch the rider has not reached, and how far off it is.
+ *
+ * Strictly ahead, so a rider already on a climb is told what follows it rather
+ * than what they are on — the grade readout and the map already say where they
+ * are. Null between the last stretch and the finish, and on a course that has
+ * none: stretches are sparse, and the screen renders nothing for a null.
+ */
+export function nextStretch(
+  stretches: KeyStretch[],
+  distanceM: number,
+): { stretch: KeyStretch; distanceToM: number } | null {
+  for (const stretch of stretches) {
+    if (stretch.startDistanceM > distanceM) {
+      return { stretch, distanceToM: stretch.startDistanceM - distanceM };
+    }
+  }
+
+  return null;
 }
