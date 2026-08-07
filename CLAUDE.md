@@ -146,6 +146,9 @@ fails if a citation stops resolving, so update this block in the same commit as 
   and the least that cracked them, over a rolling window. `game/capacity.ts#estimateCapacity`
 - **course** — a distance-and-grade route ridden instead of a power workout, optionally
   lapped. `utilities/types.ts#Course`
+- **key stretch** — one of the few places a course is won or lost: a ranked climb or
+  descent, or the run-in to the finish. Derived from segments, never authored; 5–10 per
+  lap. `courses/keyStretches.ts#MAX_KEY_STRETCHES`
 - **route** — the real-world line an imported GPX course was flown from: coordinates and
   altitude, placed in the course's own distance domain. Only imported courses have one.
   `utilities/types.ts#RoutePoint`
@@ -157,7 +160,7 @@ fails if a citation stops resolving, so update this block in the same commit as 
   primitive, not a severity number. `tracks/geometry.ts#trackPolyline`
 - **virtual speed** — position derived from watts, grade and rider mass, because FTMS
   simulation mode carries no mass field. `game/coursePhysics.ts#advanceVirtualSpeed`
-- **split** — per-segment elapsed time and average watts on a course ride.
+- **split** — per-key-stretch elapsed time and average watts on a course ride.
   `game/courseSplits.ts#creditSplit`
 - **ERG** — trainer mode where the app writes an absolute watt target and the trainer holds
   it regardless of cadence. Used by power workouts.

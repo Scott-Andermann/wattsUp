@@ -11,7 +11,7 @@ export const MIN_COUNTED_COURSE_RIDE_SEC = 300;
 
 export interface CourseRecordCandidates {
   finishTimeSec: number | null;
-  /** Keyed by authored segment id — a record is independent of lap. */
+  /** Keyed by key-stretch id — a record is independent of lap. */
   bestSegmentSec: Record<string, number>;
 }
 
@@ -95,13 +95,13 @@ export function buildCourseCommit(
 /**
  * What this ride offers the record book.
  *
- * A ride crosses the same segment once per lap, so several splits share one
- * `segmentId`; only the fastest can be a candidate. Records are keyed by
- * segment rather than by lap deliberately — a record is about the effort, not
- * about where in the ride it sat, the same reasoning that keeps `archetype`
- * out of `patternKey` in `game/effortSets.ts`.
+ * A ride crosses the same key stretch once per lap, so several splits share one
+ * id; only the fastest can be a candidate. Records are keyed by stretch rather
+ * than by lap deliberately — a record is about the effort, not about where in
+ * the ride it sat, the same reasoning that keeps `archetype` out of
+ * `patternKey` in `game/effortSets.ts`.
  *
- * A DNF offers nothing at all. Its last split is a partial, and the segments
+ * A DNF offers nothing at all. Its last split is a partial, and the stretches
  * before it were ridden under different pacing than a full attempt.
  */
 export function courseRecordCandidates(

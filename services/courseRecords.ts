@@ -5,14 +5,14 @@ import { userDoc } from '@/services/userDoc';
 import type { CourseRecordDelta, CourseResult } from '@/utilities/types';
 
 /**
- * One document per course. Segment bests live inside it rather than as their
+ * One document per course. Stretch bests live inside it rather than as their
  * own documents so a ride costs one read and one write regardless of how many
- * segments the course has.
+ * key stretches the course has.
  */
 export interface CourseRecord {
   courseId: string;
   bestFinishTimeSec: number;
-  /** Keyed by authored segment id — a record is independent of lap. */
+  /** Keyed by key-stretch id — a record is independent of lap. */
   bestSegmentSec: Record<string, number>;
   /** The ride that set the finish-time record. */
   rideId: string;
