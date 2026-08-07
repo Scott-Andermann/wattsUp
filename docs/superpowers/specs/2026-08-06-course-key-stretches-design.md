@@ -2,7 +2,7 @@
 
 **Date:** 2026-08-06
 **Status:** Approved
-**Scope:** Give a course ride a small, rider-facing set of critical spots — climbs, descents and the run-in to the finish — in place of the segment-by-segment grade list it shows today.
+**Scope:** Give a course ride a small, rider-facing set of critical spots — climbs, descents and the run-in to the finish — in place of the segment-by-segment grade list it shows today, and paint them onto the route map.
 
 ## Problem
 
@@ -26,8 +26,8 @@ sees and is timed against.
 - **No change to terrain.** Raw segments keep driving grade, virtual speed and the trainer's
   simulation-mode writes. Physics is untouched, and a steep pitch inside a long climb is still
   felt at its own gradient.
-- **No change to the profile chart.** It stays drawn from raw segments; the picture stays
-  detailed even though the list does not.
+- **No change to the profile chart.** It stays drawn from raw segments, unhighlighted; the
+  picture stays detailed even though the list does not. Only the route map gains highlights.
 - **No change to the GPX importer.** `mergeSamples` and `MERGE_TOLERANCE_PCT` stay as they are.
 - **No authored key stretches.** They are always derived, never stored. Catalog JSON is unchanged.
 - **No coverage guarantee.** Key stretches are sparse highlights; connecting road is not named,
@@ -44,6 +44,7 @@ sees and is timed against.
 | Short course | Finale = last `min(5 km, 25% of course)` |
 | Laps | Picked from one lap's terrain and repeated; finale exists only on the final lap |
 | `CourseSplit.segmentId` | Field name unchanged; it now carries a key-stretch id |
+| Map treatment | Highlights painted over the ridden line, coloured by kind |
 
 ## The model
 
@@ -127,8 +128,59 @@ renders nothing for a null.
 **Detail screen** (`app/course/[id].tsx`). The `Segments` list becomes `Key stretches`, rendering
 the lap-0 set plus the finale, marked `per lap` when the course is lapped. Always 1–10 rows.
 
+**Route map** (`components/course/CourseMap.tsx`). Key stretches are painted onto the drawn
+line — see below.
+
 **Summary and history.** `CourseSummary` and `RideDetail` need no logic change. Their splits
 tables simply get shorter.
+
+## Key stretches on the route map
+
+`CourseMap` gains an optional `stretches?: KeyStretch[]`. `app/courseRide.tsx` passes the ride's
+set; omitting it draws the map exactly as today.
+
+**Drawn over the ridden line.** Order back to front: grey road, yellow ridden overlay, stretch
+highlights, rider marker. A stretch therefore keeps its colour end to end, and the yellow is
+hidden for as long as the rider is inside one — progress there is carried by the marker alone.
+That trade was made deliberately: a climb that reads as one continuous thing matters more here
+than seeing the ridden fraction of it, which the HUD's distance tiles already give.
+
+**Coloured by kind, not by gradient.** New `STRETCH_COLORS` in `constants/gradeColors.ts`:
+climb `#FF9A3D`, descent `#4FA3E3`, finale `#F4F1E8`. Reusing `gradeColor` is not an option —
+`GRADE_COLORS.gentle` is `#F5C518`, byte-identical to `HUD.accent`, so a gentle climb would
+disappear into the ridden line it is drawn over.
+
+**Geometry.** A new pure `stretchPath` beside `riddenPath`, cutting the same already-drawn
+vertices for the same reason: a highlight simplified independently would pick its own corners and
+drift off the road under it.
+
+```ts
+export function stretchPath(
+  vertices: MapVertex[],
+  from: Point2 | null,   // interpolated start, projected
+  to: Point2 | null,     // interpolated end, projected
+  startM: number,
+  endM: number,
+): string
+```
+
+Interior vertices are those strictly between `startM` and `endM`, with `from` and `to` standing in
+for the ends so a highlight begins and ends exactly at the stretch boundary rather than at the
+nearest drawn corner.
+
+**Clipping to the follow window.** In follow view the component hands the projection a slice, so a
+stretch may be partly or wholly off-frame. The range is clamped to the visible span — first and
+last vertex `distanceM` — before the endpoints are resolved; an empty clamped range draws nothing.
+A stretch running out of frame is thus drawn up to the frame edge rather than dropped.
+
+**Cost.** Highlights get their own `useMemo` on `[vertices, project, stretches]`. They do not
+depend on the rider's distance, so in whole-route view they are computed once. In follow view the
+vertices change every tick anyway, and the added work is O(drawn corners) per stretch against a
+handful of stretches — the same order as the ridden cut the component already does per tick.
+
+**Laps.** Only imported GPX courses have a route, and `importGpx` never sets `laps`, so a
+lap-2 stretch on a map cannot arise today. If one ever did, its `startDistanceM` would fall past
+the route's distance domain and it would clip out. No special case is written for it.
 
 ## Splits, records and the stored shape
 
@@ -169,6 +221,10 @@ All exported from `courses/keyStretches.ts` so they stay tunable and assertable:
 - `game/__tests__/courseTracker-test.ts` — `nextStretch`, including the null past the last one.
 - `app/course/__tests__/course-detail.test.tsx` — the key stretch list, and the `per lap` marker.
 - `app/__tests__/courseRide.test.tsx` — the lookahead naming a stretch, and going quiet between.
+- `components/course/__tests__/CourseMap.test.tsx` — `stretchPath` endpoints landing on the
+  boundary rather than a corner; a stretch clipped to the follow window drawn to the frame edge;
+  a stretch wholly outside it drawing nothing; highlights rendered after the ridden overlay; no
+  highlights when `stretches` is omitted.
 
 ## Glossary
 
@@ -190,3 +246,7 @@ Amend **split** from "per-segment elapsed time and average watts on a course rid
 - **Fixed thresholds with no cap.** Rejected: a large alpine import would still produce twenty.
 - **Ranking across all laps at once.** Rejected: on an eight-lap crit the same climb ranks eight
   times and consumes the entire budget.
+- **Map highlights drawn under the ridden line**, so progress always shows through. Rejected in
+  favour of a stretch that reads as one continuous thing; the tiles already carry progress.
+- **A dot at each stretch's start**, leaving the road untouched. Rejected: it shows where a
+  stretch begins but not how far it runs, which is the thing worth seeing on a map.
