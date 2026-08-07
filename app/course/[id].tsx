@@ -12,6 +12,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { CourseMap } from "@/components/course/CourseMap";
 import { CourseProfileChart } from "@/components/course/CourseProfileChart";
 import { ConnectTrainerModal } from "@/components/devices/ConnectTrainerModal";
 import { STRETCH_COLORS } from "@/constants/gradeColors";
@@ -106,6 +107,14 @@ const CourseDetailScreen = () => {
         </Text>
         <Text style={styles.blurb}>{course.description}</Text>
 
+        {course.route ? (
+          <CourseMap
+            route={course.route}
+            stretches={stretchRows}
+            width={320}
+            height={160}
+          />
+        ) : null}
         <CourseProfileChart segments={expandCourse(course)} width={320} height={120} />
 
         <Text style={styles.sectionLabel}>

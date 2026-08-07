@@ -40,6 +40,8 @@ jest.mock("@/services/courses", () => ({
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import CourseDetailScreen from "@/app/course/[id]";
+import { courseKeyStretches } from "@/courses/keyStretches";
+import type { Course } from "@/utilities/types";
 
 function renderScreen() {
   const client = new QueryClient({
@@ -59,6 +61,27 @@ const importedCourse = {
   archetype: "rolling" as const,
   source: "user" as const,
   segments: [{ id: "s0", name: "Flat 1", distanceM: 1000, gradePct: 0 }],
+};
+
+const routedCourse = {
+  id: "routed",
+  name: "Ventoux Sample",
+  description: "",
+  archetype: "rolling" as const,
+  source: "user" as const,
+  segments: [
+    { id: "s0", name: "Approach", distanceM: 1000, gradePct: 0 },
+    { id: "s1", name: "The wall", distanceM: 800, gradePct: 6 },
+    { id: "s2", name: "Run-in", distanceM: 2200, gradePct: 0 },
+  ],
+  // Due east along the equator, a point every kilometre. The last point's
+  // distance is the course total, which is the invariant the map indexes on.
+  route: Array.from({ length: 5 }, (_, i) => ({
+    lat: 0,
+    lon: i * 0.00898,
+    eleM: 0,
+    distanceM: i * 1000,
+  })),
 };
 
 beforeEach(() => {
@@ -170,5 +193,45 @@ describe("deleting an imported course", () => {
     );
     expect(mockBack).not.toHaveBeenCalled();
     expect(view.getByLabelText("Confirm delete course")).toBeTruthy();
+  });
+});
+
+describe("the route map", () => {
+  it("draws the route of an imported course", async () => {
+    mockListUserCourses.mockResolvedValue([routedCourse]);
+    mockCourseId = "routed";
+
+    const view = await renderScreen();
+
+    await waitFor(() => expect(view.getByText("Ventoux Sample")).toBeTruthy());
+    expect(view.getByTestId("course-map")).toBeTruthy();
+    // The profile stays. The two answer different questions.
+    expect(view.getByTestId("course-profile-chart")).toBeTruthy();
+  });
+
+  it("draws no map for a catalog course, which has no route", async () => {
+    const view = await renderScreen();
+
+    await waitFor(() => expect(view.getByText("The Crit")).toBeTruthy());
+    expect(view.queryByTestId("course-map")).toBeNull();
+    expect(view.getByTestId("course-profile-chart")).toBeTruthy();
+  });
+
+  it("paints the same stretches the list names", async () => {
+    mockListUserCourses.mockResolvedValue([routedCourse]);
+    mockCourseId = "routed";
+
+    const view = await renderScreen();
+
+    await waitFor(() => expect(view.getByText("Ventoux Sample")).toBeTruthy());
+
+    // Single-pass, so every derived stretch survives the screen's lap filter.
+    const stretches = courseKeyStretches(routedCourse as Course);
+    expect(stretches.length).toBeGreaterThan(1);
+
+    for (const stretch of stretches) {
+      expect(view.getByText(stretch.name)).toBeTruthy();
+      expect(view.getByTestId(`course-map-stretch-${stretch.id}`)).toBeTruthy();
+    }
   });
 });
