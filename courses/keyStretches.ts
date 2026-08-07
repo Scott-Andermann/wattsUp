@@ -1,4 +1,5 @@
-import type { CourseSegment } from "@/utilities/types";
+import { expandCourse } from "@/courses/expand";
+import type { Course, CourseSegment, KeyStretch } from "@/utilities/types";
 
 /** Most stretches a lap may carry, the finale included. */
 export const MAX_KEY_STRETCHES = 10;
@@ -178,4 +179,78 @@ export function rankedRuns(segments: CourseSegment[]): StretchTemplate[] {
       reliefM: candidate.reliefM,
     };
   });
+}
+
+/**
+ * The key stretches of a whole ride: the lap's ranked runs repeated, then the
+ * run-in to the finish.
+ *
+ * The finale is carved from the true finish, so a lapped course has exactly
+ * one — it is the end of the race, not the end of a lap. Everything that
+ * crosses into it yields: a stretch inside it is dropped, and one straddling
+ * the line is cut back to it and re-measured over what is left.
+ *
+ * A cut stretch takes a `-cut` id. A climb ridden three-quarters of the way is
+ * a faster effort than the same climb ridden whole, and the two must never
+ * compete for one record.
+ */
+export function courseKeyStretches(course: Course): KeyStretch[] {
+  const expanded = expandCourse(course);
+  if (expanded.length === 0) return [];
+
+  const last = expanded[expanded.length - 1];
+  const totalM = last.startDistanceM + last.distanceM;
+  if (totalM <= 0) return [];
+
+  const lapM = course.segments.reduce((m, s) => m + s.distanceM, 0);
+  const laps = course.laps && course.laps > 0 ? course.laps : 1;
+
+  const finaleM = Math.min(FINALE_MAX_M, FINALE_MAX_FRACTION * totalM);
+  const finaleStartM = totalM - finaleM;
+
+  const templates = rankedRuns(course.segments);
+  const out: KeyStretch[] = [];
+
+  for (let lap = 0; lap < laps; lap++) {
+    for (const template of templates) {
+      const startDistanceM = lap * lapM + template.startDistanceM;
+      const endDistanceM = startDistanceM + template.distanceM;
+
+      // The finale speaks for this road instead.
+      if (startDistanceM >= finaleStartM) continue;
+
+      if (endDistanceM <= finaleStartM) {
+        out.push({ ...template, lap, startDistanceM });
+        continue;
+      }
+
+      const distanceM = finaleStartM - startDistanceM;
+      const stats = statsOver(expanded, startDistanceM, finaleStartM);
+
+      if (distanceM < MIN_STRETCH_M || stats.reliefM < MIN_RELIEF_M) continue;
+
+      out.push({
+        id: `${template.id}-cut`,
+        name: template.name,
+        kind: template.kind,
+        lap,
+        startDistanceM,
+        distanceM,
+        gradePct: stats.gradePct,
+        reliefM: stats.reliefM,
+      });
+    }
+  }
+
+  out.push({
+    id: "finale",
+    name: `Last ${(finaleM / 1000).toFixed(1)} km`,
+    kind: "finale",
+    lap: laps - 1,
+    startDistanceM: finaleStartM,
+    distanceM: finaleM,
+    ...statsOver(expanded, finaleStartM, totalM),
+  });
+
+  return out;
 }

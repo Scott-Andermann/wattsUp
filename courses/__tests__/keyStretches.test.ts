@@ -1,11 +1,15 @@
 import {
   ABSORB_M,
+  courseKeyStretches,
+  FINALE_MAX_FRACTION,
+  FINALE_MAX_M,
   FLAT_GRADE_PCT,
   MAX_KEY_STRETCHES,
   MIN_RELIEF_M,
+  MIN_STRETCH_M,
   rankedRuns,
 } from "@/courses/keyStretches";
-import type { CourseSegment } from "@/utilities/types";
+import type { Course, CourseSegment } from "@/utilities/types";
 
 const seg = (
   id: string,
@@ -136,5 +140,134 @@ describe("rankedRuns", () => {
 
     expect(runs.map((r) => r.id)).toEqual(["k0", "k1", "k2"]);
     expect(runs.map((r) => r.name)).toEqual(["Climb 1", "Descent 1", "Climb 2"]);
+  });
+});
+
+const course = (segments: CourseSegment[], laps?: number): Course => ({
+  id: "course:test",
+  name: "Test",
+  description: "",
+  archetype: "rolling",
+  source: "catalog",
+  laps,
+  segments,
+});
+
+/** 20 km: a 2 km climb, 2 km down, then 16 km of flat run-out. */
+const withClimb = () =>
+  course([seg("s0", 2000, 6), seg("s1", 2000, -6), seg("s2", 16_000, 0)]);
+
+describe("courseKeyStretches", () => {
+  it("finds nothing on an empty course", () => {
+    expect(courseKeyStretches(course([]))).toEqual([]);
+  });
+
+  it("always ends with the last 5 km", () => {
+    const stretches = courseKeyStretches(withClimb());
+    const finale = stretches[stretches.length - 1];
+
+    expect(finale).toMatchObject({
+      id: "finale",
+      kind: "finale",
+      name: "Last 5.0 km",
+      lap: 0,
+      startDistanceM: 15_000,
+      distanceM: FINALE_MAX_M,
+    });
+  });
+
+  it("gives a flat course the finale and nothing else", () => {
+    const stretches = courseKeyStretches(course([seg("s0", 20_000, 0)]));
+
+    expect(stretches).toHaveLength(1);
+    expect(stretches[0].kind).toBe("finale");
+  });
+
+  it("places the ranked runs ahead of the finale", () => {
+    const stretches = courseKeyStretches(withClimb());
+
+    expect(stretches.map((s) => s.name)).toEqual([
+      "Climb 1",
+      "Descent 1",
+      "Last 5.0 km",
+    ]);
+    expect(stretches.map((s) => s.startDistanceM)).toEqual([0, 2000, 15_000]);
+  });
+
+  it("scales the finale to a course shorter than 5 km", () => {
+    // A 4 km lap: a quarter of it is 1 km.
+    const stretches = courseKeyStretches(course([seg("s0", 4000, 0)]));
+
+    expect(stretches[0]).toMatchObject({
+      name: "Last 1.0 km",
+      startDistanceM: 3000,
+      distanceM: 4000 * FINALE_MAX_FRACTION,
+    });
+  });
+
+  it("cuts a climb short at the finale and gives it its own id", () => {
+    // A 10 km course whose climb runs from 4 km to 8 km, straddling the 7.5 km
+    // finale line (10 km * 0.25 = 2.5 km of run-in).
+    const stretches = courseKeyStretches(
+      course([
+        seg("s0", 4000, 0),
+        seg("s1", 4000, 6),
+        seg("s2", 2000, 0),
+      ]),
+    );
+
+    expect(stretches[0]).toMatchObject({
+      id: "k0-cut",
+      name: "Climb 1",
+      startDistanceM: 4000,
+      distanceM: 3500,
+    });
+    // 3500 m at 6% is 210 m of the original 240 m.
+    expect(stretches[0].reliefM).toBeCloseTo(210, 6);
+    expect(stretches[0].gradePct).toBeCloseTo(6, 6);
+  });
+
+  it("drops a stretch lying wholly inside the finale", () => {
+    // A 20 km course with a climb from 17 km to 19 km, well inside the last 5.
+    const stretches = courseKeyStretches(
+      course([seg("s0", 17_000, 0), seg("s1", 2000, 6), seg("s2", 1000, 0)]),
+    );
+
+    expect(stretches.map((s) => s.kind)).toEqual(["finale"]);
+  });
+
+  it("drops a cut stretch left shorter than MIN_STRETCH_M", () => {
+    // A 20 km course with a climb from 14.9 km to 17 km. The finale starts at
+    // 15 km, leaving 100 m of climb — under the floor.
+    const stretches = courseKeyStretches(
+      course([seg("s0", 14_900, 0), seg("s1", 2100, 8), seg("s2", 3000, 0)]),
+    );
+
+    expect(stretches.map((s) => s.kind)).toEqual(["finale"]);
+    expect(MIN_STRETCH_M).toBe(200);
+  });
+
+  it("repeats the lap's stretches with stable ids and rising distance", () => {
+    // Three laps of 4 km: a 1 km climb then 3 km flat.
+    const stretches = courseKeyStretches(
+      course([seg("s0", 1000, 8), seg("s1", 3000, 0)], 3),
+    );
+
+    const climbs = stretches.filter((s) => s.kind === "climb");
+
+    expect(climbs.map((s) => s.id)).toEqual(["k0", "k0", "k0"]);
+    expect(climbs.map((s) => s.lap)).toEqual([0, 1, 2]);
+    expect(climbs.map((s) => s.startDistanceM)).toEqual([0, 4000, 8000]);
+  });
+
+  it("gives a lapped course exactly one finale, on the last lap", () => {
+    const stretches = courseKeyStretches(
+      course([seg("s0", 1000, 8), seg("s1", 3000, 0)], 3),
+    );
+
+    const finales = stretches.filter((s) => s.kind === "finale");
+
+    expect(finales).toHaveLength(1);
+    expect(finales[0]).toMatchObject({ lap: 2, startDistanceM: 9000 });
   });
 });
