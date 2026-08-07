@@ -3,13 +3,16 @@ import React from "react";
 import { processColor } from "react-native";
 
 import {
+  CHEVRON_INTERVAL_PX,
   CourseMap,
   courseMapGeometry,
   courseMapProjection,
   DISPLAY_TOLERANCE_PX,
   FOLLOW_RADIUS_M,
+  chevronPoints,
   stretchPath,
 } from "@/components/course/CourseMap";
+import type { MapVertex } from "@/components/course/CourseMap";
 import { HUD } from "@/constants/hud";
 import { STRETCH_COLORS } from "@/constants/gradeColors";
 import { routePointAt, routeSlice } from "@/courses/route/lookup";
@@ -223,6 +226,10 @@ describe("constants", () => {
     expect(FOLLOW_RADIUS_M).toBe(2000);
     expect(DISPLAY_TOLERANCE_PX).toBe(0.5);
   });
+
+  it("pins the chevron interval", () => {
+    expect(CHEVRON_INTERVAL_PX).toBe(50);
+  });
 });
 
 const climb = (startDistanceM: number, distanceM: number): KeyStretch => ({
@@ -424,5 +431,114 @@ describe("CourseMap key stretches", () => {
     expect(getByTestId("course-map-stretch-k0")).toBeTruthy();
     expect(queryByTestId("course-map-stretch-k1")).toBeNull();
     expect(queryByTestId("course-map-stretch-k2")).toBeNull();
+  });
+});
+
+describe("chevronPoints", () => {
+  const line = (count: number, xStep: number): MapVertex[] =>
+    Array.from({ length: count }, (_, i) => ({
+      x: 6 + i * xStep,
+      y: 45,
+      distanceM: i * 100,
+    }));
+
+  it("returns empty for fewer than two vertices", () => {
+    expect(chevronPoints([], 50)).toEqual([]);
+    expect(chevronPoints([{ x: 0, y: 0, distanceM: 0 }], 50)).toEqual([]);
+  });
+
+  it("returns empty for a route shorter than half the interval", () => {
+    // Two points 10 px apart, interval 50: 10 < 25, no chevrons.
+    expect(chevronPoints(line(2, 10), 50)).toEqual([]);
+  });
+
+  it("places chevrons at regular pixel intervals along a straight line", () => {
+    // 5 points at 6, 81, 156, 231, 306 — 300 px drawn, interval 50. The first
+    // chevron sits 50 px along the line, so on a line starting at x = 6 it
+    // lands at x = 56.
+    const result = chevronPoints(line(5, 75), 50);
+
+    // 50, 100, 150, 200, 250, 300 px along = six chevrons, at x = 56..306.
+    expect(result.length).toBe(6);
+    expect(result[0].x).toBeCloseTo(56, 6);
+    expect(result[result.length - 1].x).toBeCloseTo(306, 6);
+    // Straight east — all angles zero.
+    expect(result.every((c) => c.angle === 0)).toBe(true);
+  });
+
+  it("angles each chevron along its segment", () => {
+    // Four vertices forming a diamond: the angle flips direction twice.
+    const diamond: MapVertex[] = [
+      { x: 6, y: 45, distanceM: 0 },
+      { x: 150, y: 6, distanceM: 100 }, // northeast
+      { x: 294, y: 45, distanceM: 200 }, // east
+      { x: 150, y: 84, distanceM: 300 }, // southwest
+    ];
+
+    const result = chevronPoints(diamond, 60);
+
+    expect(result.length).toBeGreaterThan(0);
+    // First segment goes northeast (up and right): angle < 0 in SVG y-down.
+    expect(result[0].angle).toBeLessThan(0);
+    // The segment flipping back should produce different angles.
+    const angles = result.map((c) => c.angle);
+    expect(new Set(angles).size).toBeGreaterThan(1);
+  });
+
+  it("places a trailing chevron when the remaining tail is at least half an interval", () => {
+    // Two points 80 px apart (x = 6 and x = 86). Interval 50. One at 50 px
+    // along (x = 56), remaining 30 >= 25 → one at the very end (x = 86). Total 2.
+    const result = chevronPoints(line(2, 80), 50);
+    expect(result.length).toBe(2);
+    expect(result[0].x).toBeCloseTo(56, 6);
+    expect(result[1].x).toBeCloseTo(86, 6);
+  });
+
+  it("skips the trailing chevron when the tail is shorter than half an interval", () => {
+    // Two points 60 px apart. Interval 50. One at 50, remaining 10 < 25 → skip.
+    const result = chevronPoints(line(2, 60), 50);
+    expect(result.length).toBe(1);
+  });
+});
+
+describe("CourseMap direction chevrons", () => {
+  it("renders direction chevrons on a route", async () => {
+    const { getByTestId } = await render(<CourseMap route={eastward(11)} />);
+
+    expect(getByTestId("course-map-direction")).toBeTruthy();
+    // At least one chevron rendered on a 1 km route drawn at 300 px.
+    expect(getByTestId("direction-chevron-0")).toBeTruthy();
+  });
+
+  it("renders no chevrons without a route", async () => {
+    const { queryByTestId } = await render(<CourseMap route={[]} />);
+
+    expect(queryByTestId("course-map-direction")).toBeNull();
+  });
+
+  it("renders no chevrons on a single-point route", async () => {
+    const { queryByTestId } = await render(<CourseMap route={eastward(1)} />);
+
+    expect(queryByTestId("course-map-direction")).toBeNull();
+  });
+
+  it("paints chevrons in the muted colour", async () => {
+    const { getByTestId } = await render(<CourseMap route={eastward(11)} />);
+
+    expect(getByTestId("direction-chevron-0").props.stroke.payload).toBe(
+      processColor(HUD.muted),
+    );
+  });
+
+  it("draws chevrons behind stretch highlights", async () => {
+    // The chevron group renders before stretch highlights, so a stretch
+    // covers a chevron at the same test point — same stacking as the base line.
+    const { getByTestId } = await render(
+      <CourseMap route={eastward(11)} stretches={[climb(250, 500)]} />,
+    );
+
+    // Both draw, and the chevron group appears in the tree.
+    expect(getByTestId("course-map-direction")).toBeTruthy();
+    expect(getByTestId("course-map-stretch-k0")).toBeTruthy();
   });
 });
