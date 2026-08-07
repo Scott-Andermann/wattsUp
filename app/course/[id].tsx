@@ -14,10 +14,11 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CourseProfileChart } from "@/components/course/CourseProfileChart";
 import { ConnectTrainerModal } from "@/components/devices/ConnectTrainerModal";
-import { gradeColor } from "@/constants/gradeColors";
+import { STRETCH_COLORS } from "@/constants/gradeColors";
 import { HUD, HUD_MONO } from "@/constants/hud";
 import { deriveCourseMetadata, formatKm } from "@/courses/derive";
 import { expandCourse } from "@/courses/expand";
+import { courseKeyStretches } from "@/courses/keyStretches";
 import { USER_COURSES_QUERY_KEY, useCourse } from "@/hooks/useCourseLibrary";
 import { useStartRideGate } from "@/hooks/useStartRideGate";
 import { deleteUserCourse } from "@/services/courses";
@@ -54,6 +55,13 @@ const CourseDetailScreen = () => {
 
   const meta = deriveCourseMetadata(course);
   const laps = course.laps && course.laps > 1 ? course.laps : null;
+
+  // One lap's worth plus the finale: an eight-lap crit repeats the same road,
+  // and eight copies of one climb is not a list anyone reads.
+  const stretches = courseKeyStretches(course);
+  const stretchRows = stretches.filter(
+    (stretch) => stretch.lap === 0 || stretch.kind === "finale",
+  );
 
   const remove = async () => {
     setDeleting(true);
@@ -100,15 +108,20 @@ const CourseDetailScreen = () => {
 
         <CourseProfileChart segments={expandCourse(course)} width={320} height={120} />
 
-        <Text style={styles.sectionLabel}>Segments</Text>
-        {course.segments.map((segment) => (
-          <View key={segment.id} style={styles.segmentRow}>
+        <Text style={styles.sectionLabel}>
+          Key stretches{laps ? " · per lap" : ""}
+        </Text>
+        {stretchRows.map((stretch) => (
+          <View key={`${stretch.id}-${stretch.lap}`} style={styles.segmentRow}>
             <View
-              style={[styles.swatch, { backgroundColor: gradeColor(segment.gradePct) }]}
+              style={[
+                styles.swatch,
+                { backgroundColor: STRETCH_COLORS[stretch.kind] },
+              ]}
             />
-            <Text style={styles.segmentName}>{segment.name}</Text>
+            <Text style={styles.segmentName}>{stretch.name}</Text>
             <Text style={styles.segmentStats}>
-              {formatKm(segment.distanceM)} · {segment.gradePct.toFixed(1)}%
+              {formatKm(stretch.distanceM)} · {stretch.gradePct.toFixed(1)}%
             </Text>
           </View>
         ))}

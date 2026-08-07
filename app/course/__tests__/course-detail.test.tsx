@@ -52,6 +52,15 @@ function renderScreen() {
   );
 }
 
+const importedCourse = {
+  id: "abc",
+  name: "Sunday Loop",
+  description: "",
+  archetype: "rolling" as const,
+  source: "user" as const,
+  segments: [{ id: "s0", name: "Flat 1", distanceM: 1000, gradePct: 0 }],
+};
+
 beforeEach(() => {
   mockRequestRide.mockClear();
   mockBack.mockClear();
@@ -68,13 +77,30 @@ describe("CourseDetailScreen", () => {
     expect(view.getByTestId("course-profile-chart")).toBeTruthy();
   });
 
-  it("lists one row per authored segment, not per lap", async () => {
+  it("lists key stretches per lap, not authored segments", async () => {
     const view = await renderScreen();
 
     await waitFor(() => expect(view.getByText("The Crit")).toBeTruthy());
-    // Five authored segments, ridden eight times each.
-    expect(view.getAllByText("The pitch")).toHaveLength(1);
-    expect(view.getByText(/8 laps/)).toBeTruthy();
+
+    // The authored segment names are gone; derived stretch names replace them.
+    expect(view.queryByText("The pitch")).toBeNull();
+    // The label and its marker are one text node, hence the pattern.
+    expect(view.getByText(/Key stretches · per lap/)).toBeTruthy();
+    // The 250 m wall and the 400 m descent, plus the run-in to the line.
+    expect(view.getByText("Climb 1")).toBeTruthy();
+    expect(view.getByText("Descent 1")).toBeTruthy();
+    expect(view.getByText("Last 5.0 km")).toBeTruthy();
+  });
+
+  it("shows no per-lap marker on a single-pass course", async () => {
+    mockListUserCourses.mockResolvedValue([importedCourse]);
+    mockCourseId = "abc";
+
+    const view = await renderScreen();
+
+    await waitFor(() => expect(view.getByText("Sunday Loop")).toBeTruthy());
+    expect(view.queryByText(/per lap/)).toBeNull();
+    expect(view.getByText("Last 0.3 km")).toBeTruthy();
   });
 
   it("starts the ride through the connect gate", async () => {
@@ -89,15 +115,6 @@ describe("CourseDetailScreen", () => {
     );
   });
 });
-
-const importedCourse = {
-  id: "abc",
-  name: "Sunday Loop",
-  description: "",
-  archetype: "rolling" as const,
-  source: "user" as const,
-  segments: [{ id: "s0", name: "Flat 1", distanceM: 1000, gradePct: 0 }],
-};
 
 describe("deleting an imported course", () => {
   it("offers no delete on a catalog course", async () => {

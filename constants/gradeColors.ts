@@ -14,3 +14,15 @@ export function gradeColor(gradePct: number): string {
   if (gradePct < 7) return GRADE_COLORS.steep;
   return GRADE_COLORS.wall;
 }
+
+/**
+ * Key stretches, coloured by kind rather than by gradient.
+ *
+ * `GRADE_COLORS.gentle` is `HUD.accent`, so a gentle climb drawn with it would
+ * vanish into the ridden line the map paints these over.
+ */
+export const STRETCH_COLORS = {
+  climb: '#FF9A3D',
+  descent: '#4FA3E3',
+  finale: '#F4F1E8',
+} as const;
