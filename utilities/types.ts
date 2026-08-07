@@ -292,6 +292,31 @@ export interface ExpandedSegment {
   gradePct: number;
 }
 
+/**
+ * One of the few places a course is won or lost.
+ *
+ * Derived from segments, never authored — segments remain the terrain the
+ * physics reads, at their own resolution. A key stretch is what the rider is
+ * shown and timed against instead.
+ *
+ * `id` is stable across every ride of the same course, which is what lets a
+ * record key on it. A stretch cut short by the finale takes a `-cut` suffix so
+ * the shortened effort never competes with the whole one.
+ */
+export interface KeyStretch {
+  id: string;
+  lap: number;
+  name: string;
+  kind: "climb" | "descent" | "finale";
+  /** Ride domain, the same one `ExpandedSegment.startDistanceM` lives in. */
+  startDistanceM: number;
+  distanceM: number;
+  /** Distance-weighted average grade over the stretch. */
+  gradePct: number;
+  /** Metres gained on a climb, dropped on a descent. Always positive. */
+  reliefM: number;
+}
+
 // ---------------------------------------------------------------------------
 // Course ride state
 // ---------------------------------------------------------------------------
