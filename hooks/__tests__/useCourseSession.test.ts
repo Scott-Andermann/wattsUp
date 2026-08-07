@@ -308,3 +308,37 @@ describe("useCourseSession", () => {
     });
   });
 });
+
+describe("key stretches", () => {
+  /** 10 km: a flat approach, a 2 km climb, then a flat run-out. */
+  const climbCourse: Course = {
+    id: "course:climb",
+    name: "Climb",
+    description: "",
+    archetype: "climb",
+    source: "catalog",
+    segments: [
+      { id: "s0", name: "Approach", distanceM: 4000, gradePct: 0 },
+      { id: "s1", name: "Climb", distanceM: 2000, gradePct: 8 },
+      { id: "s2", name: "Run-out", distanceM: 4000, gradePct: 0 },
+    ],
+  };
+
+  it("derives the course's stretches and looks ahead to the first", async () => {
+    const { result } = await renderHook(
+      () => useCourseSession(null, climbCourse),
+      { wrapper },
+    );
+
+    // The climb ends at 6 km and the finale starts at 7.5 km, so the climb
+    // survives whole.
+    expect(result.current.stretches.map((s) => s.kind)).toEqual([
+      "climb",
+      "finale",
+    ]);
+    expect(result.current.lookahead).toEqual({
+      stretch: result.current.stretches[0],
+      distanceToM: 4000,
+    });
+  });
+});

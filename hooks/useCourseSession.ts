@@ -9,6 +9,7 @@ import {
 } from 'react';
 
 import { expandCourse } from '@/courses/expand';
+import { courseKeyStretches } from '@/courses/keyStretches';
 import { buildCourseCommit } from '@/game/courseCommit';
 import {
   advanceVirtualSpeed,
@@ -20,7 +21,11 @@ import {
   courseRideReducer,
   initCourseRideState,
 } from '@/game/courseReducer';
-import { trackPosition, type CoursePosition } from '@/game/courseTracker';
+import {
+  nextStretch,
+  trackPosition,
+  type CoursePosition,
+} from '@/game/courseTracker';
 import { DEFAULT_FTP } from '@/game/defaultWorkout';
 import { defaultBudgetConfig, toMatches } from '@/game/effortBudget';
 import { useRideClock } from '@/hooks/useRideClock';
@@ -33,6 +38,7 @@ import type {
   Course,
   CourseRecordDelta,
   CourseRideState,
+  KeyStretch,
   SensorTick,
 } from '@/utilities/types';
 
@@ -53,6 +59,10 @@ export interface CourseSession {
   speedKph: number;
   gradePct: number;
   segmentIndex: number;
+  /** The 5-10 places this course is won or lost. Derived, never authored. */
+  stretches: KeyStretch[];
+  /** The next stretch and how far off it is. Null on connecting road. */
+  lookahead: { stretch: KeyStretch; distanceToM: number } | null;
   position: CoursePosition | null;
   paused: boolean;
   ended: boolean;
@@ -105,9 +115,10 @@ export function useCourseSession(
   const massKg = seedMassRef.current;
 
   const segments = useMemo(() => expandCourse(course), [course]);
+  const stretches = useMemo(() => courseKeyStretches(course), [course]);
 
   const [state, dispatch] = useReducer(courseRideReducer, null, () =>
-    initCourseRideState(segments, defaultBudgetConfig(ftp), massKg),
+    initCourseRideState(segments, stretches, defaultBudgetConfig(ftp), massKg),
   );
 
   const ended = state.status === 'ended';
@@ -149,6 +160,11 @@ export function useCourseSession(
   const position = useMemo(
     () => trackPosition(state.segments, state.distanceM),
     [state.segments, state.distanceM],
+  );
+
+  const lookahead = useMemo(
+    () => nextStretch(state.stretches, state.distanceM),
+    [state.stretches, state.distanceM],
   );
 
   // Write on grade change only; dedupe and reassertion live in the BLE
@@ -245,6 +261,8 @@ export function useCourseSession(
     speedKph: mpsToKph(state.speedMps),
     gradePct,
     segmentIndex: state.segmentIndex,
+    stretches,
+    lookahead,
     position,
     paused: state.paused,
     ended,
