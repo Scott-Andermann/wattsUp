@@ -398,7 +398,7 @@ export function CourseMap({
               d="M -3 4 L 0 0 L -3 -4"
               fill="none"
               stroke={HUD.muted}
-              strokeWidth={2}
+              strokeWidth={1}
               strokeLinecap="round"
               strokeLinejoin="round"
               transform={`translate(${chevron.x.toFixed(2)},${chevron.y.toFixed(2)}) rotate(${chevron.angle.toFixed(2)})`}
