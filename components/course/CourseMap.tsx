@@ -5,6 +5,7 @@ import { HUD } from "@/constants/hud";
 import { routeBounds, routePointAt, routeSlice } from "@/courses/route/lookup";
 import { simplifyIndices, type Point2 } from "@/courses/route/simplify";
 import type { RoutePoint } from "@/utilities/types";
+import CheckeredFlag from "@/assets/images/svg/CheckeredFlag";
 
 /** Half the follow window, along the route. The one tuning knob. */
 export const FOLLOW_RADIUS_M = 2000;
@@ -14,6 +15,9 @@ export const DISPLAY_TOLERANCE_PX = 0.5;
 
 /** Keeps the stroke and the marker off the frame edge. */
 const PADDING_PX = 6;
+
+/** Height of the finish flag, in frame pixels. */
+const FINISH_FLAG_PX = 16;
 
 /** A drawn corner of the line, tagged with how far along the route it sits. */
 export interface MapVertex extends Point2 {
@@ -208,6 +212,17 @@ export function CourseMap({
     [vertices, marker, distanceM],
   );
 
+  // Only when the end of the route is actually on screen: a follow window drawn
+  // mid-course ends at the edge of the slice, not at the finish.
+  const finish = useMemo(() => {
+    const last = visible[visible.length - 1];
+    const end = route[route.length - 1];
+    if (path === "" || !last || !end || last.distanceM !== end.distanceM) {
+      return null;
+    }
+    return project(last);
+  }, [visible, route, path, project]);
+
   if (path === "") return null;
 
   return (
@@ -232,6 +247,16 @@ export function CourseMap({
           strokeLinejoin="round"
         />
       )}
+
+      {finish ? (
+        <CheckeredFlag
+          testID="course-map-finish"
+          x={finish.x}
+          y={finish.y}
+          size={FINISH_FLAG_PX}
+          fill={HUD.text}
+        />
+      ) : null}
 
       {marker ? (
         <Circle
