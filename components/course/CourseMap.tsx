@@ -1,5 +1,5 @@
 import React, { useMemo } from "react";
-import Svg, { Circle, Path } from "react-native-svg";
+import Svg, { Circle, G, Path } from "react-native-svg";
 
 import { HUD } from "@/constants/hud";
 import { STRETCH_COLORS } from "@/constants/gradeColors";
@@ -13,6 +13,9 @@ export const FOLLOW_RADIUS_M = 2000;
 
 /** Max deviation, in pixels, when thinning a route for the renderer. */
 export const DISPLAY_TOLERANCE_PX = 0.5;
+
+/** Pixel interval between direction chevrons along the drawn route. */
+export const CHEVRON_INTERVAL_PX = 50;
 
 /** Keeps the stroke and the marker off the frame edge. */
 const PADDING_PX = 6;
@@ -167,6 +170,69 @@ export function stretchPath(
 }
 
 /**
+ * Direction chevron positions on the drawn line.
+ *
+ * Walks the already-thinned vertices and places a chevron every intervalPx
+ * pixels, rotated to match the local tangent. The first chevron sits intervalPx
+ * from the start. When the remaining tail after the last full interval is at
+ * least half an interval, one more chevron lands at the very end so the route
+ * doesn't look unfinished.
+ */
+export function chevronPoints(
+  vertices: MapVertex[],
+  intervalPx: number,
+): { x: number; y: number; angle: number }[] {
+  if (vertices.length < 2) return [];
+
+  let totalPx = 0;
+  for (let i = 1; i < vertices.length; i++) {
+    const dx = vertices[i].x - vertices[i - 1].x;
+    const dy = vertices[i].y - vertices[i - 1].y;
+    totalPx += Math.sqrt(dx * dx + dy * dy);
+  }
+
+  if (totalPx < intervalPx / 2) return [];
+
+  const results: { x: number; y: number; angle: number }[] = [];
+  let accumulated = 0;
+  let nextChevron = intervalPx;
+
+  for (let i = 1; i < vertices.length; i++) {
+    const dx = vertices[i].x - vertices[i - 1].x;
+    const dy = vertices[i].y - vertices[i - 1].y;
+    const segLen = Math.sqrt(dx * dx + dy * dy);
+    const segEnd = accumulated + segLen;
+    const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
+
+    while (nextChevron <= segEnd) {
+      const t = (nextChevron - accumulated) / segLen;
+      results.push({
+        x: vertices[i - 1].x + dx * t,
+        y: vertices[i - 1].y + dy * t,
+        angle,
+      });
+      nextChevron += intervalPx;
+    }
+
+    accumulated = segEnd;
+  }
+
+  const lastPlacedAt = nextChevron - intervalPx;
+  if (totalPx - lastPlacedAt >= intervalPx / 2) {
+    const i = vertices.length - 1;
+    const dx = vertices[i].x - vertices[i - 1].x;
+    const dy = vertices[i].y - vertices[i - 1].y;
+    results.push({
+      x: vertices[i].x,
+      y: vertices[i].y,
+      angle: (Math.atan2(dy, dx) * 180) / Math.PI,
+    });
+  }
+
+  return results;
+}
+
+/**
  * Geometry for the route map. Pure, so the layout can be asserted exactly in
  * tests — the same split `CourseProfileChart` uses.
  *
@@ -241,10 +307,20 @@ export function CourseMap({
     [vertices, marker, distanceM],
   );
 
-  // Show only the stretch the rider is in and the one they are riding towards.
-  // The HUD grade readout already says where they are, and a handful of coloured
-  // bands on the map already tells enough of the story without painting every
-  // stretch at once.
+  const directionChevrons = useMemo(
+    () => chevronPoints(vertices, CHEVRON_INTERVAL_PX),
+    [vertices],
+  );
+
+  // With a rider on the line, show only the stretch they are in and the one
+  // they are riding towards. The HUD grade readout already says where they
+  // are, and a handful of coloured bands already tells enough of the story
+  // without painting every stretch at once.
+  //
+  // With no rider — the course-detail preview — there is nothing for
+  // "current" and "next" to denote, so paint them all. The absence of a
+  // distance is the signal rather than a flag, because a flag would let a
+  // caller ask for a lookahead with no rider to look ahead from.
   const highlights = useMemo(() => {
     if (path === "" || stretches === undefined || stretches.length === 0) {
       return [];
@@ -253,19 +329,22 @@ export function CourseMap({
     const firstM = vertices[0].distanceM;
     const lastM = vertices[vertices.length - 1].distanceM;
 
-    const rider = distanceM ?? 0;
+    // Bound to a const so the narrowing below survives into the callbacks —
+    // a destructured prop is a parameter binding, and TypeScript drops
+    // narrowing on those inside a closure.
+    const rider = distanceM;
 
-    const current = stretches.find(
-      (s) =>
-        rider >= s.startDistanceM &&
-        rider < s.startDistanceM + s.distanceM,
-    );
-
-    const next = stretches.find((s) => s.startDistanceM > rider);
-
-    const picked = [current, next].filter(
-      (s): s is KeyStretch => s !== undefined,
-    );
+    const picked =
+      rider === undefined
+        ? stretches
+        : [
+            stretches.find(
+              (s) =>
+                rider >= s.startDistanceM &&
+                rider < s.startDistanceM + s.distanceM,
+            ),
+            stretches.find((s) => s.startDistanceM > rider),
+          ].filter((s): s is KeyStretch => s !== undefined);
 
     return picked.flatMap((stretch) => {
       const startM = Math.max(firstM, stretch.startDistanceM);
@@ -309,6 +388,24 @@ export function CourseMap({
         strokeLinecap="round"
         strokeLinejoin="round"
       />
+
+      {directionChevrons.length > 0 && (
+        <G testID="course-map-direction">
+          {directionChevrons.map((chevron, i) => (
+            <Path
+              key={i}
+              testID={`direction-chevron-${i}`}
+              d="M -3 4 L 0 0 L -3 -4"
+              fill="none"
+              stroke={HUD.muted}
+              strokeWidth={2}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              transform={`translate(${chevron.x.toFixed(2)},${chevron.y.toFixed(2)}) rotate(${chevron.angle.toFixed(2)})`}
+            />
+          ))}
+        </G>
+      )}
 
       {donePath === "" ? null : (
         <Path
