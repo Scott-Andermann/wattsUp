@@ -9,7 +9,15 @@ import {
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from "react-native";
+import Animated, {
+  Easing,
+  FadeIn,
+  FadeOut,
+  useAnimatedStyle,
+  withTiming,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CourseMap, FOLLOW_RADIUS_M } from "@/components/course/CourseMap";
@@ -20,6 +28,12 @@ import {
   nextTerrainView,
   resolveTerrainView,
 } from "@/components/course/terrainCycle";
+import {
+  GRADE_COMPACT_FONT_SIZE,
+  HUD_HORIZONTAL_PADDING_PX,
+  isTerrainExpanded,
+  terrainLayout,
+} from "@/components/course/terrainLayout";
 import { MockTrainerOverlay } from "@/components/devices/MockTrainerOverlay";
 import { ConfirmExit } from "@/components/ride/ConfirmExit";
 import { HudCard } from "@/components/ride/HudCard";
@@ -41,6 +55,15 @@ import {
   saveCourseTerrainView,
 } from "@/services/storage";
 import type { Course, CourseTerrainView } from "@/utilities/types";
+
+/**
+ * One duration and curve for every part of the terrain transition, so the box,
+ * the grade and the lookahead cannot drift apart mid-flight.
+ */
+const TERRAIN_TRANSITION = {
+  duration: 260,
+  easing: Easing.out(Easing.cubic),
+} as const;
 
 /**
  * A ride over terrain. Same clock, same effort budget and same chrome as the
@@ -170,6 +193,30 @@ const CourseRideHud = ({ course }: { course: Course }) => {
     void saveCourseTerrainView(next);
   }, [terrainView, hasRoute, session.totalDistanceM]);
 
+  // A GPS line is a shape and needs room, so a map view is given a third of the
+  // screen and the readouts around it give way: the grade shrinks and the
+  // lookahead goes. Both ends of the transition come from one rule, and every
+  // moving part is driven off it.
+  const screen = useWindowDimensions();
+  const layout = terrainLayout(
+    isTerrainExpanded(terrainView),
+    screen.height,
+    screen.width - HUD_HORIZONTAL_PADDING_PX,
+  );
+
+  // The SVG holds the size it is heading for while the box animates around it,
+  // so the map is centre-cropped and un-crops as the box opens. Re-fitting the
+  // route to a new frame every frame is the one cost `CourseMap` is written to
+  // avoid — this way a tap costs exactly one re-projection.
+  const terrainStyle = useAnimatedStyle(() => ({
+    width: withTiming(layout.width, TERRAIN_TRANSITION),
+    height: withTiming(layout.height, TERRAIN_TRANSITION),
+  }));
+
+  const gradeStyle = useAnimatedStyle(() => ({
+    fontSize: withTiming(layout.gradeFontSize, TERRAIN_TRANSITION),
+  }));
+
   const deviceLabel = !supported
     ? "bluetooth unavailable"
     : (connectedDevice?.name ?? (connected ? "trainer" : status));
@@ -186,24 +233,27 @@ const CourseRideHud = ({ course }: { course: Course }) => {
 
   const next = session.lookahead;
 
-  const terrain =
-    terrainView !== "profile" && course.route ? (
-      <CourseMap
-        route={course.route}
-        distanceM={session.distanceM}
-        followRadiusM={terrainView === "follow" ? FOLLOW_RADIUS_M : undefined}
-        stretches={session.stretches}
-        width={300}
-        height={90}
-      />
-    ) : (
-      <CourseProfileChart
-        segments={expandCourse(course)}
-        distanceM={session.distanceM}
-        width={300}
-        height={90}
-      />
-    );
+  const terrain = (
+    <Animated.View style={[styles.terrain, terrainStyle]}>
+      {terrainView !== "profile" && course.route ? (
+        <CourseMap
+          route={course.route}
+          distanceM={session.distanceM}
+          followRadiusM={terrainView === "follow" ? FOLLOW_RADIUS_M : undefined}
+          stretches={session.stretches}
+          width={layout.width}
+          height={layout.height}
+        />
+      ) : (
+        <CourseProfileChart
+          segments={expandCourse(course)}
+          distanceM={session.distanceM}
+          width={layout.width}
+          height={layout.height}
+        />
+      )}
+    </Animated.View>
+  );
 
   const terrainElement = hasRoute ? (
     <Pressable
@@ -268,15 +318,23 @@ const CourseRideHud = ({ course }: { course: Course }) => {
 
           {terrainElement}
 
-          <Text testID="course-grade" style={styles.grade}>
+          <Animated.Text
+            testID="course-grade"
+            style={[styles.grade, gradeStyle]}
+          >
             {session.gradePct.toFixed(1)}%
-          </Text>
+          </Animated.Text>
 
-          {next ? (
-            <Text testID="course-lookahead" style={styles.lookahead}>
+          {next && layout.lookaheadVisible ? (
+            <Animated.Text
+              testID="course-lookahead"
+              style={styles.lookahead}
+              entering={FadeIn.duration(TERRAIN_TRANSITION.duration)}
+              exiting={FadeOut.duration(TERRAIN_TRANSITION.duration)}
+            >
               {next.stretch.name} — {km(next.stretch.distanceM)} at{" "}
               {next.stretch.gradePct.toFixed(1)}% in {km(next.distanceToM)}
-            </Text>
+            </Animated.Text>
           ) : null}
 
           <CourseStatTiles
@@ -301,7 +359,9 @@ const CourseRideHud = ({ course }: { course: Course }) => {
           ) : null}
 
           <Pressable
-            onPress={() => (session.paused ? session.resume() : session.pause())}
+            onPress={() =>
+              session.paused ? session.resume() : session.pause()
+            }
             accessibilityRole="button"
             accessibilityLabel={session.paused ? "Resume ride" : "Pause ride"}
             style={styles.primaryButton}
@@ -359,9 +419,16 @@ const styles = StyleSheet.create({
     letterSpacing: -0.4,
     color: HUD.text,
   },
+  // The box clips the terrain while it grows, so the drawing inside can already
+  // be at its destination size; centred, so it un-crops from the middle out.
+  terrain: {
+    overflow: "hidden",
+    alignItems: "center",
+    justifyContent: "center",
+  },
   grade: {
     fontFamily: HUD_MONO,
-    fontSize: 30,
+    fontSize: GRADE_COMPACT_FONT_SIZE,
     letterSpacing: -1,
     color: HUD.accent,
   },

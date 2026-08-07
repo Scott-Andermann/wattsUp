@@ -1,5 +1,6 @@
 import { fireEvent, render, waitFor } from "@testing-library/react-native";
 import React from "react";
+import { Dimensions } from "react-native";
 
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: jest.fn(), back: jest.fn() }),
@@ -28,9 +29,16 @@ jest.mock("@/hooks/useMockTrainer", () => ({
   useMockTrainer: () => ({ enabled: false }),
 }));
 
-jest.mock("react-native-safe-area-context", () =>
+jest.mock(
+  "react-native-safe-area-context",
+  () =>
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    require("react-native-safe-area-context/jest/mock").default,
+);
+
+jest.mock("react-native-reanimated", () =>
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  require("react-native-safe-area-context/jest/mock").default,
+  require("@/components/testing/reanimatedMock").reanimatedMock(),
 );
 
 jest.mock("@/hooks/useCourseSession", () => ({
@@ -53,6 +61,12 @@ jest.mock("@/services/storage", () => ({
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import CourseRideScreen from "@/app/courseRide";
+import {
+  HUD_HORIZONTAL_PADDING_PX,
+  TERRAIN_COMPACT_HEIGHT,
+  TERRAIN_COMPACT_WIDTH,
+  TERRAIN_EXPANDED_HEIGHT_FRACTION,
+} from "@/components/course/terrainLayout";
 import { useCourse } from "@/hooks/useCourseLibrary";
 import { useCourseSession } from "@/hooks/useCourseSession";
 import type { Course, RoutePoint } from "@/utilities/types";
@@ -71,9 +85,7 @@ const course = (over: Partial<Course> = {}): Course => ({
   description: "",
   archetype: "climb",
   source: "user",
-  segments: [
-    { id: "s0", name: "Climb 1", distanceM: 10_000, gradePct: 5 },
-  ],
+  segments: [{ id: "s0", name: "Climb 1", distanceM: 10_000, gradePct: 5 }],
   ...over,
 });
 
@@ -95,6 +107,11 @@ const mockSession = () => ({
   gradePct: 5,
   segmentIndex: 0,
   position: { next: null },
+  stretches: [],
+  lookahead: {
+    stretch: { name: "Climb 2", distanceM: 2400, gradePct: 6.2 },
+    distanceToM: 800,
+  },
   paused: false,
   ended: false,
   completed: false,
@@ -180,6 +197,43 @@ describe("course ride terrain view", () => {
     const view = await renderScreen();
 
     await waitFor(() => expect(view.getByTestId("course-map")).toBeTruthy());
+  });
+
+  it("draws the profile in the strip it has always had", async () => {
+    const view = await renderScreen();
+
+    const chart = await view.findByTestId("course-profile-chart");
+    expect(chart.props.width).toBe(TERRAIN_COMPACT_WIDTH);
+    expect(chart.props.height).toBe(TERRAIN_COMPACT_HEIGHT);
+  });
+
+  it("gives a map view a third of the screen", async () => {
+    const view = await renderScreen();
+
+    await fireEvent.press(await view.findByLabelText("Change terrain view"));
+
+    const window = Dimensions.get("window");
+    const map = view.getByTestId("course-map");
+    expect(map.props.height).toBe(
+      window.height * TERRAIN_EXPANDED_HEIGHT_FRACTION,
+    );
+    expect(map.props.width).toBe(window.width - HUD_HORIZONTAL_PADDING_PX);
+  });
+
+  it("drops the lookahead in a map view, and brings it back on the profile", async () => {
+    const view = await renderScreen();
+
+    const toggle = await view.findByLabelText("Change terrain view");
+    expect(view.getByTestId("course-lookahead")).toBeTruthy();
+
+    await fireEvent.press(toggle);
+    expect(view.queryByTestId("course-lookahead")).toBeNull();
+
+    await fireEvent.press(toggle);
+    expect(view.queryByTestId("course-lookahead")).toBeNull();
+
+    await fireEvent.press(toggle);
+    expect(view.getByTestId("course-lookahead")).toBeTruthy();
   });
 
   it("falls back to the whole route when a stored window is too wide for the course", async () => {

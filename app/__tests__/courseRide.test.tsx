@@ -41,9 +41,16 @@ jest.mock("@/hooks/useMockTrainer", () => ({
   useMockTrainer: () => ({ enabled: false }),
 }));
 
-jest.mock("react-native-safe-area-context", () =>
+jest.mock(
+  "react-native-safe-area-context",
+  () =>
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    require("react-native-safe-area-context/jest/mock").default,
+);
+
+jest.mock("react-native-reanimated", () =>
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  require("react-native-safe-area-context/jest/mock").default,
+  require("@/components/testing/reanimatedMock").reanimatedMock(),
 );
 
 jest.mock("@/services/courses", () => ({
