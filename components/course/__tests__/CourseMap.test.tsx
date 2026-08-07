@@ -324,4 +324,54 @@ describe("CourseMap key stretches", () => {
 
     expect(queryByTestId("course-map-stretch-k0")).toBeNull();
   });
+
+  /** A second stretch with a different id so testIDs don't collide. */
+  const climb2 = (
+    startDistanceM: number,
+    distanceM: number,
+  ): KeyStretch => ({
+    id: "k1",
+    lap: 0,
+    name: "Climb 2",
+    kind: "climb",
+    startDistanceM,
+    distanceM,
+    gradePct: 5,
+    reliefM: 80,
+  });
+
+  it("shows only the current stretch and the next one", async () => {
+    // Rider at 1500 m, past the first climb (250-750) and before the second
+    // (2000-2500).
+    const { getByTestId, queryByTestId } = await render(
+      <CourseMap
+        route={eastward(101)}
+        distanceM={1500}
+        stretches={[climb(250, 500), climb2(2000, 500)]}
+        width={300}
+        height={90}
+      />,
+    );
+
+    // The past stretch is hidden.
+    expect(queryByTestId("course-map-stretch-k0")).toBeNull();
+    // The next one renders.
+    expect(getByTestId("course-map-stretch-k1")).toBeTruthy();
+  });
+
+  it("shows both the current stretch and the next one together", async () => {
+    // Rider inside the first climb (250-750) at 400 m; second climb ahead.
+    const { getByTestId } = await render(
+      <CourseMap
+        route={eastward(101)}
+        distanceM={400}
+        stretches={[climb(250, 500), climb2(2000, 500)]}
+        width={300}
+        height={90}
+      />,
+    );
+
+    expect(getByTestId("course-map-stretch-k0")).toBeTruthy();
+    expect(getByTestId("course-map-stretch-k1")).toBeTruthy();
+  });
 });

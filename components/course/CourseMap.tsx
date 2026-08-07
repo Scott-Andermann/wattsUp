@@ -241,19 +241,33 @@ export function CourseMap({
     [vertices, marker, distanceM],
   );
 
-  // Independent of the rider, so the whole-route view computes this once. In
-  // follow view the vertices change every tick anyway, and the work is
-  // O(drawn corners) against a handful of stretches — the same order as the
-  // ridden cut this already does per tick.
+  // Show only the stretch the rider is in and the one they are riding towards.
+  // The HUD grade readout already says where they are, and a handful of coloured
+  // bands on the map already tells enough of the story without painting every
+  // stretch at once.
   const highlights = useMemo(() => {
-    if (path === "" || stretches === undefined) return [];
+    if (path === "" || stretches === undefined || stretches.length === 0) {
+      return [];
+    }
 
     const firstM = vertices[0].distanceM;
     const lastM = vertices[vertices.length - 1].distanceM;
 
-    return stretches.flatMap((stretch) => {
-      // Clamped to what is on screen, so a stretch running out of a follow
-      // window is drawn to the frame edge rather than dropped.
+    const rider = distanceM ?? 0;
+
+    const current = stretches.find(
+      (s) =>
+        rider >= s.startDistanceM &&
+        rider < s.startDistanceM + s.distanceM,
+    );
+
+    const next = stretches.find((s) => s.startDistanceM > rider);
+
+    const picked = [current, next].filter(
+      (s): s is KeyStretch => s !== undefined,
+    );
+
+    return picked.flatMap((stretch) => {
       const startM = Math.max(firstM, stretch.startDistanceM);
       const endM = Math.min(lastM, stretch.startDistanceM + stretch.distanceM);
       if (endM <= startM) return [];
@@ -270,7 +284,7 @@ export function CourseMap({
 
       return d === "" ? [] : [{ id: stretch.id, kind: stretch.kind, d }];
     });
-  }, [visible, vertices, project, path, stretches]);
+  }, [visible, vertices, project, path, stretches, distanceM]);
 
   // Only when the end of the route is actually on screen: a follow window drawn
   // mid-course ends at the edge of the slice, not at the finish.
