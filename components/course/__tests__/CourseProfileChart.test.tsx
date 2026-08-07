@@ -5,6 +5,7 @@ import {
   courseProfileGeometry,
   CourseProfileChart,
   markerX,
+  markerY,
   roundedProfilePath,
 } from "@/components/course/CourseProfileChart";
 import { gradeColor, GRADE_COLORS } from "@/constants/gradeColors";
@@ -130,6 +131,34 @@ describe("markerX", () => {
   });
 });
 
+describe("markerY", () => {
+  const { bands } = courseProfileGeometry(segments, 300, 100);
+
+  it("starts on the ridge at the start line", () => {
+    expect(markerY(0, bands)).toBe(bands[0].yStart);
+  });
+
+  it("ends on the ridge at the finish", () => {
+    const last = bands[bands.length - 1];
+
+    expect(markerY(300, bands)).toBe(last.yEnd);
+  });
+
+  it("climbs with the band it sits in", () => {
+    // Band 1 is the 5% climb, spanning x 100..200 and y 100..0.
+    expect(markerY(150, bands)).toBeCloseTo(50, 5);
+    expect(markerY(175, bands)).toBeCloseTo(25, 5);
+  });
+
+  it("holds level across a flat band", () => {
+    expect(markerY(50, bands)).toBe(bands[0].yStart);
+  });
+
+  it("is zero for a course with no bands", () => {
+    expect(markerY(10, [])).toBe(0);
+  });
+});
+
 describe("CourseProfileChart", () => {
   it("renders a band per segment", async () => {
     const view = await render(<CourseProfileChart segments={segments} />);
@@ -147,5 +176,46 @@ describe("CourseProfileChart", () => {
       <CourseProfileChart segments={segments} distanceM={1500} />,
     );
     expect(with_.getByTestId("course-profile-marker")).toBeTruthy();
+  });
+
+  it("rides the marker up the profile rather than straight across", async () => {
+    const start = await render(
+      <CourseProfileChart
+        segments={segments}
+        distanceM={0}
+        width={300}
+        height={100}
+      />,
+    );
+    const midClimb = await render(
+      <CourseProfileChart
+        segments={segments}
+        distanceM={1500}
+        width={300}
+        height={100}
+      />,
+    );
+
+    const startY = start.getByTestId("course-profile-marker").props.cy;
+    const climbY = midClimb.getByTestId("course-profile-marker").props.cy;
+
+    expect(startY).toBeGreaterThan(climbY);
+    expect(climbY).toBeCloseTo(50, 5);
+  });
+
+  it("keeps the marker inside the chart at the summit", async () => {
+    // The summit sits at y = 0, where a centred dot would be half clipped.
+    const view = await render(
+      <CourseProfileChart
+        segments={segments}
+        distanceM={2000}
+        width={300}
+        height={100}
+      />,
+    );
+
+    const marker = view.getByTestId("course-profile-marker");
+
+    expect(marker.props.cy).toBeGreaterThanOrEqual(marker.props.r);
   });
 });

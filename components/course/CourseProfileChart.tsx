@@ -16,6 +16,9 @@ import type { ExpandedSegment } from "@/utilities/types";
 /** Softens grade kinks in the silhouette without changing segment geometry. */
 const PROFILE_CORNER_RADIUS = 12;
 
+/** The rider dot. Doubles as the inset that keeps it off the chart edges. */
+const MARKER_RADIUS = 5;
+
 /** One segment drawn as a sloped block, in SVG coordinates (y from the top). */
 export interface ProfileBand {
   index: number;
@@ -144,6 +147,24 @@ export function markerX(
   return (clamped / totalDistanceM) * width;
 }
 
+/**
+ * Height of the elevation ridge at a chart x, so the rider marker tracks the
+ * terrain instead of sliding across the middle. Interpolates linearly inside
+ * the band it lands in — the filleted corners in `roundedProfilePath` are
+ * cosmetic, and the band endpoints are the real profile.
+ */
+export function markerY(x: number, bands: ProfileBand[]): number {
+  if (bands.length === 0) return 0;
+
+  const band =
+    bands.find((candidate) => x < candidate.x + candidate.width) ??
+    bands[bands.length - 1];
+  if (band.width <= 0) return band.yEnd;
+
+  const progress = Math.max(0, Math.min((x - band.x) / band.width, 1));
+  return band.yStart + (band.yEnd - band.yStart) * progress;
+}
+
 interface Props {
   segments: ExpandedSegment[];
   /** Omit to render the profile without a rider marker. */
@@ -170,6 +191,16 @@ export function CourseProfileChart({
 
   if (bands.length === 0) return null;
 
+  // Inset so the dot rides the ridge without clipping at a summit or a valley.
+  const cx =
+    distanceM === undefined
+      ? 0
+      : markerX(distanceM, totalDistanceM, width);
+  const cy = Math.max(
+    MARKER_RADIUS,
+    Math.min(markerY(cx, bands), height - MARKER_RADIUS),
+  );
+
   return (
     <Svg width={width} height={height} testID="course-profile-chart">
       <Defs>
@@ -195,9 +226,9 @@ export function CourseProfileChart({
       {distanceM !== undefined ? (
         <Circle
           testID="course-profile-marker"
-          cx={markerX(distanceM, totalDistanceM, width)}
-          cy={height / 2}
-          r={5}
+          cx={cx}
+          cy={cy}
+          r={MARKER_RADIUS}
           fill={HUD.text}
           stroke={HUD.ink}
           strokeWidth={2}
