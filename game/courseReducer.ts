@@ -6,6 +6,7 @@ import type {
   CourseRideState,
   EffortBudgetConfig,
   ExpandedSegment,
+  KeyStretch,
 } from "@/utilities/types";
 
 export type CourseRideAction =
@@ -16,12 +17,14 @@ export type CourseRideAction =
 
 export function initCourseRideState(
   segments: ExpandedSegment[],
+  stretches: KeyStretch[],
   config: EffortBudgetConfig,
   massKg: number,
 ): CourseRideState {
   return {
     config,
     segments,
+    stretches,
     totalDistanceM: courseTotalDistanceM(segments),
     massKg,
     elapsedSec: 0,
@@ -32,7 +35,7 @@ export function initCourseRideState(
     distanceM: 0,
     speedMps: 0,
     segmentIndex: 0,
-    splits: initSplits(segments),
+    splits: initSplits(stretches),
     paused: false,
     status: "active",
     endReason: null,
@@ -78,9 +81,16 @@ export function courseRideReducer(
         effort: updateBudget(state.effort, watts, dt, state.config),
         speedMps,
         distanceM,
-        // Credit the segment the rider was on when the tick began; resolve the
-        // index afterwards so the next tick starts from where they now are.
-        splits: creditSplit(state.splits, state.segmentIndex, watts, dt),
+        // Credit the metres this tick actually covered, so a tick that spans a
+        // stretch boundary lands on whichever side it mostly rode.
+        splits: creditSplit(
+          state.splits,
+          state.stretches,
+          state.distanceM,
+          distanceM,
+          watts,
+          dt,
+        ),
         segmentIndex:
           trackPosition(state.segments, distanceM)?.segmentIndex ??
           state.segmentIndex,

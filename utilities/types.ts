@@ -347,6 +347,8 @@ export interface CourseSplit {
 export interface CourseRideState {
   config: EffortBudgetConfig;
   segments: ExpandedSegment[];
+  /** What the rider is shown and timed against. Sparse: not every metre is in one. */
+  stretches: KeyStretch[];
   totalDistanceM: number;
   /** Rider plus bike. Frozen for the whole ride. */
   massKg: number;

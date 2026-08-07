@@ -1,4 +1,5 @@
 import { expandCourse } from "@/courses/expand";
+import { courseKeyStretches } from "@/courses/keyStretches";
 import {
   buildCourseCommit,
   courseRecordCandidates,
@@ -19,12 +20,14 @@ const crit: Course = {
   source: "catalog",
   laps: 2,
   segments: [
-    { id: "s0", name: "Straight", distanceM: 200, gradePct: 0 },
-    { id: "s1", name: "The pitch", distanceM: 100, gradePct: 8 },
+    { id: "s0", name: "The pitch", distanceM: 500, gradePct: 8 },
+    { id: "s1", name: "Straight", distanceM: 4500, gradePct: 0 },
   ],
 };
 
 const segments = expandCourse(crit);
+// One climb per lap (0-500 m and 5000-5500 m) then the last 2.5 km.
+const stretches = courseKeyStretches(crit);
 
 const options = {
   rideId: "course-abc",
@@ -32,11 +35,16 @@ const options = {
   courseName: crit.name,
   ftpAtRide: 250,
   endedAtMs: 1_700_000_000_000,
-  distanceM: 600,
+  distanceM: 10_000,
 };
 
 function start(): CourseRideState {
-  return initCourseRideState(segments, defaultBudgetConfig(250), 83);
+  return initCourseRideState(
+    segments,
+    stretches,
+    defaultBudgetConfig(250),
+    83,
+  );
 }
 
 function ride(watts: number, maxTicks: number): CourseRideState {
@@ -58,7 +66,7 @@ describe("courseSignature", () => {
 });
 
 describe("buildCourseCommit on a finished course", () => {
-  const finished = ride(300, 600);
+  const finished = ride(300, 2000);
 
   it("reports the ride completed with a finish time", () => {
     const { result } = buildCourseCommit(finished, options);
@@ -69,20 +77,19 @@ describe("buildCourseCommit on a finished course", () => {
   });
 
   it("records the elevation climbed", () => {
-    // Two laps of a 100m pitch at 8% = 16m.
-    expect(buildCourseCommit(finished, options).result.elevationGainM).toBe(16);
+    // Two laps of a 500 m pitch at 8% = 80 m.
+    expect(buildCourseCommit(finished, options).result.elevationGainM).toBe(80);
   });
 
-  it("keeps one split row per lap", () => {
+  it("keeps one split row per stretch instance", () => {
     const { result } = buildCourseCommit(finished, options);
 
-    expect(result.splits).toHaveLength(4);
-    expect(result.splits.map((s) => s.lap)).toEqual([0, 0, 1, 1]);
+    expect(result.splits).toHaveLength(3);
+    expect(result.splits.map((s) => s.lap)).toEqual([0, 1, 1]);
     expect(result.splits.map((s) => s.segmentId)).toEqual([
-      "s0",
-      "s1",
-      "s0",
-      "s1",
+      "k0",
+      "k0",
+      "finale",
     ]);
   });
 

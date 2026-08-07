@@ -1,4 +1,5 @@
 import { expandCourse } from "@/courses/expand";
+import { courseKeyStretches } from "@/courses/keyStretches";
 import {
   courseRideAvgWatts,
   courseRideReducer,
@@ -21,8 +22,15 @@ const shortCourse: Course = {
 
 const segments = expandCourse(shortCourse);
 
+const stretches = courseKeyStretches(shortCourse);
+
 function start(): CourseRideState {
-  return initCourseRideState(segments, defaultBudgetConfig(250), 83);
+  return initCourseRideState(
+    segments,
+    stretches,
+    defaultBudgetConfig(250),
+    83,
+  );
 }
 
 /** Drive the ride at a steady effort until `predicate` holds or we give up. */
@@ -54,8 +62,10 @@ describe("initCourseRideState", () => {
     expect(start().totalDistanceM).toBe(400);
   });
 
-  it("opens one split per segment instance", () => {
-    expect(start().splits).toHaveLength(2);
+  it("opens one split per key stretch, not per segment", () => {
+    // Two segments, but a flat 400 m course has only the finale worth naming.
+    expect(start().splits).toHaveLength(1);
+    expect(start().splits[0].segmentId).toBe("finale");
   });
 });
 
@@ -75,11 +85,18 @@ describe("courseRideReducer tick", () => {
     expect(state.maxWatts).toBe(300);
   });
 
-  it("credits time to the segment the rider was on when the tick began", () => {
+  it("credits nothing while the rider is on connecting road", () => {
+    // The finale does not begin until 300 m; two ticks get nowhere near it.
     const state = run(start(), 200, 2);
 
-    expect(state.splits[0].elapsedSec).toBe(2);
-    expect(state.splits[1].elapsedSec).toBe(0);
+    expect(state.distanceM).toBeGreaterThan(0);
+    expect(state.splits[0].elapsedSec).toBe(0);
+  });
+
+  it("credits the finale once the rider is inside it", () => {
+    const state = run(start(), 250, 400, (s) => s.distanceM >= 350);
+
+    expect(state.splits[0].elapsedSec).toBeGreaterThan(0);
   });
 
   it("advances the segment index across a boundary", () => {
@@ -145,5 +162,51 @@ describe("courseRideAvgWatts", () => {
 
   it("is zero before the first tick", () => {
     expect(courseRideAvgWatts(start())).toBe(0);
+  });
+});
+
+describe("splits over key stretches", () => {
+  const climbCourse: Course = {
+    id: "course:climb",
+    name: "Climb",
+    description: "",
+    archetype: "climb",
+    source: "catalog",
+    segments: [
+      { id: "s0", name: "Approach", distanceM: 4000, gradePct: 0 },
+      { id: "s1", name: "The climb", distanceM: 4000, gradePct: 6 },
+      { id: "s2", name: "Run-out", distanceM: 2000, gradePct: 0 },
+    ],
+  };
+
+  // The climb runs 4-8 km and the finale starts at 7.5 km, so the climb is cut
+  // back to it: two stretches, `k0-cut` then `finale`.
+  const climbStretches = courseKeyStretches(climbCourse);
+
+  it("opens one split per key stretch instance", () => {
+    const state = initCourseRideState(
+      expandCourse(climbCourse),
+      climbStretches,
+      defaultBudgetConfig(250),
+      83,
+    );
+
+    expect(state.splits.map((s) => s.segmentId)).toEqual(["k0-cut", "finale"]);
+  });
+
+  it("leaves every split empty while the rider is on the approach", () => {
+    let state = initCourseRideState(
+      expandCourse(climbCourse),
+      climbStretches,
+      defaultBudgetConfig(250),
+      83,
+    );
+
+    for (let i = 0; i < 10; i++) {
+      state = courseRideReducer(state, { type: "tick", watts: 200, dt: 1 });
+    }
+
+    expect(state.distanceM).toBeGreaterThan(0);
+    expect(state.splits.every((split) => split.elapsedSec === 0)).toBe(true);
   });
 });
