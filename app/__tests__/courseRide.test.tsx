@@ -75,6 +75,11 @@ const mockSession = (overrides: Record<string, unknown> = {}) => ({
   position: {
     next: { segment: { name: "Back straight", gradePct: 0 }, distanceToM: 140 },
   },
+  stretches: [],
+  lookahead: {
+    stretch: { name: "Climb 2", distanceM: 2400, gradePct: 6.2 },
+    distanceToM: 800,
+  },
   paused: false,
   ended: false,
   completed: false,
@@ -140,13 +145,24 @@ describe("CourseRideScreen", () => {
     expect(view.getByText("22 m")).toBeTruthy();
   });
 
-  it("looks ahead to the next segment", async () => {
+  it("looks ahead to the next key stretch", async () => {
     const view = await renderScreen();
 
     await waitFor(() =>
       expect(view.getByTestId("course-lookahead")).toBeTruthy(),
     );
-    expect(view.getByText(/Back straight/)).toBeTruthy();
+    expect(view.getByText(/Climb 2 — 2.4 km at 6.2% in 0.8 km/)).toBeTruthy();
+  });
+
+  it("says nothing between stretches", async () => {
+    (useCourseSession as jest.Mock).mockReturnValue(
+      mockSession({ lookahead: null }),
+    );
+
+    const view = await renderScreen();
+
+    await waitFor(() => expect(view.getByTestId("course-grade")).toBeTruthy());
+    expect(view.queryByTestId("course-lookahead")).toBeNull();
   });
 
   it("releases ERG on the way in, so the ride is never in ERG", async () => {

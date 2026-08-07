@@ -184,7 +184,7 @@ const CourseRideHud = ({ course }: { course: Course }) => {
     );
   }
 
-  const next = session.position?.next ?? null;
+  const next = session.lookahead;
 
   const terrain =
     terrainView !== "profile" && course.route ? (
@@ -273,8 +273,8 @@ const CourseRideHud = ({ course }: { course: Course }) => {
 
           {next ? (
             <Text testID="course-lookahead" style={styles.lookahead}>
-              {next.segment.name} — {km(next.segment.distanceM)} at{" "}
-              {next.segment.gradePct.toFixed(1)}% in {km(next.distanceToM)}
+              {next.stretch.name} — {km(next.stretch.distanceM)} at{" "}
+              {next.stretch.gradePct.toFixed(1)}% in {km(next.distanceToM)}
             </Text>
           ) : null}
 
