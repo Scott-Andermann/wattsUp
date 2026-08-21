@@ -94,6 +94,7 @@ export function makeRaceRider(overrides: Partial<RaceRider> = {}): RaceRider {
     budget: defaultBudgetConfig(ftp),
     cracked: false,
     attacking: false,
+    gate: null,
     finishTimeSec: null,
     lapTimesSec: [],
     ...overrides,

@@ -46,3 +46,31 @@ describe("deriveTrack", () => {
     expect(() => deriveTrack(open)).toThrow(/does not close/i);
   });
 });
+
+describe("gates", () => {
+  it("converts the authored kph to m/s once, at derive time", () => {
+    const track = deriveTrack(THE_BLOCK);
+    const [t1, t2, t3, t4] = track.corners;
+
+    expect(t1.gateSpeedMps).toBeCloseTo(18 / 3.6, 10);
+    expect(t2.gateSpeedMps).toBeCloseTo(24 / 3.6, 10);
+    expect(t3.gateSpeedMps).toBeCloseTo(48 / 3.6, 10);
+    expect(t4.gateSpeedMps).toBeCloseTo(27 / 3.6, 10);
+  });
+
+  it("carries the authored lead through untouched", () => {
+    const [t1, t2, t3, t4] = deriveTrack(THE_BLOCK).corners;
+    expect([t1.gateLeadM, t2.gateLeadM, t3.gateLeadM, t4.gateLeadM]).toEqual([95, 55, 25, 30]);
+  });
+
+  it("never arms a gate inside the previous corner", () => {
+    // The load-bearing invariant of the whole set: an arm point that reached
+    // back past the previous exit would put two gates on the road at once.
+    const track = deriveTrack(THE_BLOCK);
+    track.corners.forEach((corner, i) => {
+      const armAtM = corner.entryDistanceM - corner.gateLeadM;
+      const previousExitM = i === 0 ? 0 : track.corners[i - 1].exitDistanceM;
+      expect(armAtM).toBeGreaterThan(previousExitM);
+    });
+  });
+});

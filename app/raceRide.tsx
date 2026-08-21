@@ -21,12 +21,14 @@ import {
   updateAhead,
   updateLeader,
 } from "@/components/race/gap";
+import { GateCue } from "@/components/race/GateCue";
 import { RaceDots } from "@/components/race/RaceDots";
 import { RaceHud } from "@/components/race/RaceHud";
 import { RaceMap } from "@/components/race/RaceMap";
 import { RaceWarmup } from "@/components/race/RaceWarmup";
 import { ConfirmExit } from "@/components/ride/ConfirmExit";
 import { HUD, HUD_MONO } from "@/constants/hud";
+import { useGateAudio } from "@/hooks/useGateAudio";
 import { buildRaceCommit } from "@/game/raceCommit";
 import {
   mpsToKph,
@@ -43,6 +45,7 @@ import {
   type RaceSimParameters,
   useRaceSession,
 } from "@/hooks/useRaceSession";
+import { saveSamplesQuietly } from "@/hooks/useRideRecorder";
 import { useTrainer } from "@/hooks/useTrainer";
 import { commitRideOutcome } from "@/services/effortRecords";
 import { getUserProfile } from "@/services/firestore";
@@ -64,8 +67,9 @@ const CONTROLS_HEIGHT = 118;
  * lap/position HUD, and the composed grade written to the trainer through
  * `setDesiredSim`. The reducer does the racing; this screen does the wiring.
  *
- * No braking prompt and no braking-zone indicator, by design. Ending returns
- * to the hub — committing the result is Task 16.
+ * No braking prompt and no braking-zone indicator, by design. Ending commits
+ * the outcome and its samples, then returns to the hub; there is no summary
+ * screen yet.
  */
 export default function RaceRideScreen() {
   const insets = useSafeAreaInsets();
@@ -122,7 +126,18 @@ export default function RaceRideScreen() {
     enabled: !warmingUp,
     onSimParameters,
   });
-  const { state, shelter, pause, resume } = session;
+  const {
+    state,
+    shelter,
+    wallWrite,
+    gateHeld,
+    gateTargetKph,
+    snapshotRecording,
+    pause,
+    resume,
+  } = session;
+
+  useGateAudio({ wallWrite, gateHeld });
 
   useEffect(() => {
     autoConnect();
@@ -141,8 +156,8 @@ export default function RaceRideScreen() {
     void setDesiredSim(FLAT_SIM_PARAMS);
   }, [warmingUp, setDesiredSim]);
 
-  // The checkpoint has no summary yet: ending (completed or abandoned) lands
-  // back on the hub. Committing is Task 16.
+  // `stateRef` keeps the commit effect off `state`, which changes every tick.
+  // Ending — completed or abandoned — commits and lands back on the hub.
   const stateRef = useRef(state);
   stateRef.current = state;
   const committed = useRef(false);
@@ -155,18 +170,26 @@ export default function RaceRideScreen() {
     void (async () => {
       try {
         const rideId = `race-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+        // Taken once, before the commit: the recording is both the ride's
+        // distance and its sample stream, and the two must agree.
+        const recording = snapshotRecording();
         const commit = buildRaceCommit(ended, {
           rideId,
           ftpAtRide: playerFtp,
           endedAtMs: Date.now(),
-          distanceM: 0,
+          distanceM: recording.distanceM,
         });
         await commitRideOutcome(commit);
+
+        // Last and quiet, as on every other ride type: the outcome is already
+        // saved, so a failed sample write must not report the race as lost.
+        // There is no summary screen to surface it on, so it only logs.
+        await saveSamplesQuietly(rideId, recording);
       } finally {
         router.back();
       }
     })();
-  }, [state.status, router, playerFtp]);
+  }, [state.status, router, playerFtp, snapshotRecording]);
 
   const geometry = useMemo(() => trackPolyline(THE_BLOCK), []);
 
@@ -312,6 +335,9 @@ export default function RaceRideScreen() {
               state.phase === "neutral" ? state.neutralRemainingSec : null
             }
           />
+          {gateTargetKph !== null ? (
+            <GateCue targetKph={gateTargetKph} speedKph={mpsToKph(player.speedMps)} />
+          ) : null}
         </View>
       </View>
 

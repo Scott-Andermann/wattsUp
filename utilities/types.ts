@@ -344,9 +344,13 @@ export interface TrackCorner {
   radiusM: number;
   /** Signed: positive right, negative left. */
   turnDeg: number;
-  /** How long the speed ceiling holds. */
+  /** The corner's own length on the distance axis. */
   arcLengthM: number;
   gradePct: number;
+  /** Gate speed in m/s. Authored as kph; converted once, here. */
+  gateSpeedMps: number;
+  /** Road before `entryDistanceM` over which the gate wall is held. */
+  gateLeadM: number;
 }
 
 /** One lap. Laps wrap rather than expand, so there is only ever one of these. */
@@ -594,6 +598,22 @@ export type RaceDifficulty = "easy" | "standard" | "hard";
 // ---------------------------------------------------------------------------
 
 /**
+ * The gate a rider is serving. One at a time, deliberately: a held gate blocks
+ * the next corner from arming, which is what makes "the wall persists past the
+ * corner until met" fall out of the ordering rather than needing its own rule.
+ */
+export interface RiderGate {
+  cornerIndex: number;
+  /** True while the wall is on. Cleared by reaching the gate speed. */
+  held: boolean;
+  /**
+   * Absolute, cumulative distance of the corner exit — not lap-local. Disarming
+   * against an absolute distance is what keeps the rule free of lap-wrap cases.
+   */
+  exitDistanceM: number;
+}
+
+/**
  * One rider. The player and every bot carry the same fields and run the same
  * physics kernel — a bot is a rider with different numbers, which is what makes
  * bot difficulty and player progression the same dial.
@@ -614,6 +634,8 @@ export interface RaceRider {
   /** Latched for the whole race once crossed. No mid-race recovery. */
   cracked: boolean;
   attacking: boolean;
+  /** The speed gate being served, if any. */
+  gate: RiderGate | null;
   finishTimeSec: number | null;
   lapTimesSec: number[];
 }

@@ -36,6 +36,8 @@ export function deriveTrack(authored: AuthoredTrack): Track {
         turnDeg: el.turnDeg,
         arcLengthM: lengthM,
         gradePct: el.pct,
+        gateSpeedMps: el.gateKph / 3.6,
+        gateLeadM: el.leadM,
       });
     }
 

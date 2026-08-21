@@ -28,15 +28,17 @@ describe("elementLengthM", () => {
 
   it("is the arc length for a corner", () => {
     // A 90° arc of radius 8 m is an eighth of a circle of radius 8.
-    expect(elementLengthM({ kind: "corner", r: 8, turnDeg: 90, pct: 0 })).toBeCloseTo(
+    expect(
+      elementLengthM({ kind: "corner", r: 8, turnDeg: 90, pct: 0, gateKph: 20, leadM: 10 })
+    ).toBeCloseTo(
       (Math.PI * 8) / 2,
       6,
     );
   });
 
   it("ignores the sign of the turn", () => {
-    const right = elementLengthM({ kind: "corner", r: 18, turnDeg: 90, pct: 0 });
-    const left = elementLengthM({ kind: "corner", r: 18, turnDeg: -90, pct: 0 });
+    const right = elementLengthM({ kind: "corner", r: 18, turnDeg: 90, pct: 0, gateKph: 20, leadM: 10 });
+    const left = elementLengthM({ kind: "corner", r: 18, turnDeg: -90, pct: 0, gateKph: 20, leadM: 10 });
     expect(left).toBeCloseTo(right, 9);
   });
 });
@@ -133,13 +135,13 @@ describe("validateTrack", () => {
   it("fails a lap that does not close, rather than closing it", () => {
     const track = authored([
       { kind: "straight", m: 100, pct: 0 },
-      { kind: "corner", r: 10, turnDeg: 90, pct: 0 },
+      { kind: "corner", r: 10, turnDeg: 90, pct: 0, gateKph: 20, leadM: 10 },
       { kind: "straight", m: 100, pct: 0 },
-      { kind: "corner", r: 10, turnDeg: 90, pct: 0 },
+      { kind: "corner", r: 10, turnDeg: 90, pct: 0, gateKph: 20, leadM: 10 },
       { kind: "straight", m: 40, pct: 0 },
-      { kind: "corner", r: 10, turnDeg: 90, pct: 0 },
+      { kind: "corner", r: 10, turnDeg: 90, pct: 0, gateKph: 20, leadM: 10 },
       { kind: "straight", m: 100, pct: 0 },
-      { kind: "corner", r: 10, turnDeg: 90, pct: 0 },
+      { kind: "corner", r: 10, turnDeg: 90, pct: 0, gateKph: 20, leadM: 10 },
     ]);
     const geometry = trackPolyline(track);
     const result = validateTrack(track, geometry);
@@ -153,7 +155,7 @@ describe("validateTrack", () => {
   it("fails a lap that does not turn through a full circle", () => {
     const track = authored([
       { kind: "straight", m: 100, pct: 0 },
-      { kind: "corner", r: 10, turnDeg: 90, pct: 0 },
+      { kind: "corner", r: 10, turnDeg: 90, pct: 0, gateKph: 20, leadM: 10 },
       { kind: "straight", m: 100, pct: 0 },
     ]);
     const result = validateTrack(track, trackPolyline(track));
@@ -165,13 +167,13 @@ describe("validateTrack", () => {
   it("fails a lap that does not close in elevation", () => {
     const track = authored([
       { kind: "straight", m: 100, pct: 4 },
-      { kind: "corner", r: 10, turnDeg: 90, pct: 0 },
+      { kind: "corner", r: 10, turnDeg: 90, pct: 0, gateKph: 20, leadM: 10 },
       { kind: "straight", m: 100, pct: 0 },
-      { kind: "corner", r: 10, turnDeg: 90, pct: 0 },
+      { kind: "corner", r: 10, turnDeg: 90, pct: 0, gateKph: 20, leadM: 10 },
       { kind: "straight", m: 100, pct: 0 },
-      { kind: "corner", r: 10, turnDeg: 90, pct: 0 },
+      { kind: "corner", r: 10, turnDeg: 90, pct: 0, gateKph: 20, leadM: 10 },
       { kind: "straight", m: 100, pct: 0 },
-      { kind: "corner", r: 10, turnDeg: 90, pct: 0 },
+      { kind: "corner", r: 10, turnDeg: 90, pct: 0, gateKph: 20, leadM: 10 },
     ]);
     const result = validateTrack(track, trackPolyline(track));
 

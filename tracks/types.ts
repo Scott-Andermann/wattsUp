@@ -12,7 +12,20 @@
  */
 export type TrackElement =
   | { kind: "straight"; m: number; pct: number }
-  | { kind: "corner"; r: number; turnDeg: number; pct: number };
+  | {
+      kind: "corner";
+      r: number;
+      turnDeg: number;
+      pct: number;
+      /** Speed the rider must reach before the resistance wall releases. */
+      gateKph: number;
+      /**
+       * Road before the entry over which the wall is held. The tuning knob:
+       * it alone decides whether a gate is passable at the top of the watt
+       * range. See the spec's tuned table before changing one.
+       */
+      leadM: number;
+    };
 
 /**
  * Distance runs from the start/finish line. The final element ends on the
