@@ -24,6 +24,8 @@ function phaseTitle(phase: RunPhase): string {
       return "Warmup";
     case "room":
       return "Hold";
+    case "draft":
+      return "Draft";
     case "cooldown":
       return "Cooldown";
   }

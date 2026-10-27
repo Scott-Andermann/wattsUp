@@ -764,6 +764,15 @@ export type RunPhase =
       /** Unrounded; the room's score rounds it when the room closes. */
       basePoints: number;
     }
+  | {
+      kind: "draft";
+      /** 1-based index of the room the window leads into. */
+      nextIndex: number;
+      /** Three distinct cards; the first is taken if the window runs out. */
+      offer: RunCardId[];
+      picked: RunCardId | null;
+      remainingSec: number;
+    }
   | { kind: "cooldown" };
 
 export interface RunState {
@@ -789,6 +798,7 @@ export interface RunState {
 
 export type RunAction =
   | { type: "tick"; watts: number; dtSec: number }
+  | { type: "pick"; card: RunCardId } // one per draft window
   | { type: "end" } // rider taps End → the room banks uncleared → cooldown
   | { type: "done" } // rider taps Done in cooldown → status ended
   | { type: "pause" }

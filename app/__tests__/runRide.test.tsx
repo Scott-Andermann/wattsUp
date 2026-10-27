@@ -6,6 +6,8 @@ import { Alert, type AlertButton } from "react-native";
 import RunRideScreen from "@/app/runRide";
 import {
   COOLDOWN_GRADE_PCT,
+  DRAFT_GRADE_PCT,
+  DRAFT_WINDOW_SEC,
   MAIN_ROOM_COUNT,
   WARMUP_GRADE_PCT,
   WARMUP_SEC,
@@ -84,6 +86,9 @@ async function advance(seconds: number, chunk = 30) {
   }
 }
 
+/** The main run: six rooms ridden in full, a draft window between each. */
+const MAIN_RUN_SEC = MAIN_ROOM_COUNT * HOLD_SEC + (MAIN_ROOM_COUNT - 1) * DRAFT_WINDOW_SEC;
+
 /** Grades written so far, in order. */
 const gradesWritten = () => mockSetSimGrade.mock.calls.map(([g]) => g);
 
@@ -110,18 +115,27 @@ describe("run ride screen", () => {
     expect(gradesWritten()).toEqual([WARMUP_GRADE_PCT]);
   });
 
-  it("writes the Hold grade once across the six rooms, then the cooldown grade", async () => {
+  it("writes each grade once as the phase changes, through to the cooldown", async () => {
     const { view } = renderScreen();
     await view;
 
     await advance(WARMUP_SEC);
     expect(gradesWritten()).toEqual([WARMUP_GRADE_PCT, HOLD_GRADE_PCT]);
 
-    await advance(MAIN_ROOM_COUNT * HOLD_SEC - 1);
+    await advance(HOLD_SEC - 1);
     expect(gradesWritten()).toEqual([WARMUP_GRADE_PCT, HOLD_GRADE_PCT]);
 
     await advance(1);
-    expect(gradesWritten()).toEqual([WARMUP_GRADE_PCT, HOLD_GRADE_PCT, COOLDOWN_GRADE_PCT]);
+    expect(gradesWritten()).toEqual([WARMUP_GRADE_PCT, HOLD_GRADE_PCT, DRAFT_GRADE_PCT]);
+
+    await advance(MAIN_RUN_SEC - HOLD_SEC);
+    const roomThenDraft = [HOLD_GRADE_PCT, DRAFT_GRADE_PCT];
+    expect(gradesWritten()).toEqual([
+      WARMUP_GRADE_PCT,
+      ...Array.from({ length: MAIN_ROOM_COUNT - 1 }, () => roomThenDraft).flat(),
+      HOLD_GRADE_PCT,
+      COOLDOWN_GRADE_PCT,
+    ]);
   });
 
   it("writes nothing while disconnected and reasserts the command on reconnect", async () => {
@@ -173,7 +187,7 @@ describe("run ride screen", () => {
     await view;
     expect(screen.queryByLabelText("Done")).toBeNull();
 
-    await advance(WARMUP_SEC + MAIN_ROOM_COUNT * HOLD_SEC);
+    await advance(WARMUP_SEC + MAIN_RUN_SEC);
     expect(screen.getByText("Cooldown")).toBeTruthy();
 
     await fireEvent.press(screen.getByLabelText("Done"));

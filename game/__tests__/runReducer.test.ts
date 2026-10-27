@@ -1,5 +1,8 @@
+import { offerCards } from "@/game/runCards";
 import {
   COOLDOWN_GRADE_PCT,
+  DRAFT_GRADE_PCT,
+  DRAFT_WINDOW_SEC,
   MAIN_ROOM_COUNT,
   WARMUP_GRADE_PCT,
   WARMUP_SEC,
@@ -24,8 +27,13 @@ function atRoomStart(): RunState {
   return rideRun(makeRunState(), 0, WARMUP_SEC);
 }
 
-/** Every room of the main run, ridden in band. */
-const MAIN_RUN_SEC = MAIN_ROOM_COUNT * HOLD_SEC;
+/** Every room of the main run ridden in full, with a draft window between each. */
+const MAIN_RUN_SEC = MAIN_ROOM_COUNT * HOLD_SEC + (MAIN_ROOM_COUNT - 1) * DRAFT_WINDOW_SEC;
+
+/** A state at the first second of the draft window after room 1. */
+function atFirstDraft(): RunState {
+  return rideRun(atRoomStart(), IN_BAND, HOLD_SEC);
+}
 
 describe("run format constants", () => {
   it("pins the warmup and cooldown", () => {
@@ -36,6 +44,11 @@ describe("run format constants", () => {
 
   it("pins the main run at six rooms", () => {
     expect(MAIN_ROOM_COUNT).toBe(6);
+  });
+
+  it("pins the draft window at 90 s of flat road", () => {
+    expect(DRAFT_WINDOW_SEC).toBe(90);
+    expect(DRAFT_GRADE_PCT).toBe(0);
   });
 });
 
@@ -114,31 +127,25 @@ describe("Hold room", () => {
     expect(state.score).toBe(150);
   });
 
-  it("closes as cleared once it reaches its duration, and the next room opens", () => {
+  it("closes as cleared once it reaches its duration, and a draft window opens", () => {
     const state = rideRun(atRoomStart(), IN_BAND, HOLD_SEC);
     expect(state.rooms).toEqual([
       { index: 1, kind: "hold", basePoints: HOLD_SEC, score: HOLD_SEC, cleared: true },
     ]);
     expect(state.phase).toEqual({
-      kind: "room",
-      index: 2,
-      roomKind: "hold",
-      elapsedSec: 0,
-      basePoints: 0,
+      kind: "draft",
+      nextIndex: 2,
+      offer: offerCards(1, 0),
+      picked: null,
+      remainingSec: DRAFT_WINDOW_SEC,
     });
     expect(state.status).toBe("running");
   });
 
-  it("carries a tick that straddles the room's end into the next room", () => {
+  it("carries a tick that straddles the room's end into the draft window", () => {
     const nearEnd = rideRun(atRoomStart(), IN_BAND, HOLD_SEC - 1);
     const state = runReducer(nearEnd, { type: "tick", watts: IN_BAND, dtSec: 1.5 });
-    expect(state.phase).toEqual({
-      kind: "room",
-      index: 2,
-      roomKind: "hold",
-      elapsedSec: 0.5,
-      basePoints: 0.5,
-    });
+    expect(state.phase).toMatchObject({ kind: "draft", remainingSec: DRAFT_WINDOW_SEC - 0.5 });
     expect(state.score).toBe(HOLD_SEC);
   });
 
@@ -168,7 +175,7 @@ describe("Hold room", () => {
 });
 
 describe("main run", () => {
-  it("is six Hold rooms back to back", () => {
+  it("is six Hold rooms with a draft window between each", () => {
     const state = rideRun(atRoomStart(), IN_BAND, MAIN_RUN_SEC - 1);
     expect(state.rooms.map((r) => r.index)).toEqual([1, 2, 3, 4, 5]);
     expect(state.rooms.every((r) => r.kind === "hold")).toBe(true);
@@ -193,9 +200,11 @@ describe("main run", () => {
   it("scores the run as the sum of its room scores", () => {
     // Rooms 1–6 ridden in band for 240, 200, 160, 120, 80 and 40 s.
     let state = atRoomStart();
+    // Seed 1's windows auto-pick no card that scores a Hold.
     for (let i = 0; i < MAIN_ROOM_COUNT; i++) {
       state = rideRun(state, IN_BAND, HOLD_SEC - 40 * i);
       state = rideRun(state, BELOW_BAND, 40 * i);
+      if (i < MAIN_ROOM_COUNT - 1) state = rideRun(state, 0, DRAFT_WINDOW_SEC);
     }
     expect(state.rooms.map((r) => r.score)).toEqual([240, 200, 160, 120, 80, 40]);
     expect(state.score).toBe(840);
@@ -203,9 +212,107 @@ describe("main run", () => {
   });
 });
 
+describe("draft window", () => {
+  /** Seed 1's first offer: Metronome is offered, but not first. */
+  const FIRST_OFFER = offerCards(1, 0);
+
+  it("does not come before room 1", () => {
+    const state = rideRun(makeRunState(), 0, WARMUP_SEC);
+    expect(state.phase).toMatchObject({ kind: "room", index: 1 });
+  });
+
+  it("offers the seeded cards for its draft index, room 2's window being draft 0", () => {
+    expect(FIRST_OFFER).toContain("metronome");
+    expect(FIRST_OFFER[0]).not.toBe("metronome");
+    const second = rideRun(rideRun(atFirstDraft(), 0, DRAFT_WINDOW_SEC), IN_BAND, HOLD_SEC);
+    expect(second.phase).toMatchObject({ kind: "draft", nextIndex: 3, offer: offerCards(1, 1) });
+  });
+
+  it("deals a different offer for a different seed", () => {
+    const other = rideRun(rideRun(makeRunState({ seed: 2 }), IN_BAND, WARMUP_SEC), IN_BAND, HOLD_SEC);
+    expect(other.phase).toMatchObject({ kind: "draft", offer: offerCards(2, 0) });
+    expect(offerCards(2, 0)).not.toEqual(FIRST_OFFER);
+  });
+
+  it("earns nothing and counts down while ridden", () => {
+    const state = rideRun(atFirstDraft(), IN_BAND, 30);
+    expect(state.phase).toMatchObject({ kind: "draft", remainingSec: DRAFT_WINDOW_SEC - 30 });
+    expect(state.score).toBe(HOLD_SEC);
+    expect(state.elapsedSec).toBe(WARMUP_SEC + HOLD_SEC + 30);
+  });
+
+  it("gives way to the next room after exactly DRAFT_WINDOW_SEC", () => {
+    const almost = rideRun(atFirstDraft(), 0, DRAFT_WINDOW_SEC - 1);
+    expect(almost.phase.kind).toBe("draft");
+
+    const state = rideRun(almost, 0, 1);
+    expect(state.phase).toEqual({
+      kind: "room",
+      index: 2,
+      roomKind: "hold",
+      elapsedSec: 0,
+      basePoints: 0,
+    });
+  });
+
+  it("carries a tick that straddles its end into the room", () => {
+    const almost = rideRun(atFirstDraft(), 0, DRAFT_WINDOW_SEC - 1);
+    const state = runReducer(almost, { type: "tick", watts: IN_BAND, dtSec: 1.5 });
+    expect(state.phase).toMatchObject({ kind: "room", index: 2, elapsedSec: 0.5, basePoints: 0.5 });
+  });
+
+  it("takes one tapped card from the offer", () => {
+    const state = runReducer(atFirstDraft(), { type: "pick", card: "metronome" });
+    expect(state.phase).toMatchObject({ kind: "draft", picked: "metronome" });
+    expect(state.cards).toEqual([{ id: "metronome", consumed: false }]);
+  });
+
+  it("accepts a pick once", () => {
+    const picked = runReducer(atFirstDraft(), { type: "pick", card: "metronome" });
+    expect(runReducer(picked, { type: "pick", card: FIRST_OFFER[0] })).toBe(picked);
+  });
+
+  it("ignores a card that was not offered", () => {
+    const notOffered = offerCards(1, 1).find((id) => !FIRST_OFFER.includes(id));
+    const draft = atFirstDraft();
+    expect(notOffered).toBeDefined();
+    expect(runReducer(draft, { type: "pick", card: notOffered! })).toBe(draft);
+  });
+
+  it("ignores a pick outside a draft window", () => {
+    const room = atRoomStart();
+    expect(runReducer(room, { type: "pick", card: "metronome" })).toBe(room);
+  });
+
+  it("keeps a tapped card when the window runs out", () => {
+    const picked = runReducer(atFirstDraft(), { type: "pick", card: "metronome" });
+    const state = rideRun(picked, 0, DRAFT_WINDOW_SEC);
+    expect(state.cards).toEqual([{ id: "metronome", consumed: false }]);
+  });
+
+  it("takes the first offered card when the window runs out untapped", () => {
+    const state = rideRun(atFirstDraft(), 0, DRAFT_WINDOW_SEC);
+    expect(state.cards).toEqual([{ id: FIRST_OFFER[0], consumed: false }]);
+  });
+
+  it("scores the next room with the picked card: Metronome takes a Hold to 720", () => {
+    const picked = runReducer(atFirstDraft(), { type: "pick", card: "metronome" });
+    const state = rideRun(rideRun(picked, 0, DRAFT_WINDOW_SEC), IN_BAND, HOLD_SEC);
+    expect(state.rooms[1]).toMatchObject({ index: 2, basePoints: 240, score: 720 });
+    expect(state.rooms[0].score).toBe(240);
+  });
+
+  it("comes five times in the main run, with none after room 6", () => {
+    const state = rideRun(atRoomStart(), IN_BAND, MAIN_RUN_SEC);
+    expect(state.phase).toEqual({ kind: "cooldown" });
+    expect(state.cards).toHaveLength(MAIN_ROOM_COUNT - 1);
+    expect(state.elapsedSec).toBe(WARMUP_SEC + MAIN_ROOM_COUNT * HOLD_SEC + 5 * DRAFT_WINDOW_SEC);
+  });
+});
+
 describe("end", () => {
   it("banks the room's points so far, uncleared, and goes to cooldown", () => {
-    const mid = rideRun(rideRun(atRoomStart(), IN_BAND, HOLD_SEC), IN_BAND, 90);
+    const mid = rideRun(rideRun(atFirstDraft(), 0, DRAFT_WINDOW_SEC), IN_BAND, 90);
     const state = runReducer(mid, { type: "end" });
     expect(state.rooms[1]).toEqual({
       index: 2,
@@ -234,6 +341,13 @@ describe("end", () => {
     expect(state.scoreAtFinish).toBeNull();
   });
 
+  it("from a draft window goes to cooldown and banks no room", () => {
+    const state = runReducer(atFirstDraft(), { type: "end" });
+    expect(state.rooms).toHaveLength(1);
+    expect(state.phase).toEqual({ kind: "cooldown" });
+    expect(state.endCause).toBe("rider-ended");
+  });
+
   it("is ignored in the cooldown", () => {
     const cooled = rideRun(atRoomStart(), IN_BAND, MAIN_RUN_SEC);
     expect(runReducer(cooled, { type: "end" })).toBe(cooled);
@@ -246,7 +360,7 @@ describe("cooldown", () => {
   it("keeps counting ride time but earns nothing", () => {
     const state = rideRun(cooled(), IN_BAND, 30);
     expect(state.elapsedSec).toBe(WARMUP_SEC + MAIN_RUN_SEC + 30);
-    expect(state.score).toBe(MAIN_RUN_SEC);
+    expect(state.score).toBe(MAIN_ROOM_COUNT * HOLD_SEC);
   });
 
   it("ends the ride on Done", () => {
@@ -311,6 +425,11 @@ describe("phaseRemainingSec", () => {
     expect(phaseRemainingSec(rideRun(atRoomStart(), 0, 40))).toBe(200);
   });
 
+  it("counts the draft window down from DRAFT_WINDOW_SEC", () => {
+    expect(phaseRemainingSec(atFirstDraft())).toBe(DRAFT_WINDOW_SEC);
+    expect(phaseRemainingSec(rideRun(atFirstDraft(), 0, 20))).toBe(70);
+  });
+
   it("is null in the cooldown, which lasts until Done", () => {
     expect(phaseRemainingSec(rideRun(atRoomStart(), 0, MAIN_RUN_SEC))).toBeNull();
   });
@@ -323,6 +442,10 @@ describe("trainerCommand", () => {
 
   it("is the Hold grade in the Hold room", () => {
     expect(trainerCommand(atRoomStart())).toEqual({ mode: "sim", gradePct: HOLD_GRADE_PCT });
+  });
+
+  it("is sim DRAFT_GRADE_PCT in a draft window", () => {
+    expect(trainerCommand(atFirstDraft())).toEqual({ mode: "sim", gradePct: DRAFT_GRADE_PCT });
   });
 
   it("is sim COOLDOWN_GRADE_PCT in the cooldown", () => {
