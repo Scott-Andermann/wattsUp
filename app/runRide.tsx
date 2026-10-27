@@ -8,6 +8,7 @@ import { MockTrainerOverlay } from "@/components/devices/MockTrainerOverlay";
 import { TrainerStatus } from "@/components/ride/TrainerStatus";
 import { RunHud } from "@/components/run/RunHud";
 import { HUD, HUD_MONO } from "@/constants/hud";
+import { totalMassKg } from "@/game/coursePhysics";
 import { DEFAULT_FTP } from "@/game/defaultWorkout";
 import { holdBandWatts } from "@/game/runRooms";
 import { phaseRemainingSec } from "@/game/runReducer";
@@ -16,14 +17,16 @@ import { useRideKeepAwake } from "@/hooks/useRideKeepAwake";
 import { useRunSession } from "@/hooks/useRunSession";
 import { useTrainer } from "@/hooks/useTrainer";
 import { getUserProfile } from "@/services/firestore";
-import type { RunPhase } from "@/utilities/types";
+import type { RunPhase, RunRoomKind } from "@/utilities/types";
+
+const ROOM_TITLES: Record<RunRoomKind, string> = { hold: "Hold", climb: "Climb" };
 
 function phaseTitle(phase: RunPhase): string {
   switch (phase.kind) {
     case "warmup":
       return "Warmup";
     case "room":
-      return "Hold";
+      return ROOM_TITLES[phase.roomKind];
     case "cooldown":
       return "Cooldown";
   }
@@ -45,6 +48,7 @@ export default function RunRideScreen() {
   });
   // Frozen at the first render by the session, like every other ride type.
   const ftp = profile?.ftp && profile.ftp > 0 ? profile.ftp : DEFAULT_FTP;
+  const massKg = totalMassKg(profile?.weight);
 
   const {
     supported,
@@ -57,7 +61,7 @@ export default function RunRideScreen() {
     releaseSim,
   } = useTrainer();
 
-  const { state, command, end, done, pause, resume } = useRunSession(lastTick, { ftp });
+  const { state, command, end, done, pause, resume } = useRunSession(lastTick, { ftp, massKg });
   const ended = state.status === "ended";
   const connected = status === "connected";
 
@@ -94,6 +98,7 @@ export default function RunRideScreen() {
   const fresh = useFreshTick(lastTick);
   const { phase } = state;
   const inRoom = phase.kind === "room";
+  const inHold = inRoom && phase.roomKind === "hold";
   const cooling = phase.kind === "cooldown";
 
   const deviceLabel = !supported
@@ -131,7 +136,7 @@ export default function RunRideScreen() {
           title={phaseTitle(phase)}
           remainingSec={phaseRemainingSec(state)}
           watts={fresh.watts}
-          band={inRoom ? holdBandWatts({ ftp: state.ftp }) : null}
+          band={inHold ? holdBandWatts({ ftp: state.ftp }) : null}
           roomPoints={inRoom ? phase.basePoints : null}
           score={state.score}
         />

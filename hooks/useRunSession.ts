@@ -7,6 +7,8 @@ import type { RunState, SensorTick, TrainerCommand } from "@/utilities/types";
 export interface UseRunSessionOptions {
   /** Frozen at the first render, like every other ride session. */
   ftp: number;
+  /** Rider plus bike; frozen with FTP. */
+  massKg: number;
 }
 
 export interface RunSession {
@@ -28,8 +30,8 @@ export function useRunSession(
   lastTick: SensorTick | null,
   opts: UseRunSessionOptions,
 ): RunSession {
-  const [state, dispatch] = useReducer(runReducer, opts.ftp, (ftp) =>
-    initRunState({ seed: Date.now() % 2 ** 31, ftp }),
+  const [state, dispatch] = useReducer(runReducer, opts, ({ ftp, massKg }) =>
+    initRunState({ seed: Date.now() % 2 ** 31, ftp, massKg }),
   );
 
   useRideClock(lastTick, state.status !== "ended", (tick, dt) => {

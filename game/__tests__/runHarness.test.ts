@@ -1,13 +1,29 @@
 import { MAIN_ROOM_COUNT, WARMUP_SEC } from "@/game/runFormat";
 import { competentRunWatts, EASY_SPIN_PCT, simulateRun } from "@/game/runHarness";
-import { HOLD_SEC } from "@/game/runRooms";
-import { FTP, makeRunState, rideRun } from "@/game/testing/helpers";
+import { CLIMB_PAR_PCT, climbParSpeedMps, HOLD_SEC } from "@/game/runRooms";
+import { FTP, MASS_KG, makeRunState, rideRun } from "@/game/testing/helpers";
 
 describe("competentRunWatts", () => {
   it("rides a Hold room at the middle of its band", () => {
     const inRoom = rideRun(makeRunState(), 0, WARMUP_SEC);
     // FTP 250, band 88–94 %.
     expect(competentRunWatts(inRoom)).toBe(227.5);
+  });
+
+  it("rides a Climb at par", () => {
+    const inClimb = makeRunState({
+      phase: {
+        kind: "room",
+        index: 1,
+        roomKind: "climb",
+        elapsedSec: 0,
+        basePoints: 0,
+        speedMps: climbParSpeedMps({ ftp: FTP, massKg: MASS_KG }),
+      },
+    });
+    // FTP 250 at 90 %.
+    expect(competentRunWatts(inClimb)).toBe(225);
+    expect(competentRunWatts(inClimb)).toBe(FTP * CLIMB_PAR_PCT);
   });
 
   it("spins easy outside a room", () => {
@@ -18,7 +34,7 @@ describe("competentRunWatts", () => {
 
 describe("simulateRun", () => {
   it("takes a competent rider to the finish with all six rooms cleared", () => {
-    const state = simulateRun({ seed: 1, ftp: FTP });
+    const state = simulateRun({ seed: 1, ftp: FTP, massKg: MASS_KG });
 
     expect(state.phase).toEqual({ kind: "cooldown" });
     expect(state.rooms).toHaveLength(MAIN_ROOM_COUNT);
@@ -29,7 +45,7 @@ describe("simulateRun", () => {
   });
 
   it("rides whatever watts it is given", () => {
-    const state = simulateRun({ seed: 1, ftp: FTP, watts: () => 0 });
+    const state = simulateRun({ seed: 1, ftp: FTP, massKg: MASS_KG, watts: () => 0 });
 
     expect(state.scoreAtFinish).toBe(0);
   });

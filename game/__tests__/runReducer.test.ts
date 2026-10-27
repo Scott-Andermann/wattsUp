@@ -4,14 +4,22 @@ import {
   WARMUP_GRADE_PCT,
   WARMUP_SEC,
 } from "@/game/runFormat";
-import { HOLD_BAND_PCT, HOLD_GRADE_PCT, HOLD_SEC } from "@/game/runRooms";
+import {
+  CLIMB_GRADE_PCT,
+  CLIMB_PAR_PCT,
+  CLIMB_SEC,
+  climbParSpeedMps,
+  HOLD_BAND_PCT,
+  HOLD_GRADE_PCT,
+  HOLD_SEC,
+} from "@/game/runRooms";
 import {
   initRunState,
   phaseRemainingSec,
   runReducer,
   trainerCommand,
 } from "@/game/runReducer";
-import { FTP, makeRunState, rideRun } from "@/game/testing/helpers";
+import { FTP, MASS_KG, makeRunState, rideRun } from "@/game/testing/helpers";
 import type { RunState } from "@/utilities/types";
 
 /** Inside the Hold band at FTP 250: 220–235 W. */
@@ -41,10 +49,11 @@ describe("run format constants", () => {
 
 describe("initRunState", () => {
   it("starts running in a fresh warmup with no score", () => {
-    const state = initRunState({ seed: 7, ftp: FTP });
+    const state = initRunState({ seed: 7, ftp: FTP, massKg: MASS_KG });
     expect(state).toEqual({
       seed: 7,
       ftp: FTP,
+      massKg: MASS_KG,
       status: "running",
       paused: false,
       phase: { kind: "warmup", elapsedSec: 0 },
@@ -70,6 +79,7 @@ describe("warmup", () => {
       roomKind: "hold",
       elapsedSec: 0,
       basePoints: 0,
+      speedMps: 0,
     });
     expect(done.elapsedSec).toBe(WARMUP_SEC);
   });
@@ -91,6 +101,7 @@ describe("warmup", () => {
       roomKind: "hold",
       elapsedSec: 0.5,
       basePoints: 0.5,
+      speedMps: 0,
     });
   });
 });
@@ -124,6 +135,7 @@ describe("Hold room", () => {
       roomKind: "hold",
       elapsedSec: 0,
       basePoints: 0,
+      speedMps: 0,
     });
     expect(state.status).toBe("running");
   });
@@ -137,6 +149,7 @@ describe("Hold room", () => {
       roomKind: "hold",
       elapsedSec: 0.5,
       basePoints: 0.5,
+      speedMps: 0,
     });
     expect(state.score).toBe(HOLD_SEC);
   });
@@ -156,6 +169,48 @@ describe("Hold room", () => {
     });
     // 239 in band, the last second out.
     expect(state.score).toBe(239);
+  });
+});
+
+describe("Climb room", () => {
+  const ctx = { ftp: FTP, massKg: MASS_KG };
+  const par = climbParSpeedMps(ctx);
+  const PAR_WATTS = FTP * CLIMB_PAR_PCT;
+
+  /** The first second of a Climb as room 1, opening at par. */
+  function atClimbStart(): RunState {
+    return makeRunState({
+      phase: {
+        kind: "room",
+        index: 1,
+        roomKind: "climb",
+        elapsedSec: 0,
+        basePoints: 0,
+        speedMps: par,
+      },
+    });
+  }
+
+  it("holds the climb grade", () => {
+    expect(trainerCommand(atClimbStart())).toEqual({ mode: "sim", gradePct: CLIMB_GRADE_PCT });
+  });
+
+  it("ridden at par watts throughout scores CLIMB_SEC", () => {
+    const state = rideRun(atClimbStart(), PAR_WATTS, CLIMB_SEC);
+    expect(state.rooms[0]).toMatchObject({ index: 1, kind: "climb", score: 240, cleared: true });
+    expect(state.rooms[0].score).toBe(CLIMB_SEC);
+  });
+
+  it("pays more for going faster than par", () => {
+    const state = rideRun(atClimbStart(), FTP * 1.2, CLIMB_SEC);
+    expect(state.rooms[0].score).toBeGreaterThan(CLIMB_SEC);
+  });
+
+  it("carries virtual speed through the room off the rider's watts", () => {
+    const state = rideRun(atClimbStart(), 0, 5);
+    if (state.phase.kind !== "room") throw new Error("expected a room");
+    expect(state.phase.speedMps).toBeLessThan(par);
+    expect(state.phase.basePoints).toBeLessThan(5);
   });
 });
 
@@ -278,7 +333,7 @@ describe("purity", () => {
   it("produces deep-equal state from the same seed and tick stream", () => {
     const stream = [100, 230, 230, 250, 0, 225, 300, 230];
     const play = () => {
-      let state = initRunState({ seed: 42, ftp: FTP });
+      let state = initRunState({ seed: 42, ftp: FTP, massKg: MASS_KG });
       for (let i = 0; i < 500; i++) {
         state = runReducer(state, {
           type: "tick",

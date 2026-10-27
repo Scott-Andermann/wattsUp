@@ -5,6 +5,7 @@ import { useRunSession } from "@/hooks/useRunSession";
 import type { SensorTick } from "@/utilities/types";
 
 const tick = (watts: number) => ({ watts }) as SensorTick;
+const OPTS = { ftp: 250, massKg: 78 };
 
 /** One clock second per act, so every tick lands in its own render. */
 async function advance(seconds: number) {
@@ -26,36 +27,37 @@ afterEach(() => {
 
 describe("useRunSession", () => {
   it("starts in the warmup holding the warmup grade", async () => {
-    const { result } = await renderHook(() => useRunSession(tick(150), { ftp: 250 }));
+    const { result } = await renderHook(() => useRunSession(tick(150), OPTS));
 
     expect(result.current.state.phase).toEqual({ kind: "warmup", elapsedSec: 0 });
     expect(result.current.command).toEqual({ mode: "sim", gradePct: WARMUP_GRADE_PCT });
   });
 
   it("advances the run off the ride clock", async () => {
-    const { result } = await renderHook(() => useRunSession(tick(150), { ftp: 250 }));
+    const { result } = await renderHook(() => useRunSession(tick(150), OPTS));
 
     await advance(3);
 
     expect(result.current.state.elapsedSec).toBe(3);
   });
 
-  it("freezes FTP and seed at the first render", async () => {
+  it("freezes FTP, mass and seed at the first render", async () => {
     const { result, rerender } = await renderHook(
-      ({ ftp }: { ftp: number }) => useRunSession(tick(150), { ftp }),
-      { initialProps: { ftp: 200 } },
+      (opts: { ftp: number; massKg: number }) => useRunSession(tick(150), opts),
+      { initialProps: { ftp: 200, massKg: 70 } },
     );
     const seed = result.current.state.seed;
 
     jest.setSystemTime(9_000_000);
-    await rerender({ ftp: 300 });
+    await rerender({ ftp: 300, massKg: 90 });
 
     expect(result.current.state.ftp).toBe(200);
+    expect(result.current.state.massKg).toBe(70);
     expect(result.current.state.seed).toBe(seed);
   });
 
   it("stops the clock while paused and counts the pause", async () => {
-    const { result } = await renderHook(() => useRunSession(tick(150), { ftp: 250 }));
+    const { result } = await renderHook(() => useRunSession(tick(150), OPTS));
 
     await advance(1);
     await act(async () => {
@@ -75,7 +77,7 @@ describe("useRunSession", () => {
   });
 
   it("ignores Done outside the cooldown", async () => {
-    const { result } = await renderHook(() => useRunSession(tick(150), { ftp: 250 }));
+    const { result } = await renderHook(() => useRunSession(tick(150), OPTS));
 
     await act(async () => {
       result.current.done();
@@ -85,7 +87,7 @@ describe("useRunSession", () => {
   });
 
   it("ends the run into the cooldown on End", async () => {
-    const { result } = await renderHook(() => useRunSession(tick(150), { ftp: 250 }));
+    const { result } = await renderHook(() => useRunSession(tick(150), OPTS));
 
     await act(async () => {
       result.current.end();

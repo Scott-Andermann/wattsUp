@@ -722,7 +722,7 @@ export interface RaceResult {
 // Roguelike run: ride-time state. The run screen and HUD read these.
 // ---------------------------------------------------------------------------
 
-export type RunRoomKind = "hold";
+export type RunRoomKind = "hold" | "climb";
 
 /** What the trainer should hold right now. The screen writes it on change. */
 export type TrainerCommand = { mode: "sim"; gradePct: number };
@@ -749,12 +749,16 @@ export type RunPhase =
       elapsedSec: number;
       /** Unrounded; the room's score rounds it when the room closes. */
       basePoints: number;
+      /** Virtual speed; it moves only in a Climb, which opens at par. 0 elsewhere. */
+      speedMps: number;
     }
   | { kind: "cooldown" };
 
 export interface RunState {
   seed: number;
   ftp: number;
+  /** Rider plus bike, for virtual speed. */
+  massKg: number;
   status: "running" | "ended";
   paused: boolean;
   phase: RunPhase;

@@ -1,11 +1,25 @@
+import { advanceVirtualSpeed } from "@/game/coursePhysics";
 import {
   COOLDOWN_GRADE_PCT,
   MAIN_ROOM_COUNT,
   WARMUP_GRADE_PCT,
   WARMUP_SEC,
 } from "@/game/runFormat";
-import { accruePoints, roomCommand, roomDurationSec } from "@/game/runRooms";
-import type { RunAction, RunPhase, RunState, TrainerCommand } from "@/utilities/types";
+import {
+  accruePoints,
+  CLIMB_GRADE_PCT,
+  climbParSpeedMps,
+  roomCommand,
+  type RoomContext,
+  roomDurationSec,
+} from "@/game/runRooms";
+import type {
+  RunAction,
+  RunPhase,
+  RunRoomKind,
+  RunState,
+  TrainerCommand,
+} from "@/utilities/types";
 
 type RoomPhase = Extract<RunPhase, { kind: "room" }>;
 
@@ -13,10 +27,11 @@ type RoomPhase = Extract<RunPhase, { kind: "room" }>;
  * A run: warmup, then MAIN_ROOM_COUNT rooms back to back to the finish, then a
  * cooldown that lasts until the rider taps Done. Pure and seeded, so a seed and a tick stream replay the same run.
  */
-export function initRunState(input: { seed: number; ftp: number }): RunState {
+export function initRunState(input: { seed: number; ftp: number; massKg: number }): RunState {
   return {
     seed: input.seed,
     ftp: input.ftp,
+    massKg: input.massKg,
     status: "running",
     paused: false,
     phase: { kind: "warmup", elapsedSec: 0 },
@@ -53,7 +68,7 @@ export function trainerCommand(state: RunState): TrainerCommand {
     case "warmup":
       return { mode: "sim", gradePct: WARMUP_GRADE_PCT };
     case "room":
-      return roomCommand(phase.roomKind, phase.elapsedSec, { ftp: state.ftp });
+      return roomCommand(phase.roomKind, phase.elapsedSec, roomContext(state));
     case "cooldown":
       return { mode: "sim", gradePct: COOLDOWN_GRADE_PCT };
   }
@@ -72,8 +87,26 @@ export function phaseRemainingSec(state: RunState): number | null {
   }
 }
 
-function startRoom(index: number): RunPhase {
-  return { kind: "room", index, roomKind: "hold", elapsedSec: 0, basePoints: 0 };
+function roomContext(state: RunState): RoomContext {
+  return { ftp: state.ftp, massKg: state.massKg };
+}
+
+/** A Climb opens at par, as if the rider rolled into it at a steady effort. */
+function startRoom(state: RunState, index: number, roomKind: RunRoomKind): RunPhase {
+  const speedMps = roomKind === "climb" ? climbParSpeedMps(roomContext(state)) : 0;
+  return { kind: "room", index, roomKind, elapsedSec: 0, basePoints: 0, speedMps };
+}
+
+/** Virtual speed after `dtSec`; it moves only on a Climb. */
+function nextSpeedMps(state: RunState, room: RoomPhase, watts: number, dtSec: number): number {
+  if (room.roomKind !== "climb") return room.speedMps;
+  return advanceVirtualSpeed({
+    watts,
+    gradePct: CLIMB_GRADE_PCT,
+    massKg: state.massKg,
+    speedMps: room.speedMps,
+    dt: dtSec,
+  });
 }
 
 /** Appends the room's result and adds its score to the run's. */
@@ -102,7 +135,9 @@ function end(state: RunState): RunState {
 
 /** After a room closes: the next room, or past the finish into cooldown. */
 function afterRoom(state: RunState, closedIndex: number): RunState {
-  if (closedIndex < MAIN_ROOM_COUNT) return { ...state, phase: startRoom(closedIndex + 1) };
+  if (closedIndex < MAIN_ROOM_COUNT) {
+    return { ...state, phase: startRoom(state, closedIndex + 1, "hold") };
+  }
   return { ...state, scoreAtFinish: state.score, phase: { kind: "cooldown" } };
 }
 
@@ -123,22 +158,24 @@ function tick(state: RunState, watts: number, dtSec: number): RunState {
       if (step < remaining) {
         return { ...advanced, phase: { ...phase, elapsedSec: phase.elapsedSec + step } };
       }
-      return tick({ ...advanced, phase: startRoom(1) }, watts, dtSec - step);
+      return tick({ ...advanced, phase: startRoom(advanced, 1, "hold") }, watts, dtSec - step);
     }
 
     case "room": {
       const remaining = roomDurationSec(phase.roomKind) - phase.elapsedSec;
       const step = Math.min(dtSec, remaining);
+      const speedMps = nextSpeedMps(state, phase, watts, step);
       const basePoints =
-        phase.basePoints + accruePoints(phase.roomKind, watts, step, { ftp: state.ftp });
+        phase.basePoints +
+        accruePoints(phase.roomKind, watts, step, speedMps, roomContext(state));
       const advanced = { ...state, elapsedSec: state.elapsedSec + step };
       if (step < remaining) {
         return {
           ...advanced,
-          phase: { ...phase, elapsedSec: phase.elapsedSec + step, basePoints },
+          phase: { ...phase, elapsedSec: phase.elapsedSec + step, basePoints, speedMps },
         };
       }
-      const closed = bankRoom(advanced, { ...phase, basePoints }, true);
+      const closed = bankRoom(advanced, { ...phase, basePoints, speedMps }, true);
       return tick(afterRoom(closed, phase.index), watts, dtSec - step);
     }
 
