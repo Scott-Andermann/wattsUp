@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useReducer, useRef, useState } from "react";
 
-import { forceCrack, skipPhase } from "@/game/runDev";
+import { forceCrack, skipPhase, warpTicks } from "@/game/runDev";
 import { initRunState, runReducer, trainerCommand } from "@/game/runReducer";
 import { useRideClock } from "@/hooks/useRideClock";
 import { useRideRecorder } from "@/hooks/useRideRecorder";
@@ -13,9 +13,19 @@ import type {
   TrainerCommand,
 } from "@/utilities/types";
 
+/** Run harness options. A run started with them is never saved. */
+export interface RunDevOptions {
+  /** Replaces the clock-minted seed, so a run can be replayed. */
+  seed?: number;
+  /** Each clock tick rides this many times its length, in 1 s steps. */
+  timeWarp: number;
+}
+
 export interface UseRunSessionOptions {
   /** Frozen at the first render, like every other ride session. */
   ftp: number;
+  /** Frozen at the first render. The screen passes it only in development builds. */
+  dev?: RunDevOptions;
 }
 
 export interface RunSession {
@@ -35,7 +45,7 @@ export interface RunSession {
   devSkip: () => void;
   /** Dev bar: ride 0 W until the current room closes. */
   devCrack: () => void;
-  /** True once the dev bar has changed the run; such a run is never saved. */
+  /** True for a harness run, or once the dev bar has changed the run; such a run is never saved. */
   isDevRun: boolean;
 }
 
@@ -49,10 +59,12 @@ export function useRunSession(
   lastTick: SensorTick | null,
   opts: UseRunSessionOptions,
 ): RunSession {
+  const [dev] = useState(opts.dev);
   const [state, dispatch] = useReducer(sessionReducer, opts.ftp, (ftp) =>
-    initRunState({ seed: Date.now() % 2 ** 31, ftp }),
+    initRunState({ seed: dev?.seed ?? Date.now() % 2 ** 31, ftp }),
   );
   const [devUsed, setDevUsed] = useState(false);
+  const timeWarp = dev?.timeWarp ?? 1;
 
   // Read by the clock callback, so a pause stops recording without re-subscribing.
   const stateRef = useRef(state);
@@ -60,7 +72,8 @@ export function useRunSession(
   const recorder = useRideRecorder();
 
   useRideClock(lastTick, state.status !== "ended", (tick, dt) => {
-    dispatch({ type: "tick", watts: tick.watts, dtSec: dt });
+    for (const step of warpTicks(tick.watts, dt, timeWarp)) dispatch(step);
+    // One sample per clock tick at its real dt, however far warp moved the run.
     // Paused ticks only add to pausedSec; skipping them keeps samples in step.
     if (!stateRef.current.paused && stateRef.current.status !== "ended") {
       recorder.record(tick, dt, Date.now());
@@ -97,7 +110,7 @@ export function useRunSession(
       snapshotRecording,
       devSkip,
       devCrack,
-      isDevRun: devUsed,
+      isDevRun: dev !== undefined || devUsed,
     }),
     [
       state,
@@ -110,6 +123,7 @@ export function useRunSession(
       snapshotRecording,
       devSkip,
       devCrack,
+      dev,
       devUsed,
     ],
   );
