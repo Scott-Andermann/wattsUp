@@ -1,4 +1,4 @@
-import { advanceShortfall, DEFAULT_CRACK_CONFIG, hasLatched } from "@/game/crackDetector";
+import { advanceShortfall, hasLatched } from "@/game/crackDetector";
 import {
   COOLDOWN_GRADE_PCT,
   DRAFT_GRADE_PCT,
@@ -8,7 +8,7 @@ import {
   WARMUP_SEC,
   roomKindAt,
 } from "@/game/runFormat";
-import { offerCards, roomScore } from "@/game/runCards";
+import { crackConfigFor, offerCards, roomScore } from "@/game/runCards";
 import { accruePoints, crackFloorWatts, roomCommand, roomDurationSec } from "@/game/runRooms";
 import type {
   RunAction,
@@ -190,13 +190,8 @@ function tick(state: RunState, watts: number, dtSec: number): RunState {
       const remaining = roomDurationSec(phase.roomKind) - phase.elapsedSec;
       const step = Math.min(dtSec, remaining);
       const floor = crackFloorWatts(phase.roomKind, phase.elapsedSec, ctx);
-      const shortfallSec = advanceShortfall(
-        phase.shortfallSec,
-        watts,
-        floor,
-        step,
-        DEFAULT_CRACK_CONFIG,
-      );
+      const crack = crackConfigFor(state.cards);
+      const shortfallSec = advanceShortfall(phase.shortfallSec, watts, floor, step, crack);
       const room = {
         ...phase,
         elapsedSec: phase.elapsedSec + step,
@@ -206,7 +201,7 @@ function tick(state: RunState, watts: number, dtSec: number): RunState {
       };
       const advanced = { ...state, elapsedSec: state.elapsedSec + step };
       // A latch takes the whole tick that crossed it; only a room's own end splits a tick.
-      const latched = hasLatched(shortfallSec, DEFAULT_CRACK_CONFIG);
+      const latched = hasLatched(shortfallSec, crack);
       if (step < remaining && !latched) return { ...advanced, phase: room };
       const closed = bankRoom(advanced, room, !latched);
       return tick(afterRoom(closed, phase.index), watts, dtSec - step);

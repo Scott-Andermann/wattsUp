@@ -241,6 +241,28 @@ describe("cracks", () => {
     ]);
   });
 
+  it("latches at 15 s with one Glass Legs and 7.5 s with two", () => {
+    const withLegs = (n: number) => ({
+      ...atRoomStart(),
+      cards: Array.from({ length: n }, () => ({ id: "glassLegs" as const, consumed: false })),
+    });
+
+    expect(rideRun(withLegs(1), SHORT, 14).phase.kind).toBe("room");
+    expect(rideRun(withLegs(1), SHORT, 15).rooms[0]).toMatchObject({
+      cleared: false,
+      shortfallSec: 15,
+    });
+
+    const twoAlmost = runReducer(rideRun(withLegs(2), SHORT, 7), {
+      type: "tick",
+      watts: SHORT,
+      dtSec: 0.25,
+    });
+    expect(twoAlmost.phase.kind).toBe("room");
+    const twoLatched = runReducer(twoAlmost, { type: "tick", watts: SHORT, dtSec: 0.25 });
+    expect(twoLatched.rooms[0]).toMatchObject({ cleared: false, shortfallSec: 7.5 });
+  });
+
   it("a latch in room 6 still passes the finish, into cooldown", () => {
     const inLast = rideRun(atRoomStart(), IN_BAND, MAIN_RUN_SEC - HOLD_SEC + 10);
     const state = rideRun(inLast, SHORT, DEFAULT_CRACK_CONFIG.sustainedSec);

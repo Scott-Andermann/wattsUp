@@ -1,11 +1,12 @@
+import { DEFAULT_CRACK_CONFIG } from "@/game/crackDetector";
 import { mixSeed } from "@/game/runFormat";
 import { mulberry32 } from "@/game/storySignature";
-import type { RunCardId, RunRoomKind, RunState } from "@/utilities/types";
+import type { CrackConfig, RunCardId, RunRoomKind, RunState } from "@/utilities/types";
 
 /**
- * Cards: what a draft can offer and how drafted cards change a room's score.
- * Only Metronome has an effect so far; the rest are offered but inert until
- * their rules land.
+ * Cards: what a draft can offer, how drafted cards change a room's score, and
+ * how they change the crack detector. Metronome, Second Wind and Glass Legs
+ * have effects so far; the rest are offered but inert until their rules land.
  */
 
 /** Every card, in a fixed order the offer draw shuffles from. */
@@ -28,6 +29,9 @@ export const OFFER_SIZE = 3;
 
 /** Additive mult Metronome adds to a Hold room, per copy. */
 export const METRONOME_HOLD_MULT = 2;
+
+/** Additive mult Glass Legs adds to every room, per copy: the pay for cracking sooner. */
+export const GLASS_LEGS_MULT = 1.5;
 
 /** Tile copy: the card's name and its effect in one line. */
 export const CARD_TEXT: Record<RunCardId, { name: string; effect: string }> = {
@@ -59,6 +63,18 @@ export function offerCards(seed: number, draftIndex: number): RunCardId[] {
   return deck.slice(0, OFFER_SIZE);
 }
 
+/**
+ * The crack detector a run's rooms use: the default, with its sustained time
+ * halved once per Glass Legs copy owned. No floor — that is the gamble.
+ */
+export function crackConfigFor(cards: RunState["cards"]): CrackConfig {
+  const glassLegs = cards.filter((card) => card.id === "glassLegs").length;
+  return {
+    ...DEFAULT_CRACK_CONFIG,
+    sustainedSec: DEFAULT_CRACK_CONFIG.sustainedSec / 2 ** glassLegs,
+  };
+}
+
 export interface RoomCardsInput {
   kind: RunRoomKind;
   cards: RunState["cards"];
@@ -69,6 +85,7 @@ export function roomMult({ kind, cards }: RoomCardsInput): number {
   let add = 0;
   for (const card of cards) {
     if (card.id === "metronome" && kind === "hold") add += METRONOME_HOLD_MULT;
+    if (card.id === "glassLegs") add += GLASS_LEGS_MULT;
   }
   return 1 + add;
 }

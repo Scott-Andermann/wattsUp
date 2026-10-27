@@ -1,4 +1,14 @@
-import { CARD_POOL, CARD_TEXT, METRONOME_HOLD_MULT, offerCards, roomMult, roomScore } from "@/game/runCards";
+import { DEFAULT_CRACK_CONFIG } from "@/game/crackDetector";
+import {
+  CARD_POOL,
+  CARD_TEXT,
+  crackConfigFor,
+  GLASS_LEGS_MULT,
+  METRONOME_HOLD_MULT,
+  offerCards,
+  roomMult,
+  roomScore,
+} from "@/game/runCards";
 import type { RunCardId, RunState } from "@/utilities/types";
 
 const owned = (...ids: RunCardId[]): RunState["cards"] =>
@@ -63,8 +73,22 @@ describe("roomScore", () => {
   });
 
   it("leaves a room alone for cards that have no effect yet", () => {
-    const inert = CARD_POOL.filter((id) => id !== "metronome");
+    const inert = CARD_POOL.filter((id) => id !== "metronome" && id !== "glassLegs");
     expect(roomScore({ basePoints: 240, kind: "hold", cards: owned(...inert) })).toBe(240);
+  });
+});
+
+describe("crackConfigFor", () => {
+  it("is the default detector with no Glass Legs", () => {
+    expect(DEFAULT_CRACK_CONFIG).toEqual({ shortfallPct: 0.1, sustainedSec: 30 });
+    expect(crackConfigFor([])).toEqual(DEFAULT_CRACK_CONFIG);
+    expect(crackConfigFor(owned("metronome", "secondWind"))).toEqual(DEFAULT_CRACK_CONFIG);
+  });
+
+  it("halves the sustained time per Glass Legs copy, with no floor", () => {
+    expect(crackConfigFor(owned("glassLegs"))).toEqual({ shortfallPct: 0.1, sustainedSec: 15 });
+    expect(crackConfigFor(owned("glassLegs", "metronome", "glassLegs")).sustainedSec).toBe(7.5);
+    expect(crackConfigFor(owned("glassLegs", "glassLegs", "glassLegs")).sustainedSec).toBe(3.75);
   });
 });
 
@@ -72,5 +96,12 @@ describe("roomMult", () => {
   it("is 1 with no cards and 1 + METRONOME_HOLD_MULT with Metronome on Hold", () => {
     expect(roomMult({ kind: "hold", cards: [] })).toBe(1);
     expect(roomMult({ kind: "hold", cards: owned("metronome") })).toBe(1 + METRONOME_HOLD_MULT);
+  });
+
+  it("adds GLASS_LEGS_MULT per Glass Legs copy, on every room", () => {
+    expect(GLASS_LEGS_MULT).toBe(1.5);
+    expect(roomMult({ kind: "hold", cards: owned("glassLegs") })).toBe(2.5);
+    expect(roomMult({ kind: "hold", cards: owned("glassLegs", "glassLegs") })).toBe(4);
+    expect(roomMult({ kind: "hold", cards: owned("metronome", "glassLegs") })).toBe(4.5);
   });
 });
