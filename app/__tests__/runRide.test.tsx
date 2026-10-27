@@ -153,7 +153,7 @@ const runOutcome = (score: number): StoredRideOutcome => ({
 const PLAIN_CRACK_START_MS = (() => {
   const changesCracks = (id: string) => id === "secondWind" || id === "glassLegs";
   const autoPicks = (now: number) =>
-    Array.from({ length: MAIN_ROOM_COUNT - 1 }, (_, i) => offerCards(now % 2 ** 31, i)[0]);
+    Array.from({ length: MAIN_ROOM_COUNT - 1 }, (_, i) => offerCards(now % 2 ** 31, i, false)[0]);
   let now = 0;
   while (autoPicks(now).some(changesCracks)) now++;
   return now;
@@ -328,7 +328,7 @@ describe("run ride screen", () => {
     // The session seeds off the wall clock: start at a time whose first offer
     // includes Metronome.
     let now = 0;
-    while (!offerCards(now % 2 ** 31, 0).includes("metronome")) now++;
+    while (!offerCards(now % 2 ** 31, 0, false).includes("metronome")) now++;
     jest.setSystemTime(now);
     const { view } = renderScreen();
     await view;
@@ -340,7 +340,7 @@ describe("run ride screen", () => {
     await advance(LATCHED_ROOM_SEC);
     expect(screen.getByText("Draft")).toBeTruthy();
     expect(screen.getByText("Next: Room 2 · Hold")).toBeTruthy();
-    for (const id of offerCards(now % 2 ** 31, 0)) {
+    for (const id of offerCards(now % 2 ** 31, 0, false)) {
       expect(screen.getByLabelText(CARD_TEXT[id].name)).toBeTruthy();
     }
 
@@ -356,7 +356,7 @@ describe("run ride screen", () => {
 
   it("counts shortfall toward Glass Legs' shorter latch", async () => {
     let now = 0;
-    while (!offerCards(now % 2 ** 31, 0).includes("glassLegs")) now++;
+    while (!offerCards(now % 2 ** 31, 0, false).includes("glassLegs")) now++;
     jest.setSystemTime(now);
     const { view } = renderScreen();
     await view;

@@ -107,9 +107,22 @@ function startDraft(state: RunState, nextIndex: number): RunPhase {
   return {
     kind: "draft",
     nextIndex,
-    offer: offerCards(state.seed, nextIndex - 2),
+    offer: offerCards(state.seed, nextIndex - 2, unusedSecondWindAt(state) !== -1),
     picked: null,
     remainingSec: DRAFT_WINDOW_SEC,
+  };
+}
+
+/** Where the held, unused Second Wind sits in `cards`, or -1. There is at most one. */
+function unusedSecondWindAt(state: RunState): number {
+  return state.cards.findIndex((card) => card.id === "secondWind" && !card.consumed);
+}
+
+/** Spends the held Second Wind; it stays in `cards`, marked consumed. */
+function consumeSecondWind(state: RunState, at: number): RunState {
+  return {
+    ...state,
+    cards: state.cards.map((card, i) => (i === at ? { ...card, consumed: true } : card)),
   };
 }
 
@@ -199,9 +212,16 @@ function tick(state: RunState, watts: number, dtSec: number): RunState {
         shortfallSec,
         shortfallTotalSec: phase.shortfallTotalSec + (shortfallSec > 0 ? step : 0),
       };
-      const advanced = { ...state, elapsedSec: state.elapsedSec + step };
+      let advanced = { ...state, elapsedSec: state.elapsedSec + step };
       // A latch takes the whole tick that crossed it; only a room's own end splits a tick.
-      const latched = hasLatched(shortfallSec, crack);
+      let latched = hasLatched(shortfallSec, crack);
+      const secondWind = unusedSecondWindAt(state);
+      if (latched && secondWind !== -1) {
+        // Forgiven: the shortfall timer restarts and the room plays on.
+        advanced = consumeSecondWind(advanced, secondWind);
+        room.shortfallSec = 0;
+        latched = false;
+      }
       if (step < remaining && !latched) return { ...advanced, phase: room };
       const closed = bankRoom(advanced, room, !latched);
       return tick(afterRoom(closed, phase.index), watts, dtSec - step);

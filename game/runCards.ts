@@ -50,11 +50,17 @@ export const CARD_TEXT: Record<RunCardId, { name: string; effect: string }> = {
 
 /**
  * The offer for draft window `draftIndex` (0-based): OFFER_SIZE distinct
- * cards, the same every time for a seed and index.
+ * cards, the same every time for a seed, index and filter. The only ownership
+ * filter: Second Wind never stacks, so it is left out while an unused one is
+ * held.
  */
-export function offerCards(seed: number, draftIndex: number): RunCardId[] {
+export function offerCards(
+  seed: number,
+  draftIndex: number,
+  holdsUnusedSecondWind: boolean,
+): RunCardId[] {
   const rng = mulberry32(mixSeed(seed, "offer", draftIndex));
-  const deck = [...CARD_POOL];
+  const deck = CARD_POOL.filter((id) => !(holdsUnusedSecondWind && id === "secondWind"));
   // Partial Fisher–Yates: the first OFFER_SIZE slots are a uniform draw.
   for (let i = 0; i < OFFER_SIZE; i++) {
     const j = i + Math.floor(rng() * (deck.length - i));

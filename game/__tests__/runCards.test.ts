@@ -32,7 +32,7 @@ describe("CARD_POOL", () => {
 describe("offerCards", () => {
   it("offers three distinct cards from the pool", () => {
     for (let draft = 0; draft < 50; draft++) {
-      const offer = offerCards(7, draft);
+      const offer = offerCards(7, draft, false);
       expect(offer).toHaveLength(3);
       expect(new Set(offer).size).toBe(3);
       for (const id of offer) expect(CARD_POOL).toContain(id);
@@ -40,21 +40,32 @@ describe("offerCards", () => {
   });
 
   it("is deterministic per seed and draft index", () => {
-    expect(offerCards(7, 3)).toEqual(offerCards(7, 3));
-    expect(offerCards(123456, 0)).toEqual(offerCards(123456, 0));
+    expect(offerCards(7, 3, false)).toEqual(offerCards(7, 3, false));
+    expect(offerCards(123456, 0, false)).toEqual(offerCards(123456, 0, false));
   });
 
   it("varies with the draft index and with the seed", () => {
-    const byDraft = new Set(Array.from({ length: 5 }, (_, i) => offerCards(7, i).join()));
+    const byDraft = new Set(Array.from({ length: 5 }, (_, i) => offerCards(7, i, false).join()));
     expect(byDraft.size).toBeGreaterThan(1);
-    const bySeed = new Set(Array.from({ length: 5 }, (_, s) => offerCards(s, 0).join()));
+    const bySeed = new Set(Array.from({ length: 5 }, (_, s) => offerCards(s, 0, false).join()));
     expect(bySeed.size).toBeGreaterThan(1);
   });
 
   it("offers every card in the pool across 500 draft indices", () => {
     const seen = new Set<RunCardId>();
-    for (let draft = 0; draft < 500; draft++) offerCards(7, draft).forEach((id) => seen.add(id));
+    for (let draft = 0; draft < 500; draft++) offerCards(7, draft, false).forEach((id) => seen.add(id));
     expect([...seen].sort()).toEqual([...CARD_POOL].sort());
+  });
+
+  it("never offers Second Wind while an unused one is held, but still offers every other card", () => {
+    const seen = new Set<RunCardId>();
+    for (let draft = 0; draft < 500; draft++) {
+      const offer = offerCards(7, draft, true);
+      expect(offer).toHaveLength(3);
+      expect(new Set(offer).size).toBe(3);
+      offer.forEach((id) => seen.add(id));
+    }
+    expect([...seen].sort()).toEqual(CARD_POOL.filter((id) => id !== "secondWind").sort());
   });
 });
 
