@@ -1,10 +1,12 @@
-import { useCallback, useMemo, useReducer, useRef } from "react";
+import { useCallback, useMemo, useReducer, useRef, useState } from "react";
 
+import { forceCrack, skipPhase } from "@/game/runDev";
 import { initRunState, runReducer, trainerCommand } from "@/game/runReducer";
 import { useRideClock } from "@/hooks/useRideClock";
 import { useRideRecorder } from "@/hooks/useRideRecorder";
 import type {
   RideRecording,
+  RunAction,
   RunCardId,
   RunState,
   SensorTick,
@@ -22,6 +24,8 @@ export interface RunSession {
   command: TrainerCommand;
   /** Takes a card from the draft window's offer; once per window. */
   pick: (card: RunCardId) => void;
+  /** After a pick, cuts the draft window to its last DRAFT_SKIP_LEAD_SEC. */
+  ready: () => void;
   /** Stops the run: the room banks what it has, uncleared, then cooldown. */
   end: () => void;
   done: () => void;
@@ -29,7 +33,15 @@ export interface RunSession {
   resume: () => void;
   /** The power samples so far, one per unpaused clock second. */
   snapshotRecording: () => RideRecording;
+  /** Dev bar: ride the current phase out as the competent rider. */
+  devSkip: () => void;
+  /** Dev bar: ride 0 W until the current room closes. */
+  devCrack: () => void;
+  /** True once the dev bar has changed the run; such a run is never saved. */
+  isDevRun: boolean;
 }
+
+type SessionAction = RunAction | { type: "devReplace"; state: RunState };
 
 /**
  * Runs one run off the live trainer feed. The seed is minted here, once, from
@@ -39,9 +51,10 @@ export function useRunSession(
   lastTick: SensorTick | null,
   opts: UseRunSessionOptions,
 ): RunSession {
-  const [state, dispatch] = useReducer(runReducer, opts.ftp, (ftp) =>
+  const [state, dispatch] = useReducer(sessionReducer, opts.ftp, (ftp) =>
     initRunState({ seed: Date.now() % 2 ** 31, ftp }),
   );
+  const [devUsed, setDevUsed] = useState(false);
 
   // Read by the clock callback, so a pause stops recording without re-subscribing.
   const stateRef = useRef(state);
@@ -58,14 +71,56 @@ export function useRunSession(
 
   const command = trainerCommand(state);
   const pick = useCallback((card: RunCardId) => dispatch({ type: "pick", card }), []);
+  const ready = useCallback(() => dispatch({ type: "ready" }), []);
   const end = useCallback(() => dispatch({ type: "end" }), []);
   const done = useCallback(() => dispatch({ type: "done" }), []);
   const pause = useCallback(() => dispatch({ type: "pause" }), []);
   const resume = useCallback(() => dispatch({ type: "resume" }), []);
   const snapshotRecording = useCallback(() => recorder.snapshot(), [recorder]);
 
+  // A press the fold leaves unchanged (Crack in the warmup) is not a use.
+  const devFold = useCallback((fold: (s: RunState) => RunState) => {
+    const next = fold(stateRef.current);
+    if (next === stateRef.current) return;
+    dispatch({ type: "devReplace", state: next });
+    setDevUsed(true);
+  }, []);
+  const devSkip = useCallback(() => devFold(skipPhase), [devFold]);
+  const devCrack = useCallback(() => devFold(forceCrack), [devFold]);
+
   return useMemo(
-    () => ({ state, command, pick, end, done, pause, resume, snapshotRecording }),
-    [state, command, pick, end, done, pause, resume, snapshotRecording],
+    () => ({
+      state,
+      command,
+      pick,
+      ready,
+      end,
+      done,
+      pause,
+      resume,
+      snapshotRecording,
+      devSkip,
+      devCrack,
+      isDevRun: devUsed,
+    }),
+    [
+      state,
+      command,
+      pick,
+      ready,
+      end,
+      done,
+      pause,
+      resume,
+      snapshotRecording,
+      devSkip,
+      devCrack,
+      devUsed,
+    ],
   );
+}
+
+/** `runReducer`, plus the dev bar's swap-in of a folded state. The run reducer gains no dev action. */
+function sessionReducer(state: RunState, action: SessionAction): RunState {
+  return action.type === "devReplace" ? action.state : runReducer(state, action);
 }
