@@ -15,6 +15,7 @@ export function RunHud({
   band,
   roomPoints,
   score,
+  shortfall,
 }: {
   title: string;
   /** Null when the phase has no end of its own (the cooldown). */
@@ -25,6 +26,8 @@ export function RunHud({
   /** Null outside a room. */
   roomPoints: number | null;
   score: number;
+  /** Unbroken seconds under the crack floor and the count that latches; null when none. */
+  shortfall: { sec: number; latchSec: number } | null;
 }) {
   const inBand = band !== null && watts >= band[0] && watts <= band[1];
 
@@ -39,6 +42,11 @@ export function RunHud({
       {band ? (
         <Text style={styles.band}>
           {`band ${Math.round(band[0])}–${Math.round(band[1])} W`}
+        </Text>
+      ) : null}
+      {shortfall ? (
+        <Text style={styles.shortfall} accessibilityLabel="shortfall">
+          {`${Math.floor(shortfall.sec)} / ${shortfall.latchSec} s`}
         </Text>
       ) : null}
 
@@ -81,6 +89,7 @@ const styles = StyleSheet.create({
   },
   wattsInBand: { color: HUD.accent },
   band: { fontFamily: HUD_MONO, fontSize: 14, color: HUD.muted },
+  shortfall: { fontFamily: HUD_MONO, fontSize: 18, color: HUD.over },
   scores: { flexDirection: "row", gap: 40, marginTop: 24 },
   scoreCell: { alignItems: "center", gap: 4 },
   label: { fontFamily: HUD_MONO, fontSize: 10, letterSpacing: 2, color: HUD.muted },

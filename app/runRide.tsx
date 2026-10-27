@@ -9,6 +9,7 @@ import { TrainerStatus } from "@/components/ride/TrainerStatus";
 import { RunHud } from "@/components/run/RunHud";
 import { RunResults } from "@/components/run/RunResults";
 import { HUD, HUD_MONO } from "@/constants/hud";
+import { DEFAULT_CRACK_CONFIG } from "@/game/crackDetector";
 import { DEFAULT_FTP } from "@/game/defaultWorkout";
 import { bestRunScore, buildRunCommit, toRunResult } from "@/game/runCommit";
 import { holdBandWatts } from "@/game/runRooms";
@@ -177,6 +178,11 @@ export default function RunRideScreen() {
             band={inRoom ? holdBandWatts({ ftp: state.ftp }) : null}
             roomPoints={inRoom ? phase.basePoints : null}
             score={state.score}
+            shortfall={
+              inRoom && phase.shortfallSec > 0
+                ? { sec: phase.shortfallSec, latchSec: DEFAULT_CRACK_CONFIG.sustainedSec }
+                : null
+            }
           />
         )}
       </View>

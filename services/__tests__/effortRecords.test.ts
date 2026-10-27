@@ -230,7 +230,7 @@ describe('commitRideOutcome', () => {
       roomsCleared: 5,
       endCause: null,
       cards: [],
-      rooms: [{ index: 1, kind: 'hold', basePoints: 140.4, score: 140, cleared: true }],
+      rooms: [{ index: 1, kind: 'hold', basePoints: 140.4, score: 140, cleared: true, shortfallSec: 12 }],
     };
     await commitRideOutcome({ ...commit, runResult });
     const written = setCalls.find((c) => c.path.includes('rideOutcomes/ride-1'));
