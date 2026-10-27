@@ -5,7 +5,7 @@ import { useTrainer } from '@/hooks/useTrainer';
 
 export type RideNavParams = Record<string, string>;
 /** Destinations this gate may push once a trainer is connected. */
-export type RidePathname = '/ride' | '/freeRide' | '/courseRide' | '/raceRide';
+export type RidePathname = '/ride' | '/freeRide' | '/courseRide' | '/raceRide' | '/runRide';
 
 // Rapid double-taps on the connected path must not stack two ride
 // pushes; this window only needs to cover a single tap gesture.

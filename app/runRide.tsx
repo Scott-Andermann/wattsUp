@@ -1,0 +1,196 @@
+import { useQuery } from "@tanstack/react-query";
+import { useRouter } from "expo-router";
+import React, { useEffect, useRef } from "react";
+import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { MockTrainerOverlay } from "@/components/devices/MockTrainerOverlay";
+import { TrainerStatus } from "@/components/ride/TrainerStatus";
+import { RunHud } from "@/components/run/RunHud";
+import { HUD, HUD_MONO } from "@/constants/hud";
+import { DEFAULT_FTP } from "@/game/defaultWorkout";
+import { holdBandWatts } from "@/game/runRooms";
+import { phaseRemainingSec } from "@/game/runReducer";
+import { useFreshTick } from "@/hooks/useFreshTick";
+import { useRideKeepAwake } from "@/hooks/useRideKeepAwake";
+import { useRunSession } from "@/hooks/useRunSession";
+import { useTrainer } from "@/hooks/useTrainer";
+import { getUserProfile } from "@/services/firestore";
+import type { RunPhase } from "@/utilities/types";
+
+function phaseTitle(phase: RunPhase): string {
+  switch (phase.kind) {
+    case "warmup":
+      return "Warmup";
+    case "room":
+      return "Hold";
+    case "cooldown":
+      return "Cooldown";
+  }
+}
+
+/**
+ * A run. The reducer decides what the trainer should hold; this screen writes
+ * it, on change and again after a reconnect, and nothing for an unchanged
+ * command. Nothing is saved yet: Done returns to the hub.
+ */
+export default function RunRideScreen() {
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
+
+  const { data: profile } = useQuery({
+    queryKey: ["userProfile"],
+    queryFn: getUserProfile,
+  });
+  // Frozen at the first render by the session, like every other ride type.
+  const ftp = profile?.ftp && profile.ftp > 0 ? profile.ftp : DEFAULT_FTP;
+
+  const {
+    supported,
+    status,
+    connectedDevice,
+    lastTick,
+    autoConnect,
+    reconnect,
+    setSimGrade,
+    releaseSim,
+  } = useTrainer();
+
+  const { state, command, done, pause, resume } = useRunSession(lastTick, { ftp });
+  const ended = state.status === "ended";
+  const connected = status === "connected";
+
+  useEffect(() => {
+    autoConnect();
+    return () => {
+      releaseSim();
+    };
+  }, [autoConnect, releaseSim]);
+
+  // Keyed on the command's value, not its identity, so a steady room writes
+  // nothing; and on `connected`, so a reconnect reasserts it.
+  const gradePct = command.gradePct;
+  useEffect(() => {
+    if (!connected || ended) return;
+    void setSimGrade(gradePct);
+  }, [connected, ended, gradePct, setSimGrade]);
+
+  const reconnectAttempted = useRef(false);
+  useEffect(() => {
+    if (status === "disconnected" && !reconnectAttempted.current) {
+      reconnectAttempted.current = true;
+      reconnect();
+    }
+    if (status === "connected") reconnectAttempted.current = false;
+  }, [status, reconnect]);
+
+  useEffect(() => {
+    if (ended) router.back();
+  }, [ended, router]);
+
+  useRideKeepAwake(!ended && !state.paused);
+
+  const fresh = useFreshTick(lastTick);
+  const { phase } = state;
+  const inRoom = phase.kind === "room";
+  const cooling = phase.kind === "cooldown";
+
+  const deviceLabel = !supported
+    ? "bluetooth unavailable"
+    : (connectedDevice?.name ?? (connected ? "trainer" : status));
+
+  const confirmLeave = () => {
+    Alert.alert("Leave run", "Leave now? Nothing from this run is kept.", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Leave", style: "destructive", onPress: () => router.back() },
+    ]);
+  };
+
+  return (
+    <View
+      style={[
+        styles.page,
+        { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 8 },
+      ]}
+    >
+      <View style={styles.header}>
+        <TrainerStatus status={status} label={deviceLabel} />
+        <MockTrainerOverlay />
+      </View>
+
+      <View style={styles.body}>
+        <RunHud
+          title={phaseTitle(phase)}
+          remainingSec={phaseRemainingSec(state)}
+          watts={fresh.watts}
+          band={inRoom ? holdBandWatts({ ftp: state.ftp }) : null}
+          roomPoints={inRoom ? phase.basePoints : null}
+          score={state.score}
+        />
+      </View>
+
+      <View style={styles.controls}>
+        {cooling ? (
+          <Pressable
+            onPress={done}
+            accessibilityRole="button"
+            accessibilityLabel="Done"
+            style={styles.primaryButton}
+          >
+            <Text style={styles.primaryText}>Done</Text>
+          </Pressable>
+        ) : (
+          <>
+            <Pressable
+              onPress={() => (state.paused ? resume() : pause())}
+              accessibilityRole="button"
+              accessibilityLabel={state.paused ? "Resume run" : "Pause run"}
+              style={styles.primaryButton}
+            >
+              <Text style={styles.primaryText}>
+                {state.paused ? "Resume" : "Pause"}
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={confirmLeave}
+              accessibilityRole="button"
+              accessibilityLabel="Leave run"
+              style={styles.leaveButton}
+              hitSlop={8}
+            >
+              <Text style={styles.leaveText}>leave</Text>
+            </Pressable>
+          </>
+        )}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  page: { flex: 1, backgroundColor: HUD.bg, paddingHorizontal: 16 },
+  header: { gap: 8 },
+  body: { flex: 1, justifyContent: "center" },
+  controls: { gap: 8 },
+  primaryButton: {
+    height: 52,
+    borderRadius: 16,
+    backgroundColor: HUD.accent,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  primaryText: {
+    fontSize: 17,
+    fontWeight: "700",
+    letterSpacing: 0.5,
+    color: HUD.ink,
+  },
+  leaveButton: { alignSelf: "center", paddingVertical: 2 },
+  leaveText: {
+    fontFamily: HUD_MONO,
+    fontSize: 11,
+    letterSpacing: 1.8,
+    color: HUD.muted,
+    textTransform: "uppercase",
+  },
+});

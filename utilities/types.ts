@@ -719,6 +719,46 @@ export interface RaceResult {
 }
 
 // ---------------------------------------------------------------------------
+// Roguelike run: ride-time state. The run screen and HUD read these.
+// ---------------------------------------------------------------------------
+
+export type RunRoomKind = "hold";
+
+/** What the trainer should hold right now. The screen writes it on change. */
+export type TrainerCommand = { mode: "sim"; gradePct: number };
+
+export type RunPhase =
+  | { kind: "warmup"; elapsedSec: number }
+  | {
+      kind: "room";
+      /** 1-based. */
+      index: number;
+      roomKind: RunRoomKind;
+      elapsedSec: number;
+      /** Unrounded; the room's score rounds it when the room closes. */
+      basePoints: number;
+    }
+  | { kind: "cooldown" };
+
+export interface RunState {
+  seed: number;
+  ftp: number;
+  status: "running" | "ended";
+  paused: boolean;
+  phase: RunPhase;
+  /** Every unpaused second, warmup and cooldown included. */
+  elapsedSec: number;
+  pausedSec: number;
+  score: number;
+}
+
+export type RunAction =
+  | { type: "tick"; watts: number; dtSec: number }
+  | { type: "done" } // rider taps Done in cooldown → status ended
+  | { type: "pause" }
+  | { type: "resume" };
+
+// ---------------------------------------------------------------------------
 // Rider profile
 // ---------------------------------------------------------------------------
 
