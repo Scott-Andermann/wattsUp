@@ -148,6 +148,9 @@ fails if a citation stops resolving, so update this block in the same commit as 
   cooldown. `game/runReducer.ts#initRunState`
 - **room** — one timed challenge in a run, with its own trainer command and point accrual.
   `game/runRooms.ts#roomCommand`
+- **crack floor** — the watts a room's shortfall is measured against by the shared crack
+  detector. A latch closes the room uncleared; before the finish it never ends the run.
+  `game/runRooms.ts#crackFloorWatts`
 - **capacity bracket** — the rider's match ceiling bracketed between the most burn survived
   and the least that cracked them, over a rolling window. `game/capacity.ts#estimateCapacity`
 - **course** — a distance-and-grade route ridden instead of a power workout, optionally

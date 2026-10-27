@@ -1,3 +1,4 @@
+import { DEFAULT_CRACK_CONFIG } from "@/game/crackDetector";
 import { COOLDOWN_GRADE_PCT, WARMUP_GRADE_PCT, WARMUP_SEC } from "@/game/runFormat";
 import { HOLD_BAND_PCT, HOLD_GRADE_PCT, HOLD_SEC } from "@/game/runRooms";
 import {
@@ -39,6 +40,7 @@ describe("initRunState", () => {
       elapsedSec: 0,
       pausedSec: 0,
       score: 0,
+      rooms: [],
     });
   });
 });
@@ -55,6 +57,8 @@ describe("warmup", () => {
       roomKind: "hold",
       elapsedSec: 0,
       basePoints: 0,
+      shortfallSec: 0,
+      shortfallTotalSec: 0,
     });
     expect(done.elapsedSec).toBe(WARMUP_SEC);
   });
@@ -76,6 +80,8 @@ describe("warmup", () => {
       roomKind: "hold",
       elapsedSec: 0.5,
       basePoints: 0.5,
+      shortfallSec: 0,
+      shortfallTotalSec: 0,
     });
   });
 });
@@ -119,6 +125,65 @@ describe("Hold room", () => {
     });
     // 239 in band, the last second out.
     expect(state.score).toBe(239);
+  });
+});
+
+describe("cracks", () => {
+  /** Under 90 % of the Hold floor (220 W) at FTP 250: half FTP. */
+  const SHORT = FTP * 0.5;
+
+  it("pins the detector config the run uses", () => {
+    expect(DEFAULT_CRACK_CONFIG).toEqual({ shortfallPct: 0.1, sustainedSec: 30 });
+  });
+
+  it("builds shortfall seconds in the room while the rider is under the floor", () => {
+    const state = rideRun(atRoomStart(), SHORT, 10);
+    expect(state.phase).toMatchObject({ kind: "room", shortfallSec: 10 });
+  });
+
+  it("measures shortfall 10 % under the floor, so riding just below the band never latches", () => {
+    // 200 W is under the 220 W floor but above 198 W.
+    const state = rideRun(atRoomStart(), BELOW_BAND, HOLD_SEC);
+    expect(state.rooms).toEqual([
+      { index: 1, kind: "hold", basePoints: 0, score: 0, cleared: true, shortfallSec: 0 },
+    ]);
+  });
+
+  it("closes the room uncleared on a latch, keeps its points, and the run carries on", () => {
+    const earned = rideRun(atRoomStart(), IN_BAND, 100);
+    const almost = rideRun(earned, SHORT, DEFAULT_CRACK_CONFIG.sustainedSec - 1);
+    expect(almost.phase.kind).toBe("room");
+
+    const latched = rideRun(almost, SHORT, 1);
+    expect(latched.rooms).toEqual([
+      { index: 1, kind: "hold", basePoints: 100, score: 100, cleared: false, shortfallSec: 30 },
+    ]);
+    expect(latched.score).toBe(100);
+    expect(latched.elapsedSec).toBe(WARMUP_SEC + 130);
+    // Only one room exists so far, so "carries on" means past it, still running.
+    expect(latched.phase).toEqual({ kind: "cooldown" });
+    expect(latched.status).toBe("running");
+  });
+
+  it("resets on recovery: a dip shorter than the latch leaves the room to clear", () => {
+    let state = rideRun(atRoomStart(), IN_BAND, 100);
+    state = rideRun(state, SHORT, 29);
+    state = rideRun(state, IN_BAND, 1);
+    expect(state.phase).toMatchObject({ kind: "room", shortfallSec: 0 });
+
+    state = rideRun(state, SHORT, 29);
+    state = rideRun(state, IN_BAND, HOLD_SEC - 159);
+    expect(state.rooms).toEqual([
+      // Shortfall seconds are the room's total, not the last unbroken stretch.
+      { index: 1, kind: "hold", basePoints: 182, score: 182, cleared: true, shortfallSec: 58 },
+    ]);
+  });
+
+  it("latches a rider at half FTP from the first second, yet the ride goes on", () => {
+    const state = rideRun(atRoomStart(), SHORT, 60);
+    expect(state.rooms).toMatchObject([{ cleared: false, shortfallSec: 30, score: 0 }]);
+    expect(state.status).toBe("running");
+    expect(state.elapsedSec).toBe(WARMUP_SEC + 60);
   });
 });
 
@@ -190,11 +255,11 @@ describe("phaseRemainingSec", () => {
 
   it("counts the room down from its duration", () => {
     expect(phaseRemainingSec(atRoomStart())).toBe(HOLD_SEC);
-    expect(phaseRemainingSec(rideRun(atRoomStart(), 0, 40))).toBe(200);
+    expect(phaseRemainingSec(rideRun(atRoomStart(), IN_BAND, 40))).toBe(200);
   });
 
   it("is null in the cooldown, which lasts until Done", () => {
-    expect(phaseRemainingSec(rideRun(atRoomStart(), 0, HOLD_SEC))).toBeNull();
+    expect(phaseRemainingSec(rideRun(atRoomStart(), IN_BAND, HOLD_SEC))).toBeNull();
   });
 });
 

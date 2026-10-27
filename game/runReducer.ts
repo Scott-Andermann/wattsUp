@@ -1,5 +1,6 @@
+import { advanceShortfall, DEFAULT_CRACK_CONFIG, hasLatched } from "@/game/crackDetector";
 import { COOLDOWN_GRADE_PCT, WARMUP_GRADE_PCT, WARMUP_SEC } from "@/game/runFormat";
-import { accruePoints, roomCommand, roomDurationSec } from "@/game/runRooms";
+import { accruePoints, crackFloorWatts, roomCommand, roomDurationSec } from "@/game/runRooms";
 import type { RunAction, RunPhase, RunState, TrainerCommand } from "@/utilities/types";
 
 /**
@@ -15,6 +16,7 @@ export function initRunState(input: { seed: number; ftp: number }): RunState {
     phase: { kind: "warmup", elapsedSec: 0 },
     elapsedSec: 0,
     pausedSec: 0,
+    rooms: [],
     score: 0,
   };
 }
@@ -61,7 +63,15 @@ export function phaseRemainingSec(state: RunState): number | null {
 }
 
 function startRoom(index: number): RunPhase {
-  return { kind: "room", index, roomKind: "hold", elapsedSec: 0, basePoints: 0 };
+  return {
+    kind: "room",
+    index,
+    roomKind: "hold",
+    elapsedSec: 0,
+    basePoints: 0,
+    shortfallSec: 0,
+    shortfallTotalSec: 0,
+  };
 }
 
 /**
@@ -85,26 +95,60 @@ function tick(state: RunState, watts: number, dtSec: number): RunState {
     }
 
     case "room": {
+      const ctx = { ftp: state.ftp };
       const remaining = roomDurationSec(phase.roomKind) - phase.elapsedSec;
       const step = Math.min(dtSec, remaining);
-      const basePoints =
-        phase.basePoints + accruePoints(phase.roomKind, watts, step, { ftp: state.ftp });
-      const advanced = { ...state, elapsedSec: state.elapsedSec + step };
-      if (step < remaining) {
-        return {
-          ...advanced,
-          phase: { ...phase, elapsedSec: phase.elapsedSec + step, basePoints },
-        };
-      }
-      const closed: RunState = {
-        ...advanced,
-        score: state.score + Math.round(basePoints),
-        phase: { kind: "cooldown" },
+      const floor = crackFloorWatts(phase.roomKind, phase.elapsedSec, ctx);
+      const shortfallSec = advanceShortfall(
+        phase.shortfallSec,
+        watts,
+        floor,
+        step,
+        DEFAULT_CRACK_CONFIG,
+      );
+      const room = {
+        ...phase,
+        elapsedSec: phase.elapsedSec + step,
+        basePoints: phase.basePoints + accruePoints(phase.roomKind, watts, step, ctx),
+        shortfallSec,
+        shortfallTotalSec: phase.shortfallTotalSec + (shortfallSec > 0 ? step : 0),
       };
-      return tick(closed, watts, dtSec - step);
+      const advanced = { ...state, elapsedSec: state.elapsedSec + step };
+      // A latch takes the whole tick that crossed it; only a room's own end splits a tick.
+      const latched = hasLatched(shortfallSec, DEFAULT_CRACK_CONFIG);
+      if (step < remaining && !latched) return { ...advanced, phase: room };
+      return tick(closeRoom(advanced, room, !latched), watts, dtSec - step);
     }
 
     case "cooldown":
       return { ...state, elapsedSec: state.elapsedSec + dtSec };
   }
+}
+
+/**
+ * Banks a room, cleared or cut short by a crack, and moves past it. A crack is
+ * never fatal here: the run goes on exactly as it would after a cleared room.
+ */
+function closeRoom(
+  state: RunState,
+  room: Extract<RunPhase, { kind: "room" }>,
+  cleared: boolean,
+): RunState {
+  const score = Math.round(room.basePoints);
+  return {
+    ...state,
+    rooms: [
+      ...state.rooms,
+      {
+        index: room.index,
+        kind: room.roomKind,
+        basePoints: room.basePoints,
+        score,
+        cleared,
+        shortfallSec: room.shortfallTotalSec,
+      },
+    ],
+    score: state.score + score,
+    phase: { kind: "cooldown" },
+  };
 }

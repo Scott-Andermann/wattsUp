@@ -737,8 +737,26 @@ export type RunPhase =
       elapsedSec: number;
       /** Unrounded; the room's score rounds it when the room closes. */
       basePoints: number;
+      /** Unbroken shortfall against the crack floor; latches at the crack config's sustainedSec. */
+      shortfallSec: number;
+      /** Every shortfall second this room, unbroken or not. */
+      shortfallTotalSec: number;
     }
   | { kind: "cooldown" };
+
+/** One closed room, as the run records it. */
+export interface RunRoomResult {
+  /** 1-based. */
+  index: number;
+  kind: RunRoomKind;
+  /** Unrounded. */
+  basePoints: number;
+  score: number;
+  /** False when a crack closed the room early. */
+  cleared: boolean;
+  /** Total shortfall seconds in the room. */
+  shortfallSec: number;
+}
 
 export interface RunState {
   seed: number;
@@ -749,6 +767,8 @@ export interface RunState {
   /** Every unpaused second, warmup and cooldown included. */
   elapsedSec: number;
   pausedSec: number;
+  /** Closed rooms, in order. */
+  rooms: RunRoomResult[];
   score: number;
 }
 
