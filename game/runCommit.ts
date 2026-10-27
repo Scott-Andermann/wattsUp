@@ -13,17 +13,6 @@ export const MIN_COUNTED_RUN_SEC = 300;
  */
 export function buildRunCommit(state: RunState, options: BuildRideCommitOptions): RideCommit {
   const completed = state.scoreAtFinish !== null;
-  const runResult: RunResult = {
-    seed: state.seed,
-    score: state.score,
-    scoreAtFinish: state.scoreAtFinish,
-    roomsRidden: state.rooms.length,
-    roomsCleared: state.rooms.filter((r) => r.cleared).length,
-    endCause: state.endCause,
-    cards: [],
-    rooms: state.rooms,
-  };
-
   return {
     rideId: options.rideId,
     workoutSignature: RUN_SIGNATURE,
@@ -42,7 +31,22 @@ export function buildRunCommit(state: RunState, options: BuildRideCommitOptions)
     records: [],
     countsAsCompletedRide: completed && state.elapsedSec >= MIN_COUNTED_RUN_SEC,
     freeRide: true,
-    runResult,
+    runResult: toRunResult(state),
+  };
+}
+
+/** The run as it stands, in the shape it is saved and shown in. */
+export function toRunResult(state: RunState): RunResult {
+  return {
+    seed: state.seed,
+    score: state.score,
+    scoreAtFinish: state.scoreAtFinish,
+    roomsRidden: state.rooms.length,
+    roomsCleared: state.rooms.filter((r) => r.cleared).length,
+    endCause: state.endCause,
+    // The draft window does not exist yet, so no run has cards.
+    cards: [],
+    rooms: state.rooms,
   };
 }
 
@@ -54,4 +58,12 @@ export function bestRunScore(outcomes: StoredRideOutcome[]): number | null {
     if (best === null || o.runResult.score > best) best = o.runResult.score;
   }
   return best;
+}
+
+/**
+ * Whether a score beats the personal best. With no best to beat (the first
+ * run, or history not loaded) there is no flag.
+ */
+export function isNewBest(score: number, best: number | null): boolean {
+  return best !== null && score > best;
 }

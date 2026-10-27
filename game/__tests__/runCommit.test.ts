@@ -8,6 +8,7 @@ import {
   RUN_SIGNATURE,
   bestRunScore,
   buildRunCommit,
+  isNewBest,
 } from "@/game/runCommit";
 import { makeRunState, rideRun } from "@/game/testing/helpers";
 import type { RideOutcome, RunResult, RunState, StoredRideOutcome } from "@/utilities/types";
@@ -158,5 +159,17 @@ describe("bestRunScore", () => {
 
   it("is the highest run score, ignoring rides without a run result", () => {
     expect(bestRunScore([outcome("r1", 420), outcome("w1"), outcome("r2", 910), outcome("r3", 0)])).toBe(910);
+  });
+});
+
+describe("isNewBest", () => {
+  it("only when the score beats the personal best", () => {
+    expect(isNewBest(501, 500)).toBe(true);
+    expect(isNewBest(500, 500)).toBe(false);
+    expect(isNewBest(499, 500)).toBe(false);
+  });
+
+  it("never without a personal best to beat", () => {
+    expect(isNewBest(500, null)).toBe(false);
   });
 });
