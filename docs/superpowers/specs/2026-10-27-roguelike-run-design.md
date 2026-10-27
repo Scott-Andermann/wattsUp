@@ -33,7 +33,7 @@ bigger number they want to beat next time. Nothing lets a strong day keep going.
 - Endless continues for as long as the rider holds up, with difficulty rising slowly.
 - Rider power, not trainer control, decides the score. Most rooms run in simulation grade.
 - Every choice fits the pedaling constraint: one large tap, only during a draft window, with
-  an automatic pick on timeout. The rider never has to stop pedaling to play.
+  an automatic pick on timeout. An optional second tap skips the rest of the window. The rider never has to stop pedaling to play.
 - Scores are normalized to FTP so they compare across a rider's own history.
 - The run logic is pure, deterministic and seeded, so a seed and a tick stream reproduce the
   same run exactly.
@@ -80,6 +80,10 @@ end      (endless crack, or rider taps End) → cooldown (sim 0 %) → results
   ≈ 30 min, then cooldown.
 - **Draft windows** are 90 s of recovery. This is long enough to read three cards while
   breathing hard and short enough to keep the run moving.
+- **Skip:** once a card is picked, a **Ready** button appears. Tapping it cuts the window
+  to a `DRAFT_SKIP_LEAD_SEC = 5` countdown, so the next room's control write keeps its lead
+  (see Latency). Ready never appears before a pick, and it never applies to a window that is
+  already inside its last 5 s.
 - **Preview:** the next room is shown during the draft window so a card pick can anticipate it.
 - **Endless sequence:** the same rule in blocks of six, with each block ending in a boss
   ramp. Rooms 1–5 of each block are drawn from the pool with no back-to-back repeat.
@@ -152,7 +156,7 @@ draft.
 | Steady | score | ×1.5 on any room with zero shortfall seconds |
 | Second Wind | relief | forgives the first latch: the shortfall timer resets, the room (main) or run (endless) continues, and the card is consumed |
 | Tailwind | relief | next room: grade −1 % (sim) or target −5 % (ERG) |
-| Deep Breath | relief | next draft window +30 s |
+| Deep Breath | relief | next draft window +30 s (skipping forfeits the extra time) |
 | All In | gamble | next room: target +10 %, room score ×2 |
 | Glass Legs | gamble | crack `sustainedSec` halved for the rest of the run; +1.5 mult on every room |
 
@@ -171,7 +175,7 @@ draft.
   `services/ble/` change, unit-tested in the reconciler and **unverified on hardware** until
   ridden.
 - **Latency.** Actuation is ~1.7 s from write to watts (racing-mode measurements). The next
-  room's control is written 5 s before the draft window ends, and ERG rooms start scoring 3 s
+  room's control is written 5 s before the draft window ends (or at the Ready tap), and ERG rooms start scoring 3 s
   in.
 
 ## Architecture
@@ -185,7 +189,7 @@ game/
   runReducer.ts      # initRunState() + runReducer(state, action)
   runCommit.ts       # buildRunCommit()
 hooks/useRunSession.ts    # binds reducer to SensorRegistry ticks and trainer writes
-app/runRide.tsx           # gating, draft-tap wiring, End button, commit-on-exit
+app/runRide.tsx           # gating, draft-tap and Ready wiring, End button, commit-on-exit
 components/run/           # room HUD, draft cards, finish banner, results
 ```
 
