@@ -1,10 +1,17 @@
-import { COOLDOWN_GRADE_PCT, WARMUP_GRADE_PCT, WARMUP_SEC } from "@/game/runFormat";
+import {
+  COOLDOWN_GRADE_PCT,
+  MAIN_ROOM_COUNT,
+  WARMUP_GRADE_PCT,
+  WARMUP_SEC,
+} from "@/game/runFormat";
 import { accruePoints, roomCommand, roomDurationSec } from "@/game/runRooms";
 import type { RunAction, RunPhase, RunState, TrainerCommand } from "@/utilities/types";
 
+type RoomPhase = Extract<RunPhase, { kind: "room" }>;
+
 /**
- * A run: warmup, then rooms, then a cooldown that lasts until the rider taps
- * Done. Pure and seeded, so a seed and a tick stream replay the same run.
+ * A run: warmup, then MAIN_ROOM_COUNT rooms back to back to the finish, then a
+ * cooldown that lasts until the rider taps Done. Pure and seeded, so a seed and a tick stream replay the same run.
  */
 export function initRunState(input: { seed: number; ftp: number }): RunState {
   return {
@@ -15,7 +22,10 @@ export function initRunState(input: { seed: number; ftp: number }): RunState {
     phase: { kind: "warmup", elapsedSec: 0 },
     elapsedSec: 0,
     pausedSec: 0,
+    rooms: [],
     score: 0,
+    scoreAtFinish: null,
+    endCause: null,
   };
 }
 
@@ -25,6 +35,8 @@ export function runReducer(state: RunState, action: RunAction): RunState {
       return { ...state, paused: true };
     case "resume":
       return { ...state, paused: false };
+    case "end":
+      return end(state);
     case "done":
       return state.phase.kind === "cooldown" ? { ...state, status: "ended" } : state;
     case "tick":
@@ -64,6 +76,36 @@ function startRoom(index: number): RunPhase {
   return { kind: "room", index, roomKind: "hold", elapsedSec: 0, basePoints: 0 };
 }
 
+/** Appends the room's result and adds its score to the run's. */
+function bankRoom(state: RunState, room: RoomPhase, cleared: boolean): RunState {
+  const score = Math.round(room.basePoints);
+  return {
+    ...state,
+    rooms: [
+      ...state.rooms,
+      { index: room.index, kind: room.roomKind, basePoints: room.basePoints, score, cleared },
+    ],
+    score: state.score + score,
+  };
+}
+
+/**
+ * The rider stops the run: a room in progress banks what it has earned,
+ * uncleared, and the run goes to cooldown. Before the finish, it stays short
+ * of it.
+ */
+function end(state: RunState): RunState {
+  if (state.phase.kind === "cooldown") return state;
+  const banked = state.phase.kind === "room" ? bankRoom(state, state.phase, false) : state;
+  return { ...banked, phase: { kind: "cooldown" }, endCause: "rider-ended" };
+}
+
+/** After a room closes: the next room, or past the finish into cooldown. */
+function afterRoom(state: RunState, closedIndex: number): RunState {
+  if (closedIndex < MAIN_ROOM_COUNT) return { ...state, phase: startRoom(closedIndex + 1) };
+  return { ...state, scoreAtFinish: state.score, phase: { kind: "cooldown" } };
+}
+
 /**
  * Advances by `dtSec`, splitting a tick that crosses a phase boundary so the
  * boundary lands exactly rather than on a whole tick. The remainder carries
@@ -96,12 +138,8 @@ function tick(state: RunState, watts: number, dtSec: number): RunState {
           phase: { ...phase, elapsedSec: phase.elapsedSec + step, basePoints },
         };
       }
-      const closed: RunState = {
-        ...advanced,
-        score: state.score + Math.round(basePoints),
-        phase: { kind: "cooldown" },
-      };
-      return tick(closed, watts, dtSec - step);
+      const closed = bankRoom(advanced, { ...phase, basePoints }, true);
+      return tick(afterRoom(closed, phase.index), watts, dtSec - step);
     }
 
     case "cooldown":

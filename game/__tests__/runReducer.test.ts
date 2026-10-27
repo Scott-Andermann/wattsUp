@@ -1,4 +1,9 @@
-import { COOLDOWN_GRADE_PCT, WARMUP_GRADE_PCT, WARMUP_SEC } from "@/game/runFormat";
+import {
+  COOLDOWN_GRADE_PCT,
+  MAIN_ROOM_COUNT,
+  WARMUP_GRADE_PCT,
+  WARMUP_SEC,
+} from "@/game/runFormat";
 import { HOLD_BAND_PCT, HOLD_GRADE_PCT, HOLD_SEC } from "@/game/runRooms";
 import {
   initRunState,
@@ -19,11 +24,18 @@ function atRoomStart(): RunState {
   return rideRun(makeRunState(), 0, WARMUP_SEC);
 }
 
+/** Every room of the main run, ridden in band. */
+const MAIN_RUN_SEC = MAIN_ROOM_COUNT * HOLD_SEC;
+
 describe("run format constants", () => {
   it("pins the warmup and cooldown", () => {
     expect(WARMUP_SEC).toBe(180);
     expect(WARMUP_GRADE_PCT).toBe(0);
     expect(COOLDOWN_GRADE_PCT).toBe(0);
+  });
+
+  it("pins the main run at six rooms", () => {
+    expect(MAIN_ROOM_COUNT).toBe(6);
   });
 });
 
@@ -38,7 +50,10 @@ describe("initRunState", () => {
       phase: { kind: "warmup", elapsedSec: 0 },
       elapsedSec: 0,
       pausedSec: 0,
+      rooms: [],
       score: 0,
+      scoreAtFinish: null,
+      endCause: null,
     });
   });
 });
@@ -98,16 +113,38 @@ describe("Hold room", () => {
     expect(state.score).toBe(150);
   });
 
-  it("goes to cooldown once it reaches its duration", () => {
+  it("closes as cleared once it reaches its duration, and the next room opens", () => {
     const state = rideRun(atRoomStart(), IN_BAND, HOLD_SEC);
-    expect(state.phase).toEqual({ kind: "cooldown" });
+    expect(state.rooms).toEqual([
+      { index: 1, kind: "hold", basePoints: HOLD_SEC, score: HOLD_SEC, cleared: true },
+    ]);
+    expect(state.phase).toEqual({
+      kind: "room",
+      index: 2,
+      roomKind: "hold",
+      elapsedSec: 0,
+      basePoints: 0,
+    });
     expect(state.status).toBe("running");
   });
 
-  it("does not credit the part of a tick that runs past the room's end", () => {
+  it("carries a tick that straddles the room's end into the next room", () => {
     const nearEnd = rideRun(atRoomStart(), IN_BAND, HOLD_SEC - 1);
-    const state = runReducer(nearEnd, { type: "tick", watts: IN_BAND, dtSec: 3 });
+    const state = runReducer(nearEnd, { type: "tick", watts: IN_BAND, dtSec: 1.5 });
+    expect(state.phase).toEqual({
+      kind: "room",
+      index: 2,
+      roomKind: "hold",
+      elapsedSec: 0.5,
+      basePoints: 0.5,
+    });
     expect(state.score).toBe(HOLD_SEC);
+  });
+
+  it("does not credit the room with the part of a tick that runs past its end", () => {
+    const nearEnd = rideRun(atRoomStart(), BELOW_BAND, HOLD_SEC - 1);
+    const state = runReducer(nearEnd, { type: "tick", watts: IN_BAND, dtSec: 3 });
+    expect(state.rooms[0].basePoints).toBe(1);
     expect(state.elapsedSec).toBe(WARMUP_SEC + HOLD_SEC + 2);
   });
 
@@ -122,13 +159,86 @@ describe("Hold room", () => {
   });
 });
 
+describe("main run", () => {
+  it("is six Hold rooms back to back", () => {
+    const state = rideRun(atRoomStart(), IN_BAND, MAIN_RUN_SEC - 1);
+    expect(state.rooms.map((r) => r.index)).toEqual([1, 2, 3, 4, 5]);
+    expect(state.rooms.every((r) => r.kind === "hold")).toBe(true);
+    expect(state.phase).toMatchObject({ kind: "room", index: 6 });
+  });
+
+  it("is short of the finish until room 6 closes", () => {
+    const state = rideRun(atRoomStart(), IN_BAND, MAIN_RUN_SEC - 1);
+    expect(state.scoreAtFinish).toBeNull();
+  });
+
+  it("passes the finish when room 6 closes and goes to cooldown", () => {
+    const state = rideRun(atRoomStart(), IN_BAND, MAIN_RUN_SEC);
+    expect(state.phase).toEqual({ kind: "cooldown" });
+    expect(state.rooms).toHaveLength(6);
+    expect(state.rooms.every((r) => r.cleared)).toBe(true);
+    expect(state.scoreAtFinish).toBe(1440);
+    expect(state.endCause).toBeNull();
+    expect(state.status).toBe("running");
+  });
+
+  it("scores the run as the sum of its room scores", () => {
+    // Rooms 1–6 ridden in band for 240, 200, 160, 120, 80 and 40 s.
+    let state = atRoomStart();
+    for (let i = 0; i < MAIN_ROOM_COUNT; i++) {
+      state = rideRun(state, IN_BAND, HOLD_SEC - 40 * i);
+      state = rideRun(state, BELOW_BAND, 40 * i);
+    }
+    expect(state.rooms.map((r) => r.score)).toEqual([240, 200, 160, 120, 80, 40]);
+    expect(state.score).toBe(840);
+    expect(state.scoreAtFinish).toBe(840);
+  });
+});
+
+describe("end", () => {
+  it("banks the room's points so far, uncleared, and goes to cooldown", () => {
+    const mid = rideRun(rideRun(atRoomStart(), IN_BAND, HOLD_SEC), IN_BAND, 90);
+    const state = runReducer(mid, { type: "end" });
+    expect(state.rooms[1]).toEqual({
+      index: 2,
+      kind: "hold",
+      basePoints: 90,
+      score: 90,
+      cleared: false,
+    });
+    expect(state.score).toBe(HOLD_SEC + 90);
+    expect(state.phase).toEqual({ kind: "cooldown" });
+    expect(state.endCause).toBe("rider-ended");
+    expect(state.status).toBe("running");
+  });
+
+  it("from the warmup goes to cooldown with no rooms", () => {
+    const state = runReducer(rideRun(makeRunState(), IN_BAND, 60), { type: "end" });
+    expect(state.rooms).toEqual([]);
+    expect(state.phase).toEqual({ kind: "cooldown" });
+    expect(state.endCause).toBe("rider-ended");
+  });
+
+  it("in room 6 stops short of the finish", () => {
+    const inLast = rideRun(atRoomStart(), IN_BAND, MAIN_RUN_SEC - 1);
+    const state = runReducer(inLast, { type: "end" });
+    expect(state.rooms[5].cleared).toBe(false);
+    expect(state.scoreAtFinish).toBeNull();
+  });
+
+  it("is ignored in the cooldown", () => {
+    const cooled = rideRun(atRoomStart(), IN_BAND, MAIN_RUN_SEC);
+    expect(runReducer(cooled, { type: "end" })).toBe(cooled);
+  });
+});
+
 describe("cooldown", () => {
-  const cooled = () => rideRun(atRoomStart(), IN_BAND, HOLD_SEC);
+  const cooled = () => rideRun(atRoomStart(), IN_BAND, MAIN_RUN_SEC);
 
   it("keeps counting ride time but earns nothing", () => {
     const state = rideRun(cooled(), IN_BAND, 30);
-    expect(state.elapsedSec).toBe(WARMUP_SEC + HOLD_SEC + 30);
-    expect(state.score).toBe(HOLD_SEC);
+    expect(state.elapsedSec).toBe(WARMUP_SEC + MAIN_RUN_SEC + 30);
+    expect(state.score).toBe(MAIN_RUN_SEC);
   });
 
   it("ends the ride on Done", () => {
@@ -194,7 +304,7 @@ describe("phaseRemainingSec", () => {
   });
 
   it("is null in the cooldown, which lasts until Done", () => {
-    expect(phaseRemainingSec(rideRun(atRoomStart(), 0, HOLD_SEC))).toBeNull();
+    expect(phaseRemainingSec(rideRun(atRoomStart(), 0, MAIN_RUN_SEC))).toBeNull();
   });
 });
 
@@ -208,7 +318,7 @@ describe("trainerCommand", () => {
   });
 
   it("is sim COOLDOWN_GRADE_PCT in the cooldown", () => {
-    const state = rideRun(atRoomStart(), IN_BAND, HOLD_SEC);
+    const state = rideRun(atRoomStart(), IN_BAND, MAIN_RUN_SEC);
     expect(trainerCommand(state)).toEqual({ mode: "sim", gradePct: COOLDOWN_GRADE_PCT });
   });
 });

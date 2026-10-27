@@ -1,9 +1,15 @@
 import { notifyManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import React from "react";
+import { Alert, type AlertButton } from "react-native";
 
 import RunRideScreen from "@/app/runRide";
-import { COOLDOWN_GRADE_PCT, WARMUP_GRADE_PCT, WARMUP_SEC } from "@/game/runFormat";
+import {
+  COOLDOWN_GRADE_PCT,
+  MAIN_ROOM_COUNT,
+  WARMUP_GRADE_PCT,
+  WARMUP_SEC,
+} from "@/game/runFormat";
 import { HOLD_GRADE_PCT, HOLD_SEC } from "@/game/runRooms";
 import type { ConnectionStatus, SensorTick } from "@/utilities/types";
 
@@ -104,14 +110,17 @@ describe("run ride screen", () => {
     expect(gradesWritten()).toEqual([WARMUP_GRADE_PCT]);
   });
 
-  it("writes the Hold grade when the room starts, then the cooldown grade", async () => {
+  it("writes the Hold grade once across the six rooms, then the cooldown grade", async () => {
     const { view } = renderScreen();
     await view;
 
     await advance(WARMUP_SEC);
     expect(gradesWritten()).toEqual([WARMUP_GRADE_PCT, HOLD_GRADE_PCT]);
 
-    await advance(HOLD_SEC);
+    await advance(MAIN_ROOM_COUNT * HOLD_SEC - 1);
+    expect(gradesWritten()).toEqual([WARMUP_GRADE_PCT, HOLD_GRADE_PCT]);
+
+    await advance(1);
     expect(gradesWritten()).toEqual([WARMUP_GRADE_PCT, HOLD_GRADE_PCT, COOLDOWN_GRADE_PCT]);
   });
 
@@ -164,7 +173,7 @@ describe("run ride screen", () => {
     await view;
     expect(screen.queryByLabelText("Done")).toBeNull();
 
-    await advance(WARMUP_SEC + HOLD_SEC);
+    await advance(WARMUP_SEC + MAIN_ROOM_COUNT * HOLD_SEC);
     expect(screen.getByText("Cooldown")).toBeTruthy();
 
     await fireEvent.press(screen.getByLabelText("Done"));
@@ -183,5 +192,43 @@ describe("run ride screen", () => {
     await fireEvent.press(screen.getByLabelText("Resume run"));
     await advance(5);
     expect(screen.getByText("02:55")).toBeTruthy();
+  });
+
+  it("End, once confirmed, banks the room and goes to cooldown", async () => {
+    const alert = jest.spyOn(Alert, "alert");
+    const { view, tree } = renderScreen();
+    const { rerender } = await view;
+    await advance(WARMUP_SEC);
+    // In band, and fresh: a sample goes stale after 4 s.
+    mockLastTick = { watts: 230 } as SensorTick;
+    await rerender(tree());
+    await advance(3);
+
+    await fireEvent.press(screen.getByLabelText("End run"));
+    const buttons = alert.mock.calls[0][2] as AlertButton[];
+    const confirm = buttons.find((b) => b.text === "End run");
+    await act(async () => {
+      confirm?.onPress?.();
+    });
+
+    expect(screen.getByText("Cooldown")).toBeTruthy();
+    expect(screen.getByLabelText("run score")).toHaveTextContent("3");
+    expect(screen.queryByLabelText("End run")).toBeNull();
+    alert.mockRestore();
+  });
+
+  it("End stays put if the rider cancels", async () => {
+    const alert = jest.spyOn(Alert, "alert");
+    const { view } = renderScreen();
+    await view;
+
+    await fireEvent.press(screen.getByLabelText("End run"));
+    const buttons = alert.mock.calls[0][2] as AlertButton[];
+    await act(async () => {
+      buttons.find((b) => b.style === "cancel")?.onPress?.();
+    });
+
+    expect(screen.getByText("Warmup")).toBeTruthy();
+    alert.mockRestore();
   });
 });

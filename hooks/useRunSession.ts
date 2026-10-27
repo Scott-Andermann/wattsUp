@@ -13,6 +13,8 @@ export interface RunSession {
   state: RunState;
   /** What the trainer should hold now. The screen writes it. */
   command: TrainerCommand;
+  /** Stops the run: the room banks what it has, uncleared, then cooldown. */
+  end: () => void;
   done: () => void;
   pause: () => void;
   resume: () => void;
@@ -35,12 +37,13 @@ export function useRunSession(
   });
 
   const command = trainerCommand(state);
+  const end = useCallback(() => dispatch({ type: "end" }), []);
   const done = useCallback(() => dispatch({ type: "done" }), []);
   const pause = useCallback(() => dispatch({ type: "pause" }), []);
   const resume = useCallback(() => dispatch({ type: "resume" }), []);
 
   return useMemo(
-    () => ({ state, command, done, pause, resume }),
-    [state, command, done, pause, resume],
+    () => ({ state, command, end, done, pause, resume }),
+    [state, command, end, done, pause, resume],
   );
 }
