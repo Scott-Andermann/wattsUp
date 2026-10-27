@@ -187,7 +187,7 @@ describe("Hold room", () => {
     expect(state.phase).toEqual({
       kind: "draft",
       nextIndex: 2,
-      offer: offerCards(SEED, 0),
+      offer: offerCards(SEED, 0, false),
       picked: null,
       remainingSec: DRAFT_WINDOW_SEC,
     });
@@ -338,9 +338,76 @@ describe("cracks", () => {
     ]);
   });
 
+  it("latches at 15 s with one Glass Legs and 7.5 s with two", () => {
+    const withLegs = (n: number) => ({
+      ...atRoomStart(),
+      cards: Array.from({ length: n }, () => ({ id: "glassLegs" as const, consumed: false })),
+    });
+
+    expect(rideRun(withLegs(1), SHORT, 14).phase.kind).toBe("room");
+    expect(rideRun(withLegs(1), SHORT, 15).rooms[0]).toMatchObject({
+      cleared: false,
+      shortfallSec: 15,
+    });
+
+    const twoAlmost = runReducer(rideRun(withLegs(2), SHORT, 7), {
+      type: "tick",
+      watts: SHORT,
+      dtSec: 0.25,
+    });
+    expect(twoAlmost.phase.kind).toBe("room");
+    const twoLatched = runReducer(twoAlmost, { type: "tick", watts: SHORT, dtSec: 0.25 });
+    expect(twoLatched.rooms[0]).toMatchObject({ cleared: false, shortfallSec: 7.5 });
+  });
+
+  describe("Second Wind", () => {
+    const unused = { id: "secondWind" as const, consumed: false };
+    const used = { id: "secondWind" as const, consumed: true };
+    /** The first seed whose first offer can include Second Wind. */
+    const SW_SEED = (() => {
+      let seed = 1;
+      while (!offerCards(seed, 0, false).includes("secondWind")) seed++;
+      return seed;
+    })();
+    const roomStartHolding = () =>
+      rideRun(makeRunState({ seed: SW_SEED, cards: [unused] }), 0, WARMUP_SEC);
+
+    it("absorbs the first latch and is consumed; the next latch behaves normally", () => {
+      const forgiven = rideRun(roomStartHolding(), SHORT, DEFAULT_CRACK_CONFIG.sustainedSec);
+      expect(forgiven.phase).toMatchObject({ kind: "room", index: 1, shortfallSec: 0 });
+      expect(forgiven.rooms).toEqual([]);
+      expect(forgiven.cards).toEqual([used]);
+
+      const latched = rideRun(forgiven, SHORT, DEFAULT_CRACK_CONFIG.sustainedSec);
+      expect(latched.rooms[0]).toMatchObject({ index: 1, cleared: false, shortfallSec: 60 });
+      expect(latched.phase).toMatchObject({ kind: "draft", nextIndex: 2 });
+    });
+
+    it("is not offered while an unused one is held", () => {
+      const draft = rideRun(roomStartHolding(), IN_BAND, HOLD_SEC);
+      expect(draft.phase).toMatchObject({ kind: "draft", offer: offerCards(SW_SEED, 0, true) });
+      expect(draft.phase.kind === "draft" && draft.phase.offer).not.toContain("secondWind");
+    });
+
+    it("once consumed can be offered again, and re-picking it forgives the next latch", () => {
+      const consumed = rideRun(roomStartHolding(), SHORT, DEFAULT_CRACK_CONFIG.sustainedSec);
+      const draft = rideRun(consumed, IN_BAND, HOLD_SEC - DEFAULT_CRACK_CONFIG.sustainedSec);
+      expect(draft.phase).toMatchObject({ kind: "draft", offer: offerCards(SW_SEED, 0, false) });
+
+      const picked = runReducer(draft, { type: "pick", card: "secondWind" });
+      expect(picked.cards).toEqual([used, unused]);
+
+      const inRoom2 = rideRun(picked, 0, DRAFT_WINDOW_SEC);
+      const forgiven = rideRun(inRoom2, SHORT, DEFAULT_CRACK_CONFIG.sustainedSec);
+      expect(forgiven.phase).toMatchObject({ kind: "room", index: 2, shortfallSec: 0 });
+      expect(forgiven.cards).toEqual([used, used]);
+    });
+  });
+
   it("a latch in room 6 still passes the finish, into cooldown", () => {
     const inLast = rideRun(atRoomStart(), IN_BAND, MAIN_RUN_SEC - HOLD_SEC + 10);
-    const state = rideRun(inLast, SHORT, DEFAULT_CRACK_CONFIG.sustainedSec);
+    // Drop the auto-picked cards so no Second Wind forgives this latch.
+    const state = rideRun({ ...inLast, cards: [] }, SHORT, DEFAULT_CRACK_CONFIG.sustainedSec);
     expect(state.rooms[5]).toMatchObject({
       index: 6,
       kind: "climb",
@@ -404,7 +471,7 @@ describe("main run", () => {
 
 describe("draft window", () => {
   /** SEED's first offer, before room 2. */
-  const FIRST_OFFER = offerCards(SEED, 0);
+  const FIRST_OFFER = offerCards(SEED, 0, false);
 
   it("does not come before room 1", () => {
     const state = rideRun(makeRunState(), 0, WARMUP_SEC);
@@ -414,14 +481,14 @@ describe("draft window", () => {
   it("offers the seeded cards for its draft index, room 2's window being draft 0", () => {
     expect(atFirstDraft().phase).toMatchObject({ kind: "draft", nextIndex: 2, offer: FIRST_OFFER });
     const second = rideRun(rideRun(atFirstDraft(), 0, DRAFT_WINDOW_SEC), IN_BAND, CLIMB_SEC);
-    expect(second.phase).toMatchObject({ kind: "draft", nextIndex: 3, offer: offerCards(SEED, 1) });
+    expect(second.phase).toMatchObject({ kind: "draft", nextIndex: 3, offer: offerCards(SEED, 1, false) });
   });
 
   it("deals a different offer for a different seed", () => {
     // Seed 1 opens on a Climb.
     const other = rideRun(rideRun(makeRunState({ seed: 1 }), IN_BAND, WARMUP_SEC), IN_BAND, CLIMB_SEC);
-    expect(other.phase).toMatchObject({ kind: "draft", offer: offerCards(1, 0) });
-    expect(offerCards(1, 0)).not.toEqual(FIRST_OFFER);
+    expect(other.phase).toMatchObject({ kind: "draft", offer: offerCards(1, 0, false) });
+    expect(offerCards(1, 0, false)).not.toEqual(FIRST_OFFER);
   });
 
   it("earns nothing and counts down while ridden", () => {
@@ -466,7 +533,7 @@ describe("draft window", () => {
   });
 
   it("ignores a card that was not offered", () => {
-    const notOffered = offerCards(SEED, 1).find((id) => !FIRST_OFFER.includes(id));
+    const notOffered = offerCards(SEED, 1, false).find((id) => !FIRST_OFFER.includes(id));
     const draft = atFirstDraft();
     expect(notOffered).toBeDefined();
     expect(runReducer(draft, { type: "pick", card: notOffered! })).toBe(draft);
@@ -490,7 +557,7 @@ describe("draft window", () => {
 
   it("scores the next room with the picked card: Metronome takes a Hold to 720", () => {
     // SEED's second offer, before room 3 (a Hold), holds Metronome.
-    expect(offerCards(SEED, 1)).toContain("metronome");
+    expect(offerCards(SEED, 1, false)).toContain("metronome");
     const climbed = rideRun(rideRun(atFirstDraft(), 0, DRAFT_WINDOW_SEC), IN_BAND, CLIMB_SEC);
     const picked = runReducer(climbed, { type: "pick", card: "metronome" });
     const state = rideRun(rideRun(picked, 0, DRAFT_WINDOW_SEC), IN_BAND, HOLD_SEC);
@@ -693,7 +760,7 @@ describe("trainerCommand", () => {
   });
 
   it("switches to the next room's command at the Ready tap", () => {
-    const picked = runReducer(atFirstDraft(), { type: "pick", card: offerCards(SEED, 0)[1] });
+    const picked = runReducer(atFirstDraft(), { type: "pick", card: offerCards(SEED, 0, false)[1] });
     expect(trainerCommand(picked)).toEqual({ mode: "sim", gradePct: DRAFT_GRADE_PCT });
     const ready = runReducer(picked, { type: "ready" });
     expect(trainerCommand(ready)).toEqual({ mode: "sim", gradePct: CLIMB_GRADE_PCT });

@@ -1,11 +1,12 @@
+import { DEFAULT_CRACK_CONFIG } from "@/game/crackDetector";
 import { mixSeed } from "@/game/runFormat";
 import { mulberry32 } from "@/game/storySignature";
-import type { RunCardId, RunRoomKind, RunState } from "@/utilities/types";
+import type { CrackConfig, RunCardId, RunRoomKind, RunState } from "@/utilities/types";
 
 /**
- * Cards: what a draft can offer and how drafted cards change a room's score.
- * Only Metronome has an effect so far; the rest are offered but inert until
- * their rules land.
+ * Cards: what a draft can offer, how drafted cards change a room's score, and
+ * how they change the crack detector. Metronome, Second Wind and Glass Legs
+ * have effects so far; the rest are offered but inert until their rules land.
  */
 
 /** Every card, in a fixed order the offer draw shuffles from. */
@@ -29,6 +30,9 @@ export const OFFER_SIZE = 3;
 /** Additive mult Metronome adds to a Hold room, per copy. */
 export const METRONOME_HOLD_MULT = 2;
 
+/** Additive mult Glass Legs adds to every room, per copy: the pay for cracking sooner. */
+export const GLASS_LEGS_MULT = 1.5;
+
 /** Tile copy: the card's name and its effect in one line. */
 export const CARD_TEXT: Record<RunCardId, { name: string; effect: string }> = {
   metronome: { name: "Metronome", effect: "+2 mult on Hold rooms" },
@@ -46,17 +50,35 @@ export const CARD_TEXT: Record<RunCardId, { name: string; effect: string }> = {
 
 /**
  * The offer for draft window `draftIndex` (0-based): OFFER_SIZE distinct
- * cards, the same every time for a seed and index.
+ * cards, the same every time for a seed, index and filter. The only ownership
+ * filter: Second Wind never stacks, so it is left out while an unused one is
+ * held.
  */
-export function offerCards(seed: number, draftIndex: number): RunCardId[] {
+export function offerCards(
+  seed: number,
+  draftIndex: number,
+  holdsUnusedSecondWind: boolean,
+): RunCardId[] {
   const rng = mulberry32(mixSeed(seed, "offer", draftIndex));
-  const deck = [...CARD_POOL];
+  const deck = CARD_POOL.filter((id) => !(holdsUnusedSecondWind && id === "secondWind"));
   // Partial Fisher–Yates: the first OFFER_SIZE slots are a uniform draw.
   for (let i = 0; i < OFFER_SIZE; i++) {
     const j = i + Math.floor(rng() * (deck.length - i));
     [deck[i], deck[j]] = [deck[j], deck[i]];
   }
   return deck.slice(0, OFFER_SIZE);
+}
+
+/**
+ * The crack detector a run's rooms use: the default, with its sustained time
+ * halved once per Glass Legs copy owned. No floor — that is the gamble.
+ */
+export function crackConfigFor(cards: RunState["cards"]): CrackConfig {
+  const glassLegs = cards.filter((card) => card.id === "glassLegs").length;
+  return {
+    ...DEFAULT_CRACK_CONFIG,
+    sustainedSec: DEFAULT_CRACK_CONFIG.sustainedSec / 2 ** glassLegs,
+  };
 }
 
 export interface RoomCardsInput {
@@ -69,6 +91,7 @@ export function roomMult({ kind, cards }: RoomCardsInput): number {
   let add = 0;
   for (const card of cards) {
     if (card.id === "metronome" && kind === "hold") add += METRONOME_HOLD_MULT;
+    if (card.id === "glassLegs") add += GLASS_LEGS_MULT;
   }
   return 1 + add;
 }

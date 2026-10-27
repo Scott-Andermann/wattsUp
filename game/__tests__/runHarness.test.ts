@@ -1,4 +1,5 @@
 import { DEFAULT_CRACK_CONFIG } from "@/game/crackDetector";
+import { offerCards } from "@/game/runCards";
 import { DRAFT_WINDOW_SEC, MAIN_ROOM_COUNT, WARMUP_SEC } from "@/game/runFormat";
 import { competentRunWatts, EASY_SPIN_PCT, simulateRun } from "@/game/runHarness";
 import { CLIMB_PAR_PCT, CLIMB_SEC, climbParSpeedMps, HOLD_SEC } from "@/game/runRooms";
@@ -60,7 +61,17 @@ describe("simulateRun", () => {
   });
 
   it("takes a rider at 50 % FTP to the finish, though every room cracks", () => {
-    const state = simulateRun({ seed: 1, ftp: FTP, massKg: MASS_KG, watts: (s) => s.ftp * 0.5 });
+    // A seed whose untapped drafts never auto-pick a card that changes crack timing.
+    let seed = 1;
+    const changesCracks = (id: string) => id === "secondWind" || id === "glassLegs";
+    while (
+      Array.from({ length: MAIN_ROOM_COUNT - 1 }, (_, i) => offerCards(seed, i, false)[0]).some(
+        changesCracks,
+      )
+    ) {
+      seed++;
+    }
+    const state = simulateRun({ seed, ftp: FTP, massKg: MASS_KG, watts: (s) => s.ftp * 0.5 });
 
     expect(state.phase).toEqual({ kind: "cooldown" });
     expect(state.rooms).toHaveLength(MAIN_ROOM_COUNT);

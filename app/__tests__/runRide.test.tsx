@@ -11,6 +11,7 @@ import {
   DRAFT_GRADE_PCT,
   DRAFT_WINDOW_SEC,
   MAIN_ROOM_COUNT,
+  roomKindAt,
   WARMUP_GRADE_PCT,
   WARMUP_SEC,
 } from "@/game/runFormat";
@@ -35,9 +36,6 @@ notifyManager.setBatchNotifyFunction((fn) => fn());
 notifyManager.setScheduler((fn) => fn());
 
 const mockBack = jest.fn();
-
-/** The session seeds off the clock; this one draws Hold, Climb, Hold, ... */
-const HOLD_FIRST_CLOCK_MS = 9_000_000;
 
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: jest.fn(), back: mockBack }),
@@ -148,12 +146,29 @@ const runOutcome = (score: number): StoredRideOutcome => ({
   },
 });
 
+/**
+ * The session seeds off the wall clock. Start at a time whose seed draws Hold,
+ * Climb, Hold, ... and whose untapped drafts never auto-pick a card that
+ * changes crack timing, so at 0 W every room cracks out LATCHED_ROOM_SEC after
+ * it opens.
+ */
+const HOLD_FIRST_PLAIN_CRACK_MS = (() => {
+  const changesCracks = (id: string) => id === "secondWind" || id === "glassLegs";
+  const autoPicks = (seed: number) =>
+    Array.from({ length: MAIN_ROOM_COUNT - 1 }, (_, i) => offerCards(seed, i, false)[0]);
+  const fits = (seed: number) =>
+    roomKindAt(seed, 1) === "hold" && !autoPicks(seed).some(changesCracks);
+  let now = 0;
+  while (!fits(now % 2 ** 31)) now++;
+  return now;
+})();
+
 /** Grades written so far, in order. */
 const gradesWritten = () => mockSetSimGrade.mock.calls.map(([g]) => g);
 
 beforeEach(() => {
   jest.useFakeTimers();
-  jest.setSystemTime(HOLD_FIRST_CLOCK_MS);
+  jest.setSystemTime(HOLD_FIRST_PLAIN_CRACK_MS);
   mockStatus = "connected";
   mockLastTick = null;
   mockBack.mockClear();
@@ -357,7 +372,7 @@ describe("run ride screen", () => {
     // The session seeds off the wall clock: start at a time whose first offer
     // includes Metronome.
     let now = 0;
-    while (!offerCards(now % 2 ** 31, 0).includes("metronome")) now++;
+    while (!offerCards(now % 2 ** 31, 0, false).includes("metronome")) now++;
     jest.setSystemTime(now);
     const { view } = renderScreen();
     await view;
@@ -369,7 +384,7 @@ describe("run ride screen", () => {
     await advance(LATCHED_ROOM_SEC);
     expect(screen.getByText("Draft")).toBeTruthy();
     expect(screen.getByText("Next: Room 2 · Hold")).toBeTruthy();
-    for (const id of offerCards(now % 2 ** 31, 0)) {
+    for (const id of offerCards(now % 2 ** 31, 0, false)) {
       expect(screen.getByLabelText(CARD_TEXT[id].name)).toBeTruthy();
     }
 
@@ -381,6 +396,19 @@ describe("run ride screen", () => {
     await advance(DRAFT_WINDOW_SEC);
     expect(screen.getByText("Hold")).toBeTruthy();
     expect(screen.getByLabelText("mult")).toHaveTextContent("×3");
+  });
+
+  it("counts shortfall toward Glass Legs' shorter latch", async () => {
+    let now = 0;
+    while (!offerCards(now % 2 ** 31, 0, false).includes("glassLegs")) now++;
+    jest.setSystemTime(now);
+    const { view } = renderScreen();
+    await view;
+
+    await advance(WARMUP_SEC + LATCHED_ROOM_SEC);
+    await fireEvent.press(screen.getByLabelText("Glass Legs"));
+    await advance(DRAFT_WINDOW_SEC + 5);
+    expect(screen.getByLabelText("shortfall")).toHaveTextContent("5 / 15 s");
   });
 
   it("pauses and resumes from the HUD", async () => {

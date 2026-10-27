@@ -12,9 +12,8 @@ import { RunHud } from "@/components/run/RunHud";
 import { RunResults } from "@/components/run/RunResults";
 import { HUD, HUD_MONO } from "@/constants/hud";
 import { totalMassKg } from "@/game/coursePhysics";
-import { DEFAULT_CRACK_CONFIG } from "@/game/crackDetector";
 import { DEFAULT_FTP } from "@/game/defaultWorkout";
-import { roomMult } from "@/game/runCards";
+import { crackConfigFor, roomMult } from "@/game/runCards";
 import { bestRunScore, buildRunCommit, toRunResult } from "@/game/runCommit";
 import { roomKindAt } from "@/game/runFormat";
 import { holdBandWatts } from "@/game/runRooms";
@@ -225,7 +224,7 @@ export default function RunRideScreen() {
             score={state.score}
             shortfall={
               inRoom && phase.shortfallSec > 0
-                ? { sec: phase.shortfallSec, latchSec: DEFAULT_CRACK_CONFIG.sustainedSec }
+                ? { sec: phase.shortfallSec, latchSec: crackConfigFor(state.cards).sustainedSec }
                 : null
             }
           />

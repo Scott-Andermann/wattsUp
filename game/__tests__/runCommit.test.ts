@@ -62,7 +62,7 @@ describe("buildRunCommit", () => {
       roomsCleared: 2,
       endCause: "rider-ended",
       // Both windows ran out untapped, so each took its first offered card.
-      cards: [offerCards(1, 0)[0], offerCards(1, 1)[0]],
+      cards: [offerCards(1, 0, false)[0], offerCards(1, 1, false)[0]],
       rooms: state.rooms,
     });
     expect(result?.rooms.map((r) => r.score)).toEqual(state.rooms.map((r) => r.score));
