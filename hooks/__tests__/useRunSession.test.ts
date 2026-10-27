@@ -1,3 +1,7 @@
+jest.mock("@/services/rideSamples", () => ({
+  saveRideSamples: jest.fn().mockResolvedValue(undefined),
+}));
+
 import { act, renderHook } from "@testing-library/react-native";
 
 import { WARMUP_GRADE_PCT } from "@/game/runFormat";
@@ -93,5 +97,18 @@ describe("useRunSession", () => {
 
     expect(result.current.state.phase).toEqual({ kind: "cooldown" });
     expect(result.current.state.endCause).toBe("rider-ended");
+  });
+
+  it("records one sample per unpaused clock second", async () => {
+    const { result } = await renderHook(() => useRunSession(tick(180), { ftp: 250 }));
+
+    await advance(2);
+    await act(async () => {
+      result.current.pause();
+    });
+    await advance(1);
+
+    const { samples } = result.current.snapshotRecording();
+    expect(samples.map((s) => s.watts)).toEqual([180, 180]);
   });
 });
