@@ -13,7 +13,15 @@ import {
   simulateRun,
   SPRINT_FTP_MULT,
 } from "@/game/runHarness";
-import { CLIMB_PAR_PCT, CLIMB_SEC, climbParSpeedMps, HOLD_SEC } from "@/game/runRooms";
+import {
+  CLIMB_PAR_PCT,
+  CLIMB_SEC,
+  climbParSpeedMps,
+  ERG_SETTLE_SEC,
+  GRIND_PCT,
+  GRIND_SEC,
+  HOLD_SEC,
+} from "@/game/runRooms";
 import {
   drawsRooms,
   FTP,
@@ -69,6 +77,25 @@ describe("competentRunWatts", () => {
     expect(competentRunWatts(inSprint)).toBe(500);
   });
 
+  it("holds a Grind's ERG target", () => {
+    const inGrind = makeRunState({
+      phase: {
+        kind: "room",
+        index: 1,
+        roomKind: "grind",
+        elapsedSec: 0,
+        basePoints: 0,
+        speedMps: 0,
+        shortfallSec: 0,
+        shortfallTotalSec: 0,
+        recent: [],
+      },
+    });
+    // FTP 250 at 100 %.
+    expect(competentRunWatts(inGrind)).toBe(250);
+    expect(competentRunWatts(inGrind)).toBe(FTP * GRIND_PCT);
+  });
+
   it("spins easy outside a room", () => {
     expect(EASY_SPIN_PCT).toBe(0.55);
     expect(competentRunWatts(makeRunState())).toBe(137.5);
@@ -107,6 +134,18 @@ describe("simulateRun", () => {
     expect(sprints.length).toBeGreaterThan(0);
     // 100 × 500 / 250.
     expect(sprints.every((r) => r.cleared && r.score === 200)).toBe(true);
+    expect(state.rooms.every((r) => r.cleared)).toBe(true);
+  });
+
+  it("holds every Grind's ERG target to the end, scoring each second after the settle", () => {
+    const seed = seedWhere((s) => roomBlock(s, 0).includes("grind") && plainPicks(s));
+    const state = simulateRun({ seed, ftp: FTP, massKg: MASS_KG });
+    const grinds = state.rooms.filter((r) => r.kind === "grind");
+
+    expect(grinds.length).toBeGreaterThan(0);
+    // 180 s less the 3 s settle.
+    expect(grinds.every((r) => r.cleared && r.score === 177 && r.shortfallSec === 0)).toBe(true);
+    expect(GRIND_SEC - ERG_SETTLE_SEC).toBe(177);
     expect(state.rooms.every((r) => r.cleared)).toBe(true);
   });
 

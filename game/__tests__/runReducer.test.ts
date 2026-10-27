@@ -16,6 +16,8 @@ import {
   CLIMB_PAR_PCT,
   CLIMB_SEC,
   climbParSpeedMps,
+  ERG_SETTLE_SEC,
+  GRIND_SEC,
   HOLD_BAND_PCT,
   HOLD_GRADE_PCT,
   HOLD_SEC,
@@ -45,11 +47,15 @@ const IN_BAND = 230;
 /** Below the Hold band at FTP 250. */
 const BELOW_BAND = 200;
 
-/** Draws Hold, Climb, Hold, Climb, Hold, Climb, and offers Metronome before room 3. */
+/**
+ * Draws Hold, Climb, Hold, Climb, Hold, Climb, and offers Metronome before room 3.
+ * Left untapped, the window before room 2 takes a card that changes no score.
+ */
 const SEED = seedWhere(
   (s) =>
     drawsRooms(s, ["hold", "climb", "hold", "climb", "hold", "climb"]) &&
-    offerCards(s, 1, false).includes("metronome"),
+    offerCards(s, 1, false).includes("metronome") &&
+    !["metronome", "glassLegs"].includes(offerCards(s, 0, false)[0]),
 );
 /** Opens on a Climb, a 240 s room like SEED's Hold. */
 const CLIMB_FIRST_SEED = seedWhere((s) => roomKindAt(s, 1) === "climb");
@@ -362,6 +368,50 @@ describe("Sprint room", () => {
   });
 });
 
+describe("Grind room", () => {
+  /** The first second of a Grind as room 1. */
+  function atGrindStart(): RunState {
+    return makeRunState({
+      phase: {
+        kind: "room",
+        index: 1,
+        roomKind: "grind",
+        elapsedSec: 0,
+        basePoints: 0,
+        speedMps: 0,
+        shortfallSec: 0,
+        shortfallTotalSec: 0,
+        recent: [],
+      },
+    });
+  }
+
+  it("holds ERG at FTP", () => {
+    expect(trainerCommand(atGrindStart())).toEqual({ mode: "erg", watts: 250 });
+  });
+
+  it("held at the target throughout, clears with a point per second after the settle", () => {
+    const state = rideRun(atGrindStart(), 250, GRIND_SEC);
+    expect(state.rooms[0]).toMatchObject({ index: 1, kind: "grind", basePoints: 177, cleared: true });
+    expect(state.rooms[0].basePoints).toBe(GRIND_SEC - ERG_SETTLE_SEC);
+  });
+
+  it("checks no crack while the trainer settles", () => {
+    const settling = rideRun(atGrindStart(), 0, ERG_SETTLE_SEC);
+    expect(settling.phase).toMatchObject({ kind: "room", shortfallSec: 0, basePoints: 0 });
+  });
+
+  it("cracks 10 % under the target once settled, keeping the seconds survived", () => {
+    // Target 250 W; shortfall starts under 225 W.
+    const held = rideRun(atGrindStart(), 226, ERG_SETTLE_SEC + DEFAULT_CRACK_CONFIG.sustainedSec);
+    expect(held.phase).toMatchObject({ kind: "room", shortfallSec: 0 });
+
+    const cracked = rideRun(atGrindStart(), 0, ERG_SETTLE_SEC + DEFAULT_CRACK_CONFIG.sustainedSec);
+    expect(cracked.rooms[0]).toMatchObject({ kind: "grind", cleared: false, basePoints: 30 });
+    expect(cracked.phase).toMatchObject({ kind: "draft", nextIndex: 2 });
+  });
+});
+
 describe("cracks", () => {
   /** Under 90 % of the Hold floor (220 W) at FTP 250: half FTP. */
   const SHORT = FTP * 0.5;
@@ -442,11 +492,16 @@ describe("cracks", () => {
   describe("Second Wind", () => {
     const unused = { id: "secondWind" as const, consumed: false };
     const used = { id: "secondWind" as const, consumed: true };
-    /** The first seed whose first offer can include Second Wind and whose first two rooms can crack. */
+    /**
+     * The first seed whose first offer can include Second Wind and whose first
+     * two rooms are 240 s sim rooms that crack from their first second.
+     */
     const SW_SEED = seedWhere(
       (s) =>
         offerCards(s, 0, false).includes("secondWind") &&
-        !roomBlock(s, 0).slice(0, 2).includes("sprint"),
+        roomBlock(s, 0)
+          .slice(0, 2)
+          .every((kind) => kind === "hold" || kind === "climb"),
     );
     const roomStartHolding = () =>
       rideRun(makeRunState({ seed: SW_SEED, cards: [unused] }), 0, WARMUP_SEC);
@@ -535,8 +590,8 @@ describe("main run", () => {
       state = rideRun(state, IN_BAND, HOLD_SEC - 40 * i);
       state = rideRun(state, BELOW_BAND, 40 * i);
       if (state.phase.kind === "draft") {
-        // Pass on Metronome, the one card that scores yet.
-        const inert = state.phase.offer.find((id) => id !== "metronome")!;
+        // Pass on Metronome and Glass Legs, the cards that score.
+        const inert = state.phase.offer.find((id) => id !== "metronome" && id !== "glassLegs")!;
         state = rideRun(runReducer(state, { type: "pick", card: inert }), 0, DRAFT_WINDOW_SEC);
       }
     }
@@ -847,6 +902,16 @@ describe("trainerCommand", () => {
     expect(trainerCommand(picked)).toEqual({ mode: "sim", gradePct: DRAFT_GRADE_PCT });
     const ready = runReducer(picked, { type: "ready" });
     expect(trainerCommand(ready)).toEqual({ mode: "sim", gradePct: CLIMB_GRADE_PCT });
+  });
+
+  it("leads a Grind with its ERG command in the last 5 s of the window", () => {
+    const seed = seedWhere((s) => roomKindAt(s, 1) === "hold" && roomKindAt(s, 2) === "grind");
+    const draft = rideRun(rideRun(makeRunState({ seed }), IN_BAND, WARMUP_SEC), IN_BAND, HOLD_SEC);
+    const before = rideRun(draft, 0, DRAFT_WINDOW_SEC - DRAFT_SKIP_LEAD_SEC - 1);
+    expect(trainerCommand(before)).toEqual({ mode: "sim", gradePct: DRAFT_GRADE_PCT });
+    const lead = rideRun(before, 0, 1);
+    expect(lead.phase).toMatchObject({ kind: "draft", nextIndex: 2, remainingSec: 5 });
+    expect(trainerCommand(lead)).toEqual({ mode: "erg", watts: 250 });
   });
 
   it("is sim COOLDOWN_GRADE_PCT in the cooldown", () => {

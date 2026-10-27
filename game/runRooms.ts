@@ -19,6 +19,15 @@ export const CLIMB_PAR_PCT = 0.9;
 /** Share of FTP a Climb's crack floor sits at. */
 export const CLIMB_FLOOR_PCT = 0.85;
 
+export const GRIND_SEC = 180;
+/** Share of FTP a Grind holds in ERG. */
+export const GRIND_PCT = 1.0;
+
+/**
+ * Opening seconds of an ERG room in which the trainer settles onto its target:
+ * no points and no crack floor.
+ */
+export const ERG_SETTLE_SEC = 3;
 export const SPRINT_SEC = 20;
 export const SPRINT_GRADE_PCT = 1;
 /** A Sprint scores its best average over this many seconds. */
@@ -36,6 +45,8 @@ export function roomDurationSec(kind: RunRoomKind): number {
       return HOLD_SEC;
     case "climb":
       return CLIMB_SEC;
+    case "grind":
+      return GRIND_SEC;
     case "sprint":
       return SPRINT_SEC;
   }
@@ -44,13 +55,15 @@ export function roomDurationSec(kind: RunRoomKind): number {
 export function roomCommand(
   kind: RunRoomKind,
   _elapsedSec: number,
-  _ctx: RoomContext,
+  ctx: RoomContext,
 ): TrainerCommand {
   switch (kind) {
     case "hold":
       return { mode: "sim", gradePct: HOLD_GRADE_PCT };
     case "climb":
       return { mode: "sim", gradePct: CLIMB_GRADE_PCT };
+    case "grind":
+      return { mode: "erg", watts: grindWatts(ctx) };
     case "sprint":
       return { mode: "sim", gradePct: SPRINT_GRADE_PCT };
   }
@@ -61,6 +74,11 @@ export function holdBandWatts(ctx: Pick<RoomContext, "ftp">): [number, number] {
   return [ctx.ftp * HOLD_BAND_PCT[0], ctx.ftp * HOLD_BAND_PCT[1]];
 }
 
+/** The ERG target a Grind holds. */
+export function grindWatts(ctx: Pick<RoomContext, "ftp">): number {
+  return ctx.ftp * GRIND_PCT;
+}
+
 /** The speed CLIMB_PAR_PCT of FTP holds up the climb, for this rider's mass. */
 export function climbParSpeedMps(ctx: RoomContext): number {
   return steadySpeedMps(ctx.ftp * CLIMB_PAR_PCT, CLIMB_GRADE_PCT, ctx.massKg);
@@ -69,11 +87,12 @@ export function climbParSpeedMps(ctx: RoomContext): number {
 /**
  * Watts the shared crack detector measures this room's shortfall against.
  * Hold: the band's low edge. Climb: CLIMB_FLOOR_PCT of FTP. Sprint: null, no
- * crack check, so it never latches.
+ * crack check, so it never latches. Grind: the ERG target, once the trainer
+ * has settled. Null means no crack check.
  */
 export function crackFloorWatts(
   kind: RunRoomKind,
-  _elapsedSec: number,
+  elapsedSec: number,
   ctx: RoomContext,
 ): number | null {
   switch (kind) {
@@ -81,18 +100,23 @@ export function crackFloorWatts(
       return holdBandWatts(ctx)[0];
     case "climb":
       return ctx.ftp * CLIMB_FLOOR_PCT;
+    case "grind":
+      return elapsedSec < ERG_SETTLE_SEC ? null : grindWatts(ctx);
     case "sprint":
       return null;
   }
 }
 
 /**
- * Base points earned by one sample. A Climb is time-boxed, so it pays for
- * speed: each second earns virtual speed over par. A Sprint earns nothing per
- * sample; sprintPoints scores it.
+ * Base points earned by one sample starting `elapsedSec` into the room. A
+ * Climb is time-boxed, so it pays for speed: each second earns virtual speed
+ * over par. A Sprint earns nothing per sample; sprintPoints scores it. A Grind
+ * pays each second survived past the settle; its crack floor is what holds the
+ * rider to the target.
  */
 export function accruePoints(
   kind: RunRoomKind,
+  elapsedSec: number,
   watts: number,
   dtSec: number,
   speedMps: number,
@@ -105,6 +129,8 @@ export function accruePoints(
     }
     case "climb":
       return dtSec * (speedMps / climbParSpeedMps(ctx));
+    case "grind":
+      return Math.max(0, elapsedSec + dtSec - Math.max(elapsedSec, ERG_SETTLE_SEC));
     case "sprint":
       return 0;
   }

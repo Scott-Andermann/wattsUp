@@ -276,7 +276,8 @@ function tick(state: RunState, watts: number, dtSec: number): RunState {
         // A Sprint keeps the best window it has seen; the rest accrue per sample.
         basePoints: sprinting
           ? Math.max(phase.basePoints, sprintPoints(recent, state.ftp))
-          : phase.basePoints + accruePoints(phase.roomKind, watts, step, speedMps, ctx),
+          : phase.basePoints +
+            accruePoints(phase.roomKind, phase.elapsedSec, watts, step, speedMps, ctx),
         speedMps,
         shortfallSec,
         shortfallTotalSec: phase.shortfallTotalSec + (shortfallSec > 0 ? step : 0),

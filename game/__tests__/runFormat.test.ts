@@ -22,7 +22,7 @@ describe("mixSeed", () => {
 
 describe("roomBlock", () => {
   it("draws only the room kinds that exist so far", () => {
-    expect(RUN_ROOM_KINDS).toEqual(["hold", "climb", "sprint"]);
+    expect(RUN_ROOM_KINDS).toEqual(["hold", "climb", "sprint", "grind"]);
   });
 
   it("holds a main run's worth of rooms, drawn from those kinds", () => {
