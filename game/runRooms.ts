@@ -28,6 +28,10 @@ export const GRIND_PCT = 1.0;
  * no points and no crack floor.
  */
 export const ERG_SETTLE_SEC = 3;
+export const SPRINT_SEC = 20;
+export const SPRINT_GRADE_PCT = 1;
+/** A Sprint scores its best average over this many seconds. */
+export const SPRINT_PEAK_WINDOW_SEC = 5;
 
 export interface RoomContext {
   ftp: number;
@@ -43,6 +47,8 @@ export function roomDurationSec(kind: RunRoomKind): number {
       return CLIMB_SEC;
     case "grind":
       return GRIND_SEC;
+    case "sprint":
+      return SPRINT_SEC;
   }
 }
 
@@ -58,6 +64,8 @@ export function roomCommand(
       return { mode: "sim", gradePct: CLIMB_GRADE_PCT };
     case "grind":
       return { mode: "erg", watts: grindWatts(ctx) };
+    case "sprint":
+      return { mode: "sim", gradePct: SPRINT_GRADE_PCT };
   }
 }
 
@@ -78,8 +86,9 @@ export function climbParSpeedMps(ctx: RoomContext): number {
 
 /**
  * Watts the shared crack detector measures this room's shortfall against.
- * Hold: the band's low edge. Climb: CLIMB_FLOOR_PCT of FTP. Grind: the ERG
- * target, once the trainer has settled. Null means no crack check.
+ * Hold: the band's low edge. Climb: CLIMB_FLOOR_PCT of FTP. Sprint: null, no
+ * crack check, so it never latches. Grind: the ERG target, once the trainer
+ * has settled. Null means no crack check.
  */
 export function crackFloorWatts(
   kind: RunRoomKind,
@@ -93,14 +102,17 @@ export function crackFloorWatts(
       return ctx.ftp * CLIMB_FLOOR_PCT;
     case "grind":
       return elapsedSec < ERG_SETTLE_SEC ? null : grindWatts(ctx);
+    case "sprint":
+      return null;
   }
 }
 
 /**
  * Base points earned by one sample starting `elapsedSec` into the room. A
  * Climb is time-boxed, so it pays for speed: each second earns virtual speed
- * over par. A Grind pays each second survived past the settle; its crack floor
- * is what holds the rider to the target.
+ * over par. A Sprint earns nothing per sample; sprintPoints scores it. A Grind
+ * pays each second survived past the settle; its crack floor is what holds the
+ * rider to the target.
  */
 export function accruePoints(
   kind: RunRoomKind,
@@ -119,5 +131,34 @@ export function accruePoints(
       return dtSec * (speedMps / climbParSpeedMps(ctx));
     case "grind":
       return Math.max(0, elapsedSec + dtSec - Math.max(elapsedSec, ERG_SETTLE_SEC));
+    case "sprint":
+      return 0;
   }
+}
+
+/**
+ * Sprint points: 100 × the best SPRINT_PEAK_WINDOW_SEC average watts ÷ FTP.
+ * Samples hold their watts for their length, so the best window starts or
+ * ends on a sample edge; every such window is tried. Time short of a full
+ * window counts as 0 W.
+ */
+export function sprintPoints(recent: { watts: number; dtSec: number }[], ftp: number): number {
+  const edges = [0];
+  for (const s of recent) edges.push(edges[edges.length - 1] + s.dtSec);
+  const total = edges[edges.length - 1];
+  const W = SPRINT_PEAK_WINDOW_SEC;
+
+  /** Joules over [from, to]. */
+  const energy = (from: number, to: number) =>
+    recent.reduce(
+      (sum, s, i) => sum + s.watts * Math.max(0, Math.min(to, edges[i + 1]) - Math.max(from, edges[i])),
+      0,
+    );
+
+  let best = energy(0, Math.min(W, total));
+  for (const edge of edges) {
+    if (edge + W <= total) best = Math.max(best, energy(edge, edge + W));
+    if (edge - W >= 0) best = Math.max(best, energy(edge - W, edge));
+  }
+  return (100 * (best / W)) / ftp;
 }

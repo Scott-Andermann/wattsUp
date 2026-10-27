@@ -1,14 +1,37 @@
 import { competentRunWatts } from "@/game/runHarness";
 import { runReducer } from "@/game/runReducer";
-import type { RunState } from "@/utilities/types";
+import type { RunAction, RunState } from "@/utilities/types";
 
 /**
- * The pure halves of the dev bar. Each is a tick stream folded through
+ * The pure halves of the dev harness. Each is a tick stream folded through
  * `runReducer`; nothing edits state by hand.
  */
 
 /** Ample: the longest phase ends well inside it; this only stops a runaway. */
 export const DEV_FOLD_MAX_STEPS = 3600;
+
+/** The harness's time-warp choices: one clock tick rides this many times its length. */
+export const DEV_TIME_WARPS = [1, 10, 30] as const;
+
+/** No warped step is coarser than a real clock tick, so a 20 s Sprint is still 20 steps. */
+export const DEV_MAX_STEP_SEC = 1;
+
+/**
+ * One clock tick × warp, split into steps of at most DEV_MAX_STEP_SEC with the
+ * same watts. The steps sum to `dtSec × warp`; any remainder is the last step.
+ */
+export function warpTicks(watts: number, dtSec: number, warp: number): RunAction[] {
+  const totalSec = dtSec * warp;
+  const whole = Math.floor(totalSec / DEV_MAX_STEP_SEC);
+  const remainderSec = totalSec - whole * DEV_MAX_STEP_SEC;
+  const steps: RunAction[] = Array.from({ length: whole }, () => ({
+    type: "tick",
+    watts,
+    dtSec: DEV_MAX_STEP_SEC,
+  }));
+  if (remainderSec > 0) steps.push({ type: "tick", watts, dtSec: remainderSec });
+  return steps;
+}
 
 /** Same phase kind and, in a room, the same room. */
 function samePhase(a: RunState, b: RunState): boolean {

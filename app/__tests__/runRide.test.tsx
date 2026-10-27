@@ -9,9 +9,9 @@ import { CARD_TEXT, offerCards } from "@/game/runCards";
 import {
   COOLDOWN_GRADE_PCT,
   DRAFT_GRADE_PCT,
+  DRAFT_SKIP_LEAD_SEC,
   DRAFT_WINDOW_SEC,
   MAIN_ROOM_COUNT,
-  DRAFT_SKIP_LEAD_SEC,
   roomKindAt,
   WARMUP_GRADE_PCT,
   WARMUP_SEC,
@@ -25,11 +25,12 @@ import type {
   StoredRideOutcome,
 } from "@/utilities/types";
 
-/**
- * With no tick the clock resolves 0 W, so a sim room cracks out this long
- * after it opens. A Grind checks no crack until its trainer settles.
- */
+/** With no tick the clock resolves 0 W, so every room cracks out this long after it opens. */
 const LATCHED_ROOM_SEC = DEFAULT_CRACK_CONFIG.sustainedSec;
+/** The main run at 0 W: six cracked-out rooms, a draft window between each. */
+const LATCHED_MAIN_RUN_SEC =
+  MAIN_ROOM_COUNT * LATCHED_ROOM_SEC + (MAIN_ROOM_COUNT - 1) * DRAFT_WINDOW_SEC;
+/** A Grind checks no crack until its trainer settles. */
 const LATCHED_GRIND_SEC = ERG_SETTLE_SEC + LATCHED_ROOM_SEC;
 
 // Synchronous React Query notifications, as in raceRide.test.tsx.
@@ -38,27 +39,19 @@ notifyManager.setBatchNotifyFunction((fn) => fn());
 notifyManager.setScheduler((fn) => fn());
 
 const mockBack = jest.fn();
-
-/** The session seeds off the clock; this one draws Hold, Climb, Grind, Hold, Climb, Grind. */
-const HOLD_FIRST_CLOCK_MS = 9_000_000;
-const HOLD_FIRST_ROOMS = Array.from({ length: MAIN_ROOM_COUNT }, (_, i) =>
-  roomKindAt(HOLD_FIRST_CLOCK_MS, i + 1),
-);
-/** The main run at 0 W: six cracked-out rooms, a draft window between each. */
-const LATCHED_MAIN_RUN_SEC =
-  HOLD_FIRST_ROOMS.reduce((a, kind) => a + (kind === "grind" ? LATCHED_GRIND_SEC : LATCHED_ROOM_SEC), 0) +
-  (MAIN_ROOM_COUNT - 1) * DRAFT_WINDOW_SEC;
-/** From the start to the opening of room 3, its Grind, at 0 W. */
-const TO_GRIND_SEC = WARMUP_SEC + 2 * (LATCHED_ROOM_SEC + DRAFT_WINDOW_SEC);
+/** Route params; the run harness passes `seed` and `warp`. */
+let mockParams: Record<string, string> = {};
 
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: jest.fn(), back: mockBack }),
+  useLocalSearchParams: () => mockParams,
 }));
 
 // Mutable so a test can drop and restore the link and rerender. jest.mock
 // factories may only close over names beginning with "mock".
 let mockStatus: ConnectionStatus = "connected";
 let mockLastTick: SensorTick | null = null;
+let mockSimulated = false;
 // Every trainer write, in order, so a test can see the target land before ERG.
 const mockWrites: string[] = [];
 const mockSetSimGrade = jest.fn(async (gradePct: number) => {
@@ -81,6 +74,7 @@ jest.mock("@/hooks/useTrainer", () => ({
     status: mockStatus,
     connectedDevice: { name: "KICKR CORE" },
     lastTick: mockLastTick,
+    mockEnabled: mockSimulated,
     simError: null,
     autoConnect: mockAutoConnect,
     reconnect: mockReconnect,
@@ -174,14 +168,56 @@ const runOutcome = (score: number): StoredRideOutcome => ({
   },
 });
 
+/**
+ * The session seeds off the wall clock. Start at a time whose seed draws Hold,
+ * Climb, Hold, ... and whose untapped drafts never auto-pick a card that
+ * changes crack timing, so at 0 W every room cracks out LATCHED_ROOM_SEC after
+ * it opens.
+ */
+const HOLD_FIRST_PLAIN_CRACK_MS = (() => {
+  const changesCracks = (id: string) => id === "secondWind" || id === "glassLegs";
+  const autoPicks = (seed: number) =>
+    Array.from({ length: MAIN_ROOM_COUNT - 1 }, (_, i) => offerCards(seed, i, false)[0]);
+  const holdClimb = (seed: number) =>
+    Array.from({ length: MAIN_ROOM_COUNT }, (_, i) => roomKindAt(seed, i + 1)).every(
+      (kind, i) => kind === (i % 2 === 0 ? "hold" : "climb"),
+    );
+  const fits = (seed: number) => holdClimb(seed) && !autoPicks(seed).some(changesCracks);
+  let now = 0;
+  while (!fits(now % 2 ** 31)) now++;
+  return now;
+})();
+
+/**
+ * A time whose seed draws a Hold, then a Grind, and whose first untapped draft
+ * auto-picks a card that leaves crack timing alone.
+ */
+const GRIND_SECOND_MS = (() => {
+  const fits = (seed: number) =>
+    roomKindAt(seed, 1) === "hold" &&
+    roomKindAt(seed, 2) === "grind" &&
+    !["secondWind", "glassLegs"].includes(offerCards(seed, 0, false)[0]);
+  let now = 0;
+  while (!fits(now % 2 ** 31)) now++;
+  return now;
+})();
+/** From the start to the opening of room 2, the Grind, at 0 W. */
+const TO_GRIND_SEC = WARMUP_SEC + LATCHED_ROOM_SEC + DRAFT_WINDOW_SEC;
+
+/** A room that cracks out LATCHED_ROOM_SEC after it opens at 0 W. */
+const cracksPlainly = (seed: number, roomIndex: number) =>
+  ["hold", "climb"].includes(roomKindAt(seed, roomIndex));
+
 /** Grades written so far, in order. */
 const gradesWritten = () => mockSetSimGrade.mock.calls.map(([g]) => g);
 
 beforeEach(() => {
   jest.useFakeTimers();
-  jest.setSystemTime(HOLD_FIRST_CLOCK_MS);
+  jest.setSystemTime(HOLD_FIRST_PLAIN_CRACK_MS);
   mockStatus = "connected";
   mockLastTick = null;
+  mockSimulated = false;
+  mockParams = {};
   mockBack.mockClear();
   mockSetSimGrade.mockClear();
   mockReleaseSim.mockClear();
@@ -223,60 +259,14 @@ describe("run ride screen", () => {
     expect(gradesWritten()).toEqual([WARMUP_GRADE_PCT, HOLD_GRADE_PCT, DRAFT_GRADE_PCT]);
 
     await advance(LATCHED_MAIN_RUN_SEC - LATCHED_ROOM_SEC);
-    expect(HOLD_FIRST_ROOMS).toEqual(["hold", "climb", "grind", "hold", "climb", "grind"]);
-    // A Grind writes no grade; the window after it writes the flat one again.
+    // This clock's seed alternates Hold and Climb from a Hold.
+    const rooms = [1, 2, 3].flatMap(() => [HOLD_GRADE_PCT, CLIMB_GRADE_PCT]);
     expect(gradesWritten()).toEqual([
       WARMUP_GRADE_PCT,
-      HOLD_GRADE_PCT,
-      DRAFT_GRADE_PCT,
+      ...rooms.slice(0, -1).flatMap((grade) => [grade, DRAFT_GRADE_PCT]),
       CLIMB_GRADE_PCT,
-      DRAFT_GRADE_PCT,
-      DRAFT_GRADE_PCT,
-      HOLD_GRADE_PCT,
-      DRAFT_GRADE_PCT,
-      CLIMB_GRADE_PCT,
-      DRAFT_GRADE_PCT,
       COOLDOWN_GRADE_PCT,
     ]);
-  });
-
-  it("hands the trainer to ERG for a Grind, target first, and back to grade after it", async () => {
-    const { view } = renderScreen();
-    await view;
-
-    // The window before the Grind holds the grade until its lead.
-    await advance(TO_GRIND_SEC - DRAFT_SKIP_LEAD_SEC - 1);
-    expect(mockSetErgEnabled).not.toHaveBeenCalled();
-    mockWrites.length = 0;
-
-    await advance(1);
-    expect(mockWrites).toEqual(["target 250", "erg true"]);
-
-    // Steady through the room: nothing more until it cracks out.
-    await advance(DRAFT_SKIP_LEAD_SEC + LATCHED_GRIND_SEC - 1);
-    expect(mockWrites).toEqual(["target 250", "erg true"]);
-
-    await advance(1);
-    expect(screen.getByText("Draft")).toBeTruthy();
-    expect(mockWrites).toEqual(["target 250", "erg true", `grade ${DRAFT_GRADE_PCT}`]);
-  });
-
-  it("reasserts ERG after a reconnect mid-Grind", async () => {
-    const { view, tree } = renderScreen();
-    const { rerender } = await view;
-    await advance(TO_GRIND_SEC);
-    expect(screen.getByText("Grind")).toBeTruthy();
-    mockWrites.length = 0;
-
-    mockStatus = "disconnected";
-    await rerender(tree());
-    await advance(1);
-    expect(mockWrites).toEqual([]);
-
-    mockStatus = "connected";
-    await rerender(tree());
-    await act(async () => {});
-    expect(mockWrites).toEqual(["target 250", "erg true"]);
   });
 
   it("previews a Climb in the draft, then names it and shows no band", async () => {
@@ -306,6 +296,48 @@ describe("run ride screen", () => {
     mockStatus = "connected";
     await rerender(tree());
     expect(gradesWritten()).toEqual([HOLD_GRADE_PCT]);
+  });
+
+  it("hands the trainer to ERG for a Grind, target first, and back to grade after it", async () => {
+    jest.setSystemTime(GRIND_SECOND_MS);
+    const { view } = renderScreen();
+    await view;
+
+    // The window before the Grind holds the grade until its lead.
+    await advance(TO_GRIND_SEC - DRAFT_SKIP_LEAD_SEC - 1);
+    expect(mockSetErgEnabled).not.toHaveBeenCalled();
+    mockWrites.length = 0;
+
+    await advance(1);
+    expect(mockWrites).toEqual(["target 250", "erg true"]);
+
+    // Steady through the room: nothing more until it cracks out.
+    await advance(DRAFT_SKIP_LEAD_SEC + LATCHED_GRIND_SEC - 1);
+    expect(screen.getByText("Grind")).toBeTruthy();
+    expect(mockWrites).toEqual(["target 250", "erg true"]);
+
+    await advance(1);
+    expect(screen.getByText("Draft")).toBeTruthy();
+    expect(mockWrites).toEqual(["target 250", "erg true", `grade ${DRAFT_GRADE_PCT}`]);
+  });
+
+  it("reasserts ERG after a reconnect mid-Grind", async () => {
+    jest.setSystemTime(GRIND_SECOND_MS);
+    const { view, tree } = renderScreen();
+    const { rerender } = await view;
+    await advance(TO_GRIND_SEC);
+    expect(screen.getByText("Grind")).toBeTruthy();
+    mockWrites.length = 0;
+
+    mockStatus = "disconnected";
+    await rerender(tree());
+    await advance(1);
+    expect(mockWrites).toEqual([]);
+
+    mockStatus = "connected";
+    await rerender(tree());
+    await act(async () => {});
+    expect(mockWrites).toEqual(["target 250", "erg true"]);
   });
 
   it("releases the trainer on exit", async () => {
@@ -372,12 +404,11 @@ describe("run ride screen", () => {
     expect(commit.cracked).toBe(false);
     expect(commit.endReason).toBe("completed");
     // At 0 W every room cracked out: ridden, not cleared, yet the finish was reached.
-    // The two Climbs scored their coast from par to a stall, 3 each; the two
-    // Grinds the 30 s survived between the settle and the crack.
+    // Only the three Climbs scored, coasting from par to a stall: 3 each.
     expect(commit.runResult).toMatchObject({
       roomsRidden: MAIN_ROOM_COUNT,
       roomsCleared: 0,
-      scoreAtFinish: 66,
+      scoreAtFinish: 9,
     });
     // Samples go quietly, after the outcome.
     expect(mockSaves).toEqual(["outcome", "samples"]);
@@ -434,11 +465,10 @@ describe("run ride screen", () => {
 
   it("offers the draft as tiles, and a picked Metronome triples the next Hold's mult", async () => {
     // The session seeds off the wall clock: start at a time whose first offer
-    // includes Metronome, between a sim room that cracks out at the usual pace
-    // and a Hold.
+    // includes Metronome, after a room that cracks out plainly and before a Hold.
     const fits = (seed: number) =>
-      offerCards(seed, 0).includes("metronome") &&
-      roomKindAt(seed, 1) !== "grind" &&
+      offerCards(seed, 0, false).includes("metronome") &&
+      cracksPlainly(seed, 1) &&
       roomKindAt(seed, 2) === "hold";
     let now = 0;
     while (!fits(now % 2 ** 31)) now++;
@@ -453,7 +483,7 @@ describe("run ride screen", () => {
     await advance(LATCHED_ROOM_SEC);
     expect(screen.getByText("Draft")).toBeTruthy();
     expect(screen.getByText("Next: Room 2 · Hold")).toBeTruthy();
-    for (const id of offerCards(now % 2 ** 31, 0)) {
+    for (const id of offerCards(now % 2 ** 31, 0, false)) {
       expect(screen.getByLabelText(CARD_TEXT[id].name)).toBeTruthy();
     }
 
@@ -465,6 +495,83 @@ describe("run ride screen", () => {
     await advance(DRAFT_WINDOW_SEC);
     expect(screen.getByText("Hold")).toBeTruthy();
     expect(screen.getByLabelText("mult")).toHaveTextContent("×3");
+  });
+
+  it("counts shortfall toward Glass Legs' shorter latch", async () => {
+    const fits = (seed: number) =>
+      offerCards(seed, 0, false).includes("glassLegs") &&
+      cracksPlainly(seed, 1) &&
+      cracksPlainly(seed, 2);
+    let now = 0;
+    while (!fits(now % 2 ** 31)) now++;
+    jest.setSystemTime(now);
+    const { view } = renderScreen();
+    await view;
+
+    await advance(WARMUP_SEC + LATCHED_ROOM_SEC);
+    await fireEvent.press(screen.getByLabelText("Glass Legs"));
+    await advance(DRAFT_WINDOW_SEC + 5);
+    expect(screen.getByLabelText("shortfall")).toHaveTextContent("5 / 15 s");
+  });
+
+  describe("run harness params", () => {
+    it("at warp=10 on the simulated trainer, one clock second rides ten", async () => {
+      mockSimulated = true;
+      mockParams = { warp: "10" };
+      const { view } = renderScreen();
+      await view;
+
+      await advance(1);
+
+      expect(screen.getByText("02:50")).toBeTruthy();
+      expect(screen.queryByText(/needs the simulated trainer/)).toBeNull();
+    });
+
+    it("refuses warp=30 without the simulated trainer, riding at ×1 and saying so", async () => {
+      mockParams = { warp: "30" };
+      const { view } = renderScreen();
+      await view;
+
+      await advance(1);
+
+      expect(screen.getByText("02:59")).toBeTruthy();
+      expect(screen.getByText(/needs the simulated trainer/)).toBeTruthy();
+    });
+
+    it("a fixed seed deals that seed's offers, whatever the clock says", async () => {
+      jest.setSystemTime(123_456_789);
+      mockSimulated = true;
+      mockParams = { seed: "7", warp: "30" };
+      const { view } = renderScreen();
+      await view;
+
+      // At 0 W room 1 cracks out into the first draft window.
+      await advance((WARMUP_SEC + LATCHED_ROOM_SEC) / 30, 1);
+
+      expect(screen.getByText("Draft")).toBeTruthy();
+      for (const id of offerCards(7, 0, false)) {
+        expect(screen.getByLabelText(CARD_TEXT[id].name)).toBeTruthy();
+      }
+    });
+
+    it("a harness run saves nothing: Done returns to the hub", async () => {
+      const alert = jest.spyOn(Alert, "alert");
+      mockParams = { seed: "7", warp: "1" };
+      const { view } = renderScreen();
+      await view;
+
+      await fireEvent.press(screen.getByLabelText("End run"));
+      const buttons = alert.mock.calls[0][2] as AlertButton[];
+      await act(async () => {
+        buttons.find((b) => b.text === "End run")?.onPress?.();
+      });
+      await fireEvent.press(screen.getByLabelText("Done"));
+
+      await waitFor(() => expect(mockBack).toHaveBeenCalledTimes(1));
+      expect(mockCommitOutcome).not.toHaveBeenCalled();
+      expect(mockSaveSamples).not.toHaveBeenCalled();
+      alert.mockRestore();
+    });
   });
 
   it("pauses and resumes from the HUD", async () => {

@@ -22,15 +22,20 @@ describe("mixSeed", () => {
 
 describe("roomBlock", () => {
   it("draws only the room kinds that exist so far", () => {
-    expect(RUN_ROOM_KINDS).toEqual(["hold", "climb", "grind"]);
+    expect(RUN_ROOM_KINDS).toEqual(["hold", "climb", "sprint", "grind"]);
   });
 
-  it("holds a main run's worth of rooms, every kind among them", () => {
+  it("holds a main run's worth of rooms, drawn from those kinds", () => {
     for (const seed of SEEDS.slice(0, 20)) {
       const block = roomBlock(seed, 0);
       expect(block).toHaveLength(MAIN_ROOM_COUNT);
-      for (const kind of RUN_ROOM_KINDS) expect(block).toContain(kind);
+      for (const kind of block) expect(RUN_ROOM_KINDS).toContain(kind);
     }
+  });
+
+  it("draws every kind, the Sprint included, over 200 seeds", () => {
+    const drawn = new Set(SEEDS.flatMap((seed) => roomBlock(seed, 0)));
+    expect([...drawn].sort()).toEqual([...RUN_ROOM_KINDS].sort());
   });
 
   it("is the same block for the same seed", () => {

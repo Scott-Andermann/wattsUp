@@ -4,6 +4,8 @@ import type { RunState } from "@/utilities/types";
 
 /** Share of FTP the competent rider spins at outside a room. */
 export const EASY_SPIN_PCT = 0.55;
+/** Multiple of FTP the competent rider sprints at. */
+export const SPRINT_FTP_MULT = 2;
 /** Ample: a run reaches cooldown on its own; this only stops a runaway. */
 const MAX_TICKS = 4 * 3600;
 
@@ -23,6 +25,8 @@ export function competentRunWatts(state: RunState): number {
         return state.ftp * CLIMB_PAR_PCT;
       case "grind":
         return grindWatts({ ftp: state.ftp });
+      case "sprint":
+        return state.ftp * SPRINT_FTP_MULT;
     }
   }
   return state.ftp * EASY_SPIN_PCT;

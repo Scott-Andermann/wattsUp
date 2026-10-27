@@ -726,7 +726,7 @@ export interface RaceResult {
 // Roguelike run: ride-time state. The run screen and HUD read these.
 // ---------------------------------------------------------------------------
 
-export type RunRoomKind = "hold" | "climb" | "grind";
+export type RunRoomKind = "hold" | "climb" | "sprint" | "grind";
 
 /** Every card a draft can offer. Order is CARD_POOL's (`game/runCards.ts`). */
 export type RunCardId =
@@ -777,6 +777,8 @@ export type RunPhase =
       shortfallSec: number;
       /** Every shortfall second this room, unbroken or not. */
       shortfallTotalSec: number;
+      /** The last SPRINT_PEAK_WINDOW_SEC of samples, kept only in a Sprint. Empty elsewhere. */
+      recent: { watts: number; dtSec: number }[];
     }
   | {
       kind: "draft";

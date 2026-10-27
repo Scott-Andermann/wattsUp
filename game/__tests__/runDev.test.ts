@@ -1,28 +1,90 @@
 import { DEFAULT_CRACK_CONFIG } from "@/game/crackDetector";
-import { DRAFT_WINDOW_SEC, WARMUP_SEC } from "@/game/runFormat";
-import { forceCrack, skipPhase } from "@/game/runDev";
+import { DRAFT_WINDOW_SEC, roomKindAt, WARMUP_SEC } from "@/game/runFormat";
+import {
+  DEV_MAX_STEP_SEC,
+  DEV_TIME_WARPS,
+  forceCrack,
+  skipPhase,
+  warpTicks,
+} from "@/game/runDev";
 import { runReducer } from "@/game/runReducer";
 import { HOLD_SEC } from "@/game/runRooms";
-import { makeRunState, rideRun } from "@/game/testing/helpers";
-import type { RunState } from "@/utilities/types";
+import { makeRunState, rideRun, seedWhere } from "@/game/testing/helpers";
+import type { RunAction, RunState } from "@/utilities/types";
 
-/** Seed 2 opens on a Hold. */
-const holdFirst = () => makeRunState({ seed: 2 });
+/** A fresh run whose room 1 is a Hold: 240 s, with a crack floor. */
+const HOLD_FIRST_SEED = seedWhere((s) => roomKindAt(s, 1) === "hold");
+const holdFirstRun = () => makeRunState({ seed: HOLD_FIRST_SEED });
+
+const stepsOf = (actions: RunAction[]) =>
+  actions.map((a) => (a.type === "tick" ? a.dtSec : NaN));
+const totalOf = (actions: RunAction[]) => stepsOf(actions).reduce((sum, dt) => sum + dt, 0);
+
+describe("warpTicks", () => {
+  it("pins the warp choices and the step size", () => {
+    expect(DEV_TIME_WARPS).toEqual([1, 10, 30]);
+    expect(DEV_MAX_STEP_SEC).toBe(1);
+  });
+
+  it("splits one tick at ×30 into thirty 1 s steps at the same watts", () => {
+    const actions = warpTicks(200, 1, 30);
+
+    expect(actions).toHaveLength(30);
+    expect(actions.every((a) => a.type === "tick" && a.watts === 200 && a.dtSec === 1)).toBe(true);
+  });
+
+  it("splits a 1.5 s tick at ×1 into 1 s then 0.5 s", () => {
+    expect(warpTicks(200, 1.5, 1)).toEqual([
+      { type: "tick", watts: 200, dtSec: 1 },
+      { type: "tick", watts: 200, dtSec: 0.5 },
+    ]);
+  });
+
+  it.each([
+    [1, 1, 1],
+    [1.5, 1, 1.5],
+    [1.5, 10, 15],
+    [0.75, 1, 0.75],
+    [2.25, 30, 67.5],
+  ])("a %s s tick at ×%s totals %s s in steps of at most 1 s", (dtSec, warp, total) => {
+    const actions = warpTicks(180, dtSec, warp);
+
+    expect(totalOf(actions)).toBe(total);
+    expect(stepsOf(actions).every((dt) => dt > 0 && dt <= DEV_MAX_STEP_SEC)).toBe(true);
+  });
+
+  it("gives nothing for a zero-length tick", () => {
+    expect(warpTicks(200, 0, 30)).toEqual([]);
+  });
+
+  it("folds to exactly what the same 1 s ticks fold to, across the warmup into room 1", () => {
+    const start = rideRun(holdFirstRun(), 0, WARMUP_SEC - 20);
+    // Three clock ticks at ×30: 90 s, crossing the warmup's end 20 s in.
+    const warped = [210, 230, 220]
+      .flatMap((watts) => warpTicks(watts, 1, 30))
+      .reduce(runReducer, start);
+
+    const direct = rideRun(rideRun(rideRun(start, 210, 30), 230, 30), 220, 30);
+
+    expect(warped).toEqual(direct);
+    expect(warped.phase).toMatchObject({ kind: "room", index: 1 });
+  });
+});
 
 /** Room 1 cracked out at 0 W: the first draft window, before room 2, untouched. */
 const inFirstDraft = (): RunState =>
-  rideRun(holdFirst(), 0, WARMUP_SEC + DEFAULT_CRACK_CONFIG.sustainedSec);
+  rideRun(holdFirstRun(), 0, WARMUP_SEC + DEFAULT_CRACK_CONFIG.sustainedSec);
 
 describe("skipPhase", () => {
   it("rides the warmup out to the start of room 1", () => {
-    const state = skipPhase(holdFirst());
+    const state = skipPhase(holdFirstRun());
 
     expect(state.phase).toMatchObject({ kind: "room", index: 1, elapsedSec: 0 });
     expect(state.elapsedSec).toBe(WARMUP_SEC);
   });
 
   it("clears a Hold room part-way through and opens the draft window", () => {
-    const midRoom = rideRun(holdFirst(), 0, WARMUP_SEC + 10);
+    const midRoom = rideRun(holdFirstRun(), 0, WARMUP_SEC + 10);
 
     const state = skipPhase(midRoom);
 
@@ -69,7 +131,7 @@ describe("skipPhase", () => {
 
 describe("forceCrack", () => {
   it("latches a main-run room, closing it uncleared, into the draft window", () => {
-    const inRoom = skipPhase(holdFirst());
+    const inRoom = skipPhase(holdFirstRun());
 
     const state = forceCrack(inRoom);
 
@@ -85,7 +147,7 @@ describe("forceCrack", () => {
   });
 
   it("leaves the run unchanged outside a room: warmup, draft window, cooldown", () => {
-    const warmup = makeRunState();
+    const warmup = holdFirstRun();
     const draft = inFirstDraft();
     const cooldown = makeRunState({ phase: { kind: "cooldown" } });
 

@@ -1,6 +1,6 @@
 import { estimateCapacity } from "@/game/capacity";
 import { offerCards } from "@/game/runCards";
-import { DRAFT_WINDOW_SEC, MAIN_ROOM_COUNT, WARMUP_SEC } from "@/game/runFormat";
+import { DRAFT_WINDOW_SEC, MAIN_ROOM_COUNT, roomBlock, WARMUP_SEC } from "@/game/runFormat";
 import { HOLD_SEC } from "@/game/runRooms";
 import { runReducer } from "@/game/runReducer";
 import {
@@ -11,7 +11,7 @@ import {
   buildRunCommit,
   isNewBest,
 } from "@/game/runCommit";
-import { makeRunState, rideRun } from "@/game/testing/helpers";
+import { makeRunState, rideRun, seedWhere } from "@/game/testing/helpers";
 import type { RideOutcome, RunResult, RunState, StoredRideOutcome } from "@/utilities/types";
 
 const options = { rideId: "run-1", endedAtMs: 600_000, ftpAtRide: 250, distanceM: 9000 };
@@ -26,9 +26,12 @@ function completedRun(): RunState {
   return runReducer(atFinish, { type: "done" });
 }
 
+/** A main run of 240 s rooms only, no Sprint. */
+const NO_SPRINT_SEED = seedWhere((s) => !roomBlock(s, 0).includes("sprint"));
+
 /** Two rooms and their draft windows ridden, End mid-room 3, then Done. */
 function endedEarly(): RunState {
-  const mid = rideRun(makeRunState(), IN_BAND, WARMUP_SEC + 2 * (HOLD_SEC + DRAFT_WINDOW_SEC) + 60);
+  const mid = rideRun(makeRunState({ seed: NO_SPRINT_SEED }), IN_BAND, WARMUP_SEC + 2 * (HOLD_SEC + DRAFT_WINDOW_SEC) + 60);
   return runReducer(runReducer(mid, { type: "end" }), { type: "done" });
 }
 
@@ -55,14 +58,14 @@ describe("buildRunCommit", () => {
     const state = endedEarly();
     const result = buildRunCommit(state, options).runResult;
     expect(result).toEqual<RunResult>({
-      seed: 1,
+      seed: NO_SPRINT_SEED,
       score: state.score,
       scoreAtFinish: null,
       roomsRidden: 3,
       roomsCleared: 2,
       endCause: "rider-ended",
       // Both windows ran out untapped, so each took its first offered card.
-      cards: [offerCards(1, 0)[0], offerCards(1, 1)[0]],
+      cards: [offerCards(NO_SPRINT_SEED, 0, false)[0], offerCards(NO_SPRINT_SEED, 1, false)[0]],
       rooms: state.rooms,
     });
     expect(result?.rooms.map((r) => r.score)).toEqual(state.rooms.map((r) => r.score));

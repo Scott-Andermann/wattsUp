@@ -7,15 +7,19 @@ import {
   CLIMB_SEC,
   climbParSpeedMps,
   crackFloorWatts,
-  HOLD_BAND_PCT,
-  HOLD_GRADE_PCT,
   ERG_SETTLE_SEC,
   GRIND_PCT,
   GRIND_SEC,
+  HOLD_BAND_PCT,
+  HOLD_GRADE_PCT,
   HOLD_SEC,
   holdBandWatts,
   roomCommand,
   roomDurationSec,
+  SPRINT_GRADE_PCT,
+  SPRINT_PEAK_WINDOW_SEC,
+  SPRINT_SEC,
+  sprintPoints,
 } from "@/game/runRooms";
 import { FTP, MASS_KG } from "@/game/testing/helpers";
 
@@ -115,6 +119,58 @@ describe("Climb room", () => {
     expect(CLIMB_FLOOR_PCT).toBe(0.85);
     expect(crackFloorWatts("climb", 0, ctx)).toBe(212.5);
     expect(crackFloorWatts("climb", 239, ctx)).toBe(FTP * CLIMB_FLOOR_PCT);
+  });
+});
+
+describe("Sprint room", () => {
+  const steady = (watts: number, seconds: number) =>
+    Array.from({ length: seconds }, () => ({ watts, dtSec: 1 }));
+
+  it("pins the tuning constants", () => {
+    expect(SPRINT_SEC).toBe(20);
+    expect(SPRINT_GRADE_PCT).toBe(1);
+    expect(SPRINT_PEAK_WINDOW_SEC).toBe(5);
+  });
+
+  it("lasts SPRINT_SEC at SPRINT_GRADE_PCT", () => {
+    expect(roomDurationSec("sprint")).toBe(SPRINT_SEC);
+    expect(roomCommand("sprint", 0, ctx)).toEqual({ mode: "sim", gradePct: SPRINT_GRADE_PCT });
+    expect(roomCommand("sprint", 19, ctx)).toEqual({ mode: "sim", gradePct: SPRINT_GRADE_PCT });
+  });
+
+  it("has no crack floor", () => {
+    expect(crackFloorWatts("sprint", 0, ctx)).toBeNull();
+    expect(crackFloorWatts("sprint", 19, ctx)).toBeNull();
+  });
+
+  it("accrues nothing per sample; sprintPoints scores it", () => {
+    expect(accruePoints("sprint", 0, 1000, 1, SPEED, ctx)).toBe(0);
+  });
+
+  it("scores a constant 500 W at 250 W FTP as 200", () => {
+    expect(sprintPoints(steady(500, 20), FTP)).toBe(200);
+  });
+
+  it("scores the best 5 s window, not the average", () => {
+    // 5 s at 750 W inside a 20 s effort otherwise at 250 W: 100 × 750 / 250.
+    const effort = [...steady(250, 8), ...steady(750, 5), ...steady(250, 7)];
+    expect(sprintPoints(effort, FTP)).toBe(300);
+  });
+
+  it("finds a peak that straddles uneven samples", () => {
+    // 0.5 s at 0, 2.5 s at 1000 W, 2.5 s at 1000 W, 1 s at 0: the 5 s at 1000 W.
+    const effort = [
+      { watts: 0, dtSec: 0.5 },
+      { watts: 1000, dtSec: 2.5 },
+      { watts: 1000, dtSec: 2.5 },
+      { watts: 0, dtSec: 1 },
+    ];
+    expect(sprintPoints(effort, FTP)).toBe(400);
+  });
+
+  it("counts time short of the window as 0 W", () => {
+    expect(sprintPoints(steady(500, 2), FTP)).toBe(80);
+    expect(sprintPoints([], FTP)).toBe(0);
   });
 });
 

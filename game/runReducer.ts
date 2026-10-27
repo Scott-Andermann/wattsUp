@@ -1,5 +1,5 @@
 import { advanceVirtualSpeed } from "@/game/coursePhysics";
-import { advanceShortfall, DEFAULT_CRACK_CONFIG, hasLatched } from "@/game/crackDetector";
+import { advanceShortfall, hasLatched } from "@/game/crackDetector";
 import {
   COOLDOWN_GRADE_PCT,
   DRAFT_GRADE_PCT,
@@ -10,7 +10,7 @@ import {
   WARMUP_GRADE_PCT,
   WARMUP_SEC,
 } from "@/game/runFormat";
-import { offerCards, roomScore } from "@/game/runCards";
+import { crackConfigFor, offerCards, roomScore } from "@/game/runCards";
 import {
   accruePoints,
   CLIMB_GRADE_PCT,
@@ -19,6 +19,8 @@ import {
   roomCommand,
   type RoomContext,
   roomDurationSec,
+  SPRINT_PEAK_WINDOW_SEC,
+  sprintPoints,
 } from "@/game/runRooms";
 import type {
   RunAction,
@@ -128,7 +130,16 @@ function startRoom(state: RunState, index: number): RunPhase {
     speedMps: roomKind === "climb" ? climbParSpeedMps(roomContext(state)) : 0,
     shortfallSec: 0,
     shortfallTotalSec: 0,
+    recent: [],
   };
+}
+
+/** A Sprint's last SPRINT_PEAK_WINDOW_SEC of samples, the new one included. */
+function nextRecent(room: RoomPhase, watts: number, dtSec: number): RoomPhase["recent"] {
+  const recent = [...room.recent, { watts, dtSec }];
+  let total = recent.reduce((sum, s) => sum + s.dtSec, 0);
+  while (total - recent[0].dtSec >= SPRINT_PEAK_WINDOW_SEC) total -= recent.shift()!.dtSec;
+  return recent;
 }
 
 /** Virtual speed after `dtSec`; it moves only on a Climb. */
@@ -148,9 +159,22 @@ function startDraft(state: RunState, nextIndex: number): RunPhase {
   return {
     kind: "draft",
     nextIndex,
-    offer: offerCards(state.seed, nextIndex - 2),
+    offer: offerCards(state.seed, nextIndex - 2, unusedSecondWindAt(state) !== -1),
     picked: null,
     remainingSec: DRAFT_WINDOW_SEC,
+  };
+}
+
+/** Where the held, unused Second Wind sits in `cards`, or -1. There is at most one. */
+function unusedSecondWindAt(state: RunState): number {
+  return state.cards.findIndex((card) => card.id === "secondWind" && !card.consumed);
+}
+
+/** Spends the held Second Wind; it stays in `cards`, marked consumed. */
+function consumeSecondWind(state: RunState, at: number): RunState {
+  return {
+    ...state,
+    cards: state.cards.map((card, i) => (i === at ? { ...card, consumed: true } : card)),
   };
 }
 
@@ -240,24 +264,35 @@ function tick(state: RunState, watts: number, dtSec: number): RunState {
       const remaining = roomDurationSec(phase.roomKind) - phase.elapsedSec;
       const step = Math.min(dtSec, remaining);
       const floor = crackFloorWatts(phase.roomKind, phase.elapsedSec, ctx);
+      const crack = crackConfigFor(state.cards);
       const shortfallSec =
-        floor === null
-          ? 0
-          : advanceShortfall(phase.shortfallSec, watts, floor, step, DEFAULT_CRACK_CONFIG);
+        floor === null ? 0 : advanceShortfall(phase.shortfallSec, watts, floor, step, crack);
       const speedMps = nextSpeedMps(state, phase, watts, step);
+      const sprinting = phase.roomKind === "sprint";
+      const recent = sprinting ? nextRecent(phase, watts, step) : phase.recent;
       const room = {
         ...phase,
         elapsedSec: phase.elapsedSec + step,
-        basePoints:
-          phase.basePoints +
-          accruePoints(phase.roomKind, phase.elapsedSec, watts, step, speedMps, ctx),
+        // A Sprint keeps the best window it has seen; the rest accrue per sample.
+        basePoints: sprinting
+          ? Math.max(phase.basePoints, sprintPoints(recent, state.ftp))
+          : phase.basePoints +
+            accruePoints(phase.roomKind, phase.elapsedSec, watts, step, speedMps, ctx),
         speedMps,
         shortfallSec,
         shortfallTotalSec: phase.shortfallTotalSec + (shortfallSec > 0 ? step : 0),
+        recent,
       };
-      const advanced = { ...state, elapsedSec: state.elapsedSec + step };
+      let advanced = { ...state, elapsedSec: state.elapsedSec + step };
       // A latch takes the whole tick that crossed it; only a room's own end splits a tick.
-      const latched = hasLatched(shortfallSec, DEFAULT_CRACK_CONFIG);
+      let latched = hasLatched(shortfallSec, crack);
+      const secondWind = unusedSecondWindAt(state);
+      if (latched && secondWind !== -1) {
+        // Forgiven: the shortfall timer restarts and the room plays on.
+        advanced = consumeSecondWind(advanced, secondWind);
+        room.shortfallSec = 0;
+        latched = false;
+      }
       if (step < remaining && !latched) return { ...advanced, phase: room };
       const closed = bankRoom(advanced, room, !latched);
       return tick(afterRoom(closed, phase.index), watts, dtSec - step);
