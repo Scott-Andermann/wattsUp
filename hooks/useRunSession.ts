@@ -24,6 +24,8 @@ export interface RunDevOptions {
 export interface UseRunSessionOptions {
   /** Frozen at the first render, like every other ride session. */
   ftp: number;
+  /** Rider plus bike; frozen with FTP. */
+  massKg: number;
   /** Frozen at the first render. The screen passes it only in development builds. */
   dev?: RunDevOptions;
 }
@@ -34,6 +36,8 @@ export interface RunSession {
   command: TrainerCommand;
   /** Takes a card from the draft window's offer; once per window. */
   pick: (card: RunCardId) => void;
+  /** After a pick, cuts the draft window to its last DRAFT_SKIP_LEAD_SEC. */
+  ready: () => void;
   /** Stops the run: the room banks what it has, uncleared, then cooldown. */
   end: () => void;
   done: () => void;
@@ -60,8 +64,8 @@ export function useRunSession(
   opts: UseRunSessionOptions,
 ): RunSession {
   const [dev] = useState(opts.dev);
-  const [state, dispatch] = useReducer(sessionReducer, opts.ftp, (ftp) =>
-    initRunState({ seed: dev?.seed ?? Date.now() % 2 ** 31, ftp }),
+  const [state, dispatch] = useReducer(sessionReducer, opts, ({ ftp, massKg }) =>
+    initRunState({ seed: dev?.seed ?? Date.now() % 2 ** 31, ftp, massKg }),
   );
   const [devUsed, setDevUsed] = useState(false);
   const timeWarp = dev?.timeWarp ?? 1;
@@ -82,6 +86,7 @@ export function useRunSession(
 
   const command = trainerCommand(state);
   const pick = useCallback((card: RunCardId) => dispatch({ type: "pick", card }), []);
+  const ready = useCallback(() => dispatch({ type: "ready" }), []);
   const end = useCallback(() => dispatch({ type: "end" }), []);
   const done = useCallback(() => dispatch({ type: "done" }), []);
   const pause = useCallback(() => dispatch({ type: "pause" }), []);
@@ -103,6 +108,7 @@ export function useRunSession(
       state,
       command,
       pick,
+      ready,
       end,
       done,
       pause,
@@ -116,6 +122,7 @@ export function useRunSession(
       state,
       command,
       pick,
+      ready,
       end,
       done,
       pause,

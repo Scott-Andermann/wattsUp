@@ -1,5 +1,11 @@
+import { advanceVirtualSpeed } from "@/game/coursePhysics";
 import {
   accruePoints,
+  CLIMB_FLOOR_PCT,
+  CLIMB_GRADE_PCT,
+  CLIMB_PAR_PCT,
+  CLIMB_SEC,
+  climbParSpeedMps,
   crackFloorWatts,
   HOLD_BAND_PCT,
   HOLD_GRADE_PCT,
@@ -8,9 +14,11 @@ import {
   roomCommand,
   roomDurationSec,
 } from "@/game/runRooms";
-import { FTP } from "@/game/testing/helpers";
+import { FTP, MASS_KG } from "@/game/testing/helpers";
 
-const ctx = { ftp: FTP };
+const ctx = { ftp: FTP, massKg: MASS_KG };
+/** Hold ignores speed. */
+const SPEED = 0;
 
 describe("Hold room", () => {
   it("pins the tuning constants", () => {
@@ -34,22 +42,75 @@ describe("Hold room", () => {
   });
 
   it("earns one point per second inside the band and none outside it", () => {
-    expect(accruePoints("hold", 230, 1, ctx)).toBe(1);
-    expect(accruePoints("hold", 215, 1, ctx)).toBe(0);
-    expect(accruePoints("hold", 236, 1, ctx)).toBe(0);
+    expect(accruePoints("hold", 230, 1, SPEED, ctx)).toBe(1);
+    expect(accruePoints("hold", 215, 1, SPEED, ctx)).toBe(0);
+    expect(accruePoints("hold", 236, 1, SPEED, ctx)).toBe(0);
   });
 
   it("counts both band edges as inside", () => {
-    expect(accruePoints("hold", 220, 1, ctx)).toBe(1);
-    expect(accruePoints("hold", 235, 1, ctx)).toBe(1);
+    expect(accruePoints("hold", 220, 1, SPEED, ctx)).toBe(1);
+    expect(accruePoints("hold", 235, 1, SPEED, ctx)).toBe(1);
   });
 
   it("scales the earning with the sample length", () => {
-    expect(accruePoints("hold", 230, 0.5, ctx)).toBe(0.5);
+    expect(accruePoints("hold", 230, 0.5, SPEED, ctx)).toBe(0.5);
   });
 
   it("puts the crack floor at the band's low edge, all room long", () => {
     expect(crackFloorWatts("hold", 0, ctx)).toBe(220);
     expect(crackFloorWatts("hold", 239, ctx)).toBe(FTP * HOLD_BAND_PCT[0]);
+  });
+});
+
+describe("Climb room", () => {
+  const par = climbParSpeedMps(ctx);
+
+  it("pins the tuning constants", () => {
+    expect(CLIMB_SEC).toBe(240);
+    expect(CLIMB_GRADE_PCT).toBe(5);
+    expect(CLIMB_PAR_PCT).toBe(0.9);
+  });
+
+  it("lasts CLIMB_SEC", () => {
+    expect(roomDurationSec("climb")).toBe(CLIMB_SEC);
+  });
+
+  it("holds the climb grade for the whole room", () => {
+    expect(roomCommand("climb", 0, ctx)).toEqual({ mode: "sim", gradePct: CLIMB_GRADE_PCT });
+    expect(roomCommand("climb", 239, ctx)).toEqual({ mode: "sim", gradePct: CLIMB_GRADE_PCT });
+  });
+
+  it("sets par at the speed 90 % FTP holds on the climb", () => {
+    // 225 W up 5 % at 93 kg settles near 4.26 m/s.
+    expect(par).toBeCloseTo(4.26, 2);
+    const parWatts = FTP * CLIMB_PAR_PCT;
+    const next = advanceVirtualSpeed({
+      watts: parWatts,
+      gradePct: CLIMB_GRADE_PCT,
+      massKg: MASS_KG,
+      speedMps: par,
+      dt: 1,
+    });
+    expect(Math.abs(next - par)).toBeLessThan(1e-6);
+  });
+
+  it("gives a lighter rider a faster par", () => {
+    expect(climbParSpeedMps({ ftp: FTP, massKg: MASS_KG - 15 })).toBeGreaterThan(par);
+  });
+
+  it("earns exactly 1 for a second at par and 2 at twice par", () => {
+    expect(accruePoints("climb", 0, 1, par, ctx)).toBe(1);
+    expect(accruePoints("climb", 0, 1, 2 * par, ctx)).toBe(2);
+  });
+
+  it("pays for speed, not watts, and scales with the sample length", () => {
+    expect(accruePoints("climb", 1000, 0.5, par, ctx)).toBe(0.5);
+    expect(accruePoints("climb", 1000, 1, 0, ctx)).toBe(0);
+  });
+
+  it("puts the crack floor at CLIMB_FLOOR_PCT of FTP, all room long", () => {
+    expect(CLIMB_FLOOR_PCT).toBe(0.85);
+    expect(crackFloorWatts("climb", 0, ctx)).toBe(212.5);
+    expect(crackFloorWatts("climb", 239, ctx)).toBe(FTP * CLIMB_FLOOR_PCT);
   });
 });

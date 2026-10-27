@@ -14,7 +14,7 @@ import {
   WARMUP_GRADE_PCT,
   WARMUP_SEC,
 } from "@/game/runFormat";
-import { HOLD_GRADE_PCT } from "@/game/runRooms";
+import { CLIMB_GRADE_PCT, HOLD_GRADE_PCT } from "@/game/runRooms";
 import { RUN_NAME, RUN_SIGNATURE } from "@/game/runCommit";
 import type {
   ConnectionStatus,
@@ -37,6 +37,9 @@ notifyManager.setScheduler((fn) => fn());
 const mockBack = jest.fn();
 /** Route params; the run harness passes `seed` and `warp`. */
 let mockParams: Record<string, string> = {};
+
+/** The session seeds off the clock; this one draws Hold, Climb, Hold, ... */
+const HOLD_FIRST_CLOCK_MS = 9_000_000;
 
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: jest.fn(), back: mockBack }),
@@ -155,6 +158,7 @@ const gradesWritten = () => mockSetSimGrade.mock.calls.map(([g]) => g);
 
 beforeEach(() => {
   jest.useFakeTimers();
+  jest.setSystemTime(HOLD_FIRST_CLOCK_MS);
   mockStatus = "connected";
   mockLastTick = null;
   mockSimulated = false;
@@ -196,13 +200,26 @@ describe("run ride screen", () => {
     expect(gradesWritten()).toEqual([WARMUP_GRADE_PCT, HOLD_GRADE_PCT, DRAFT_GRADE_PCT]);
 
     await advance(LATCHED_MAIN_RUN_SEC - LATCHED_ROOM_SEC);
-    const roomThenDraft = [HOLD_GRADE_PCT, DRAFT_GRADE_PCT];
+    // This clock's seed alternates Hold and Climb from a Hold.
+    const rooms = [1, 2, 3].flatMap(() => [HOLD_GRADE_PCT, CLIMB_GRADE_PCT]);
     expect(gradesWritten()).toEqual([
       WARMUP_GRADE_PCT,
-      ...Array.from({ length: MAIN_ROOM_COUNT - 1 }, () => roomThenDraft).flat(),
-      HOLD_GRADE_PCT,
+      ...rooms.slice(0, -1).flatMap((grade) => [grade, DRAFT_GRADE_PCT]),
+      CLIMB_GRADE_PCT,
       COOLDOWN_GRADE_PCT,
     ]);
+  });
+
+  it("previews a Climb in the draft, then names it and shows no band", async () => {
+    const { view } = renderScreen();
+    await view;
+
+    await advance(WARMUP_SEC + LATCHED_ROOM_SEC);
+    expect(screen.getByText("Next: Room 2 · Climb")).toBeTruthy();
+
+    await advance(DRAFT_WINDOW_SEC);
+    expect(screen.getByText("Climb")).toBeTruthy();
+    expect(screen.queryByText(/^band /)).toBeNull();
   });
 
   it("writes nothing while disconnected and reasserts the command on reconnect", async () => {
@@ -284,10 +301,11 @@ describe("run ride screen", () => {
     expect(commit.cracked).toBe(false);
     expect(commit.endReason).toBe("completed");
     // At 0 W every room cracked out: ridden, not cleared, yet the finish was reached.
+    // Only the three Climbs scored, coasting from par to a stall: 3 each.
     expect(commit.runResult).toMatchObject({
       roomsRidden: MAIN_ROOM_COUNT,
       roomsCleared: 0,
-      scoreAtFinish: 0,
+      scoreAtFinish: 9,
     });
     // Samples go quietly, after the outcome.
     expect(mockSaves).toEqual(["outcome", "samples"]);

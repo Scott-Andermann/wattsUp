@@ -726,7 +726,7 @@ export interface RaceResult {
 // Roguelike run: ride-time state. The run screen and HUD read these.
 // ---------------------------------------------------------------------------
 
-export type RunRoomKind = "hold";
+export type RunRoomKind = "hold" | "climb";
 
 /** Every card a draft can offer. Order is CARD_POOL's (`game/runCards.ts`). */
 export type RunCardId =
@@ -769,6 +769,8 @@ export type RunPhase =
       elapsedSec: number;
       /** Unrounded; the room's score rounds it when the room closes. */
       basePoints: number;
+      /** Virtual speed; it moves only in a Climb, which opens at par. 0 elsewhere. */
+      speedMps: number;
       /** Unbroken shortfall against the crack floor; latches at the crack config's sustainedSec. */
       shortfallSec: number;
       /** Every shortfall second this room, unbroken or not. */
@@ -788,6 +790,8 @@ export type RunPhase =
 export interface RunState {
   seed: number;
   ftp: number;
+  /** Rider plus bike, for virtual speed. */
+  massKg: number;
   status: "running" | "ended";
   paused: boolean;
   phase: RunPhase;
@@ -809,6 +813,7 @@ export interface RunState {
 export type RunAction =
   | { type: "tick"; watts: number; dtSec: number }
   | { type: "pick"; card: RunCardId } // one per draft window
+  | { type: "ready" } // after a pick: cut the window to DRAFT_SKIP_LEAD_SEC
   | { type: "end" } // rider taps End → the room banks uncleared → cooldown
   | { type: "done" } // rider taps Done in cooldown → status ended
   | { type: "pause" }

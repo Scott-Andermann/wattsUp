@@ -5,11 +5,12 @@ jest.mock("@/services/rideSamples", () => ({
 import { act, renderHook } from "@testing-library/react-native";
 
 import { DEFAULT_CRACK_CONFIG } from "@/game/crackDetector";
-import { WARMUP_GRADE_PCT, WARMUP_SEC } from "@/game/runFormat";
+import { DRAFT_SKIP_LEAD_SEC, WARMUP_GRADE_PCT, WARMUP_SEC } from "@/game/runFormat";
 import { useRunSession } from "@/hooks/useRunSession";
 import type { SensorTick } from "@/utilities/types";
 
 const tick = (watts: number) => ({ watts }) as SensorTick;
+const OPTS = { ftp: 250, massKg: 78 };
 
 /** One clock second per act, so every tick lands in its own render. */
 async function advance(seconds: number) {
@@ -31,36 +32,37 @@ afterEach(() => {
 
 describe("useRunSession", () => {
   it("starts in the warmup holding the warmup grade", async () => {
-    const { result } = await renderHook(() => useRunSession(tick(150), { ftp: 250 }));
+    const { result } = await renderHook(() => useRunSession(tick(150), OPTS));
 
     expect(result.current.state.phase).toEqual({ kind: "warmup", elapsedSec: 0 });
     expect(result.current.command).toEqual({ mode: "sim", gradePct: WARMUP_GRADE_PCT });
   });
 
   it("advances the run off the ride clock", async () => {
-    const { result } = await renderHook(() => useRunSession(tick(150), { ftp: 250 }));
+    const { result } = await renderHook(() => useRunSession(tick(150), OPTS));
 
     await advance(3);
 
     expect(result.current.state.elapsedSec).toBe(3);
   });
 
-  it("freezes FTP and seed at the first render", async () => {
+  it("freezes FTP, mass and seed at the first render", async () => {
     const { result, rerender } = await renderHook(
-      ({ ftp }: { ftp: number }) => useRunSession(tick(150), { ftp }),
-      { initialProps: { ftp: 200 } },
+      (opts: { ftp: number; massKg: number }) => useRunSession(tick(150), opts),
+      { initialProps: { ftp: 200, massKg: 70 } },
     );
     const seed = result.current.state.seed;
 
     jest.setSystemTime(9_000_000);
-    await rerender({ ftp: 300 });
+    await rerender({ ftp: 300, massKg: 90 });
 
     expect(result.current.state.ftp).toBe(200);
+    expect(result.current.state.massKg).toBe(70);
     expect(result.current.state.seed).toBe(seed);
   });
 
   it("stops the clock while paused and counts the pause", async () => {
-    const { result } = await renderHook(() => useRunSession(tick(150), { ftp: 250 }));
+    const { result } = await renderHook(() => useRunSession(tick(150), OPTS));
 
     await advance(1);
     await act(async () => {
@@ -79,8 +81,8 @@ describe("useRunSession", () => {
     expect(result.current.state.elapsedSec).toBe(2);
   });
 
-  it("picks a card from the draft window's offer", async () => {
-    const { result } = await renderHook(() => useRunSession(tick(150), { ftp: 250 }));
+  it("picks a card from the draft window's offer, then Ready cuts the window to its lead", async () => {
+    const { result } = await renderHook(() => useRunSession(tick(150), OPTS));
     // The sample goes stale to 0 W, so room 1 cracks out into the first window.
     for (let s = 0; s < WARMUP_SEC + DEFAULT_CRACK_CONFIG.sustainedSec; s += 30) {
       await act(async () => {
@@ -97,10 +99,19 @@ describe("useRunSession", () => {
 
     expect(result.current.state.phase).toMatchObject({ kind: "draft", picked: card });
     expect(result.current.state.cards).toEqual([{ id: card, consumed: false }]);
+
+    await act(async () => {
+      result.current.ready();
+    });
+
+    expect(result.current.state.phase).toMatchObject({
+      kind: "draft",
+      remainingSec: DRAFT_SKIP_LEAD_SEC,
+    });
   });
 
   it("ignores Done outside the cooldown", async () => {
-    const { result } = await renderHook(() => useRunSession(tick(150), { ftp: 250 }));
+    const { result } = await renderHook(() => useRunSession(tick(150), OPTS));
 
     await act(async () => {
       result.current.done();
@@ -110,7 +121,7 @@ describe("useRunSession", () => {
   });
 
   it("ends the run into the cooldown on End", async () => {
-    const { result } = await renderHook(() => useRunSession(tick(150), { ftp: 250 }));
+    const { result } = await renderHook(() => useRunSession(tick(150), OPTS));
 
     await act(async () => {
       result.current.end();
@@ -121,7 +132,7 @@ describe("useRunSession", () => {
   });
 
   it("records one sample per unpaused clock second", async () => {
-    const { result } = await renderHook(() => useRunSession(tick(180), { ftp: 250 }));
+    const { result } = await renderHook(() => useRunSession(tick(180), OPTS));
 
     await advance(2);
     await act(async () => {
@@ -134,7 +145,7 @@ describe("useRunSession", () => {
   });
 
   it("devSkip moves warmup to room 1 and marks the run as a dev run", async () => {
-    const { result } = await renderHook(() => useRunSession(tick(150), { ftp: 250 }));
+    const { result } = await renderHook(() => useRunSession(tick(150), OPTS));
     expect(result.current.isDevRun).toBe(false);
 
     await act(async () => {
@@ -146,7 +157,7 @@ describe("useRunSession", () => {
   });
 
   it("devCrack closes the room uncleared and marks the run as a dev run", async () => {
-    const { result } = await renderHook(() => useRunSession(tick(150), { ftp: 250 }));
+    const { result } = await renderHook(() => useRunSession(tick(150), OPTS));
     await act(async () => {
       result.current.devSkip();
     });
@@ -164,7 +175,7 @@ describe("useRunSession", () => {
 
   it("at ×10 one clock tick advances the run by 10 s, recording one real-time sample", async () => {
     const { result } = await renderHook(() =>
-      useRunSession(tick(150), { ftp: 250, dev: { timeWarp: 10 } }),
+      useRunSession(tick(150), { ...OPTS, dev: { timeWarp: 10 } }),
     );
 
     await advance(1);
@@ -175,7 +186,7 @@ describe("useRunSession", () => {
 
   it("a harness run is a dev run from the start", async () => {
     const { result } = await renderHook(() =>
-      useRunSession(tick(150), { ftp: 250, dev: { timeWarp: 1 } }),
+      useRunSession(tick(150), { ...OPTS, dev: { timeWarp: 1 } }),
     );
 
     expect(result.current.isDevRun).toBe(true);
@@ -185,7 +196,7 @@ describe("useRunSession", () => {
     /** Rides a seed-42 harness run at ×30 into its first draft window. */
     async function firstOffer() {
       const { result, unmount } = await renderHook(() =>
-        useRunSession(tick(150), { ftp: 250, dev: { seed: 42, timeWarp: 30 } }),
+        useRunSession(tick(150), { ...OPTS, dev: { seed: 42, timeWarp: 30 } }),
       );
       // The sample goes stale to 0 W, so room 1 cracks out into the window.
       await advance(Math.ceil((WARMUP_SEC + DEFAULT_CRACK_CONFIG.sustainedSec) / 30));
@@ -204,7 +215,7 @@ describe("useRunSession", () => {
   });
 
   it("a dev button that changes nothing does not mark a dev run", async () => {
-    const { result } = await renderHook(() => useRunSession(tick(150), { ftp: 250 }));
+    const { result } = await renderHook(() => useRunSession(tick(150), OPTS));
 
     await act(async () => {
       result.current.devCrack();

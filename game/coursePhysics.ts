@@ -64,18 +64,48 @@ export function advanceVirtualSpeed(input: AdvanceSpeedInput): number {
   if (dt <= 0 || massKg <= 0) return speedMps;
 
   const cw = cwKgPerM ?? SIM_CW_KG_PER_M;
-
-  const theta = Math.atan(gradePct / 100);
-  const gravity = massKg * GRAVITY_MPS2 * Math.sin(theta);
-  const rolling = massKg * GRAVITY_MPS2 * SIM_CRR * Math.cos(theta);
-  const drag = 0.5 * cw * speedMps * speedMps;
-
-  const propulsive = watts / Math.max(speedMps, MIN_SPEED_FOR_FORCE_MPS);
-  const accel = (propulsive - gravity - rolling - drag) / massKg;
+  const accel = netForceN(watts, gradePct, massKg, speedMps, cw) / massKg;
 
   // Clamped at zero, so stopping on a climb stalls the rider and the course
   // stops advancing while the ride clock keeps running.
   return Math.max(0, speedMps + accel * dt);
+}
+
+/** Propulsive force less gravity, rolling resistance and drag. */
+function netForceN(
+  watts: number,
+  gradePct: number,
+  massKg: number,
+  speedMps: number,
+  cw: number,
+): number {
+  const theta = Math.atan(gradePct / 100);
+  const gravity = massKg * GRAVITY_MPS2 * Math.sin(theta);
+  const rolling = massKg * GRAVITY_MPS2 * SIM_CRR * Math.cos(theta);
+  const drag = 0.5 * cw * speedMps * speedMps;
+  const propulsive = watts / Math.max(speedMps, MIN_SPEED_FOR_FORCE_MPS);
+  return propulsive - gravity - rolling - drag;
+}
+
+/**
+ * The speed `watts` holds on `gradePct` in still air: where
+ * `advanceVirtualSpeed` neither gains nor loses. Zero when the watts cannot
+ * overcome the grade even at a crawl, which is where the integrator stalls.
+ * Found by bisection, since net force falls monotonically with speed.
+ */
+export function steadySpeedMps(watts: number, gradePct: number, massKg: number): number {
+  const net = (v: number) => netForceN(watts, gradePct, massKg, v, SIM_CW_KG_PER_M);
+  if (net(0) <= 0) return 0;
+
+  let low = 0;
+  let high = 1;
+  while (net(high) > 0) high *= 2;
+  for (let i = 0; i < 100; i++) {
+    const mid = (low + high) / 2;
+    if (net(mid) > 0) low = mid;
+    else high = mid;
+  }
+  return (low + high) / 2;
 }
 
 export function totalMassKg(riderWeightKg: number | null | undefined): number {

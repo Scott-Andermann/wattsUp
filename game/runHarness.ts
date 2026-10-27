@@ -1,4 +1,4 @@
-import { holdBandWatts } from "@/game/runRooms";
+import { CLIMB_PAR_PCT, holdBandWatts } from "@/game/runRooms";
 import { initRunState, runReducer } from "@/game/runReducer";
 import type { RunState } from "@/utilities/types";
 
@@ -14,8 +14,14 @@ const MAX_TICKS = 4 * 3600;
 export function competentRunWatts(state: RunState): number {
   const { phase } = state;
   if (phase.kind === "room") {
-    const [low, high] = holdBandWatts({ ftp: state.ftp });
-    return (low + high) / 2;
+    switch (phase.roomKind) {
+      case "hold": {
+        const [low, high] = holdBandWatts({ ftp: state.ftp });
+        return (low + high) / 2;
+      }
+      case "climb":
+        return state.ftp * CLIMB_PAR_PCT;
+    }
   }
   return state.ftp * EASY_SPIN_PCT;
 }
@@ -27,10 +33,11 @@ export function competentRunWatts(state: RunState): number {
 export function simulateRun(input: {
   seed: number;
   ftp: number;
+  massKg: number;
   watts?: (state: RunState) => number;
 }): RunState {
   const watts = input.watts ?? competentRunWatts;
-  let state = initRunState({ seed: input.seed, ftp: input.ftp });
+  let state = initRunState({ seed: input.seed, ftp: input.ftp, massKg: input.massKg });
   for (let tick = 0; tick < MAX_TICKS && state.phase.kind !== "cooldown"; tick++) {
     state = runReducer(state, { type: "tick", watts: watts(state), dtSec: 1 });
   }
