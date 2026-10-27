@@ -4,14 +4,18 @@ import React from "react";
 import { Alert, type AlertButton } from "react-native";
 
 import RunRideScreen from "@/app/runRide";
+import { DEFAULT_CRACK_CONFIG } from "@/game/crackDetector";
 import {
   COOLDOWN_GRADE_PCT,
   MAIN_ROOM_COUNT,
   WARMUP_GRADE_PCT,
   WARMUP_SEC,
 } from "@/game/runFormat";
-import { HOLD_GRADE_PCT, HOLD_SEC } from "@/game/runRooms";
+import { HOLD_GRADE_PCT } from "@/game/runRooms";
 import type { ConnectionStatus, SensorTick } from "@/utilities/types";
+
+/** With no tick the clock resolves 0 W, so every room cracks out this long after it opens. */
+const LATCHED_ROOM_SEC = DEFAULT_CRACK_CONFIG.sustainedSec;
 
 // Synchronous React Query notifications, as in raceRide.test.tsx.
 notifyManager.setNotifyFunction((fn) => fn());
@@ -117,7 +121,7 @@ describe("run ride screen", () => {
     await advance(WARMUP_SEC);
     expect(gradesWritten()).toEqual([WARMUP_GRADE_PCT, HOLD_GRADE_PCT]);
 
-    await advance(MAIN_ROOM_COUNT * HOLD_SEC - 1);
+    await advance(MAIN_ROOM_COUNT * LATCHED_ROOM_SEC - 1);
     expect(gradesWritten()).toEqual([WARMUP_GRADE_PCT, HOLD_GRADE_PCT]);
 
     await advance(1);
@@ -168,12 +172,28 @@ describe("run ride screen", () => {
     expect(screen.getByLabelText("run score")).toHaveTextContent("0");
   });
 
+  it("shows shortfall building toward the latch, and a latch moves on to the next room", async () => {
+    // No tick: the clock resolves 0 W, under the Hold crack floor.
+    const { view } = renderScreen();
+    await view;
+    await advance(WARMUP_SEC);
+    expect(screen.queryByLabelText("shortfall")).toBeNull();
+
+    await advance(10);
+    expect(screen.getByLabelText("shortfall")).toHaveTextContent("10 / 30 s");
+
+    await advance(20);
+    expect(screen.getByText("Hold")).toBeTruthy();
+    expect(screen.getByText("04:00")).toBeTruthy();
+    expect(screen.queryByLabelText("shortfall")).toBeNull();
+  });
+
   it("offers Done only in the cooldown, and Done returns to the hub", async () => {
     const { view } = renderScreen();
     await view;
     expect(screen.queryByLabelText("Done")).toBeNull();
 
-    await advance(WARMUP_SEC + MAIN_ROOM_COUNT * HOLD_SEC);
+    await advance(WARMUP_SEC + MAIN_ROOM_COUNT * LATCHED_ROOM_SEC);
     expect(screen.getByText("Cooldown")).toBeTruthy();
 
     await fireEvent.press(screen.getByLabelText("Done"));

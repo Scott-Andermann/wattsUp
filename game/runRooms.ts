@@ -38,6 +38,21 @@ export function holdBandWatts(ctx: RoomContext): [number, number] {
   return [ctx.ftp * HOLD_BAND_PCT[0], ctx.ftp * HOLD_BAND_PCT[1]];
 }
 
+/**
+ * Watts the shared crack detector measures this room's shortfall against.
+ * Hold: the band's low edge.
+ */
+export function crackFloorWatts(
+  kind: RunRoomKind,
+  _elapsedSec: number,
+  ctx: RoomContext,
+): number {
+  switch (kind) {
+    case "hold":
+      return holdBandWatts(ctx)[0];
+  }
+}
+
 /** Base points earned by one sample. */
 export function accruePoints(
   kind: RunRoomKind,
