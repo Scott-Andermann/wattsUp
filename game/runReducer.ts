@@ -2,6 +2,7 @@ import { advanceVirtualSpeed } from "@/game/coursePhysics";
 import {
   COOLDOWN_GRADE_PCT,
   MAIN_ROOM_COUNT,
+  roomKindAt,
   WARMUP_GRADE_PCT,
   WARMUP_SEC,
 } from "@/game/runFormat";
@@ -16,7 +17,6 @@ import {
 import type {
   RunAction,
   RunPhase,
-  RunRoomKind,
   RunState,
   TrainerCommand,
 } from "@/utilities/types";
@@ -24,7 +24,7 @@ import type {
 type RoomPhase = Extract<RunPhase, { kind: "room" }>;
 
 /**
- * A run: warmup, then MAIN_ROOM_COUNT rooms back to back to the finish, then a
+ * A run: warmup, then MAIN_ROOM_COUNT seeded rooms back to back to the finish, then a
  * cooldown that lasts until the rider taps Done. Pure and seeded, so a seed and a tick stream replay the same run.
  */
 export function initRunState(input: { seed: number; ftp: number; massKg: number }): RunState {
@@ -91,8 +91,12 @@ function roomContext(state: RunState): RoomContext {
   return { ftp: state.ftp, massKg: state.massKg };
 }
 
-/** A Climb opens at par, as if the rider rolled into it at a steady effort. */
-function startRoom(state: RunState, index: number, roomKind: RunRoomKind): RunPhase {
+/**
+ * Room `index`, of the kind the seed draws for it. A Climb opens at par, as if
+ * the rider rolled into it at a steady effort.
+ */
+function startRoom(state: RunState, index: number): RunPhase {
+  const roomKind = roomKindAt(state.seed, index);
   const speedMps = roomKind === "climb" ? climbParSpeedMps(roomContext(state)) : 0;
   return { kind: "room", index, roomKind, elapsedSec: 0, basePoints: 0, speedMps };
 }
@@ -136,7 +140,7 @@ function end(state: RunState): RunState {
 /** After a room closes: the next room, or past the finish into cooldown. */
 function afterRoom(state: RunState, closedIndex: number): RunState {
   if (closedIndex < MAIN_ROOM_COUNT) {
-    return { ...state, phase: startRoom(state, closedIndex + 1, "hold") };
+    return { ...state, phase: startRoom(state, closedIndex + 1) };
   }
   return { ...state, scoreAtFinish: state.score, phase: { kind: "cooldown" } };
 }
@@ -158,7 +162,7 @@ function tick(state: RunState, watts: number, dtSec: number): RunState {
       if (step < remaining) {
         return { ...advanced, phase: { ...phase, elapsedSec: phase.elapsedSec + step } };
       }
-      return tick({ ...advanced, phase: startRoom(advanced, 1, "hold") }, watts, dtSec - step);
+      return tick({ ...advanced, phase: startRoom(advanced, 1) }, watts, dtSec - step);
     }
 
     case "room": {

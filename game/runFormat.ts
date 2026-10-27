@@ -1,3 +1,6 @@
+import { hashString, mulberry32, seedFromSignature } from "@/game/storySignature";
+import type { RunRoomKind } from "@/utilities/types";
+
 /**
  * The shape of a run around its rooms. Every number is a tuning guess,
  * exported so tests pin it.
@@ -10,3 +13,38 @@ export const WARMUP_GRADE_PCT = 0;
 export const COOLDOWN_GRADE_PCT = 0;
 /** Rooms in the main run. Closing the last one is the finish. */
 export const MAIN_ROOM_COUNT = 6;
+
+/** Room kinds a run draws from. Only those built so far. */
+export const RUN_ROOM_KINDS: readonly RunRoomKind[] = ["hold", "climb"];
+
+/**
+ * A stable seed for one decision of a run. Each decision gets its own
+ * generator, since a generator is a closure and cannot live in reducer state.
+ */
+export function mixSeed(seed: number, salt: string, index: number): number {
+  return seedFromSignature(hashString(`${seed}:${salt}:${index}`));
+}
+
+/**
+ * Rooms for block `blockIndex` (0-based), a main run's worth each. Every kind
+ * is drawn uniformly from those that differ from the room before it, the last
+ * of the previous block included, so no kind runs back to back.
+ */
+export function roomBlock(seed: number, blockIndex: number): RunRoomKind[] {
+  let previous: RunRoomKind | null =
+    blockIndex > 0 ? roomBlock(seed, blockIndex - 1)[MAIN_ROOM_COUNT - 1] : null;
+  const rng = mulberry32(mixSeed(seed, "block", blockIndex));
+  const block: RunRoomKind[] = [];
+  for (let i = 0; i < MAIN_ROOM_COUNT; i++) {
+    const choices = RUN_ROOM_KINDS.filter((kind) => kind !== previous);
+    previous = choices[Math.floor(rng() * choices.length)];
+    block.push(previous);
+  }
+  return block;
+}
+
+/** 1-based room index → kind. */
+export function roomKindAt(seed: number, roomIndex: number): RunRoomKind {
+  const position = roomIndex - 1;
+  return roomBlock(seed, Math.floor(position / MAIN_ROOM_COUNT))[position % MAIN_ROOM_COUNT];
+}

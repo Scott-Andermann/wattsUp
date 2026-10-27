@@ -10,7 +10,7 @@ import {
   WARMUP_GRADE_PCT,
   WARMUP_SEC,
 } from "@/game/runFormat";
-import { HOLD_GRADE_PCT, HOLD_SEC } from "@/game/runRooms";
+import { CLIMB_GRADE_PCT, HOLD_GRADE_PCT, HOLD_SEC } from "@/game/runRooms";
 import type { ConnectionStatus, SensorTick } from "@/utilities/types";
 
 // Synchronous React Query notifications, as in raceRide.test.tsx.
@@ -19,6 +19,9 @@ notifyManager.setBatchNotifyFunction((fn) => fn());
 notifyManager.setScheduler((fn) => fn());
 
 const mockBack = jest.fn();
+
+/** The session seeds off the clock; this one draws Hold, Climb, Hold, ... */
+const HOLD_FIRST_CLOCK_MS = 9_000_000;
 
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: jest.fn(), back: mockBack }),
@@ -89,6 +92,7 @@ const gradesWritten = () => mockSetSimGrade.mock.calls.map(([g]) => g);
 
 beforeEach(() => {
   jest.useFakeTimers();
+  jest.setSystemTime(HOLD_FIRST_CLOCK_MS);
   mockStatus = "connected";
   mockLastTick = null;
   mockBack.mockClear();
@@ -110,7 +114,7 @@ describe("run ride screen", () => {
     expect(gradesWritten()).toEqual([WARMUP_GRADE_PCT]);
   });
 
-  it("writes the Hold grade once across the six rooms, then the cooldown grade", async () => {
+  it("writes each room's grade once as it opens, then the cooldown grade", async () => {
     const { view } = renderScreen();
     await view;
 
@@ -118,10 +122,21 @@ describe("run ride screen", () => {
     expect(gradesWritten()).toEqual([WARMUP_GRADE_PCT, HOLD_GRADE_PCT]);
 
     await advance(MAIN_ROOM_COUNT * HOLD_SEC - 1);
-    expect(gradesWritten()).toEqual([WARMUP_GRADE_PCT, HOLD_GRADE_PCT]);
+    const rooms = [1, 2, 3].flatMap(() => [HOLD_GRADE_PCT, CLIMB_GRADE_PCT]);
+    expect(gradesWritten()).toEqual([WARMUP_GRADE_PCT, ...rooms]);
 
     await advance(1);
-    expect(gradesWritten()).toEqual([WARMUP_GRADE_PCT, HOLD_GRADE_PCT, COOLDOWN_GRADE_PCT]);
+    expect(gradesWritten()).toEqual([WARMUP_GRADE_PCT, ...rooms, COOLDOWN_GRADE_PCT]);
+  });
+
+  it("names a Climb and shows it no band", async () => {
+    const { view } = renderScreen();
+    await view;
+
+    await advance(WARMUP_SEC + HOLD_SEC);
+
+    expect(screen.getByText("Climb")).toBeTruthy();
+    expect(screen.queryByText(/^band /)).toBeNull();
   });
 
   it("writes nothing while disconnected and reasserts the command on reconnect", async () => {

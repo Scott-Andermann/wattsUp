@@ -1,6 +1,7 @@
 import {
   COOLDOWN_GRADE_PCT,
   MAIN_ROOM_COUNT,
+  roomKindAt,
   WARMUP_GRADE_PCT,
   WARMUP_SEC,
 } from "@/game/runFormat";
@@ -12,6 +13,7 @@ import {
   HOLD_BAND_PCT,
   HOLD_GRADE_PCT,
   HOLD_SEC,
+  roomDurationSec,
 } from "@/game/runRooms";
 import {
   initRunState,
@@ -27,13 +29,36 @@ const IN_BAND = 230;
 /** Below the Hold band at FTP 250. */
 const BELOW_BAND = 200;
 
-/** A state at the first second of room 1. */
+/** Draws Hold, Climb, Hold, Climb, Hold, Climb. */
+const SEED = 2;
+const ctx = { ftp: FTP, massKg: MASS_KG };
+const par = climbParSpeedMps(ctx);
+
+/** A fresh run on SEED. */
+const freshRun = () => makeRunState({ seed: SEED });
+
+/** A state at the first second of room 1, a Hold. */
 function atRoomStart(): RunState {
-  return rideRun(makeRunState(), 0, WARMUP_SEC);
+  return rideRun(freshRun(), 0, WARMUP_SEC);
 }
 
-/** Every room of the main run, ridden in band. */
-const MAIN_RUN_SEC = MAIN_ROOM_COUNT * HOLD_SEC;
+/** Every room of the main run, end to end. */
+const MAIN_RUN_SEC = Array.from({ length: MAIN_ROOM_COUNT }, (_, i) =>
+  roomDurationSec(roomKindAt(SEED, i + 1)),
+).reduce((a, b) => a + b, 0);
+
+const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+
+it("rides a seed that alternates Hold and Climb from a Hold", () => {
+  expect(Array.from({ length: MAIN_ROOM_COUNT }, (_, i) => roomKindAt(SEED, i + 1))).toEqual([
+    "hold",
+    "climb",
+    "hold",
+    "climb",
+    "hold",
+    "climb",
+  ]);
+});
 
 describe("run format constants", () => {
   it("pins the warmup and cooldown", () => {
@@ -69,7 +94,7 @@ describe("initRunState", () => {
 
 describe("warmup", () => {
   it("gives way to the Hold room after exactly WARMUP_SEC", () => {
-    const almost = rideRun(makeRunState(), IN_BAND, WARMUP_SEC - 1);
+    const almost = rideRun(freshRun(), IN_BAND, WARMUP_SEC - 1);
     expect(almost.phase).toEqual({ kind: "warmup", elapsedSec: WARMUP_SEC - 1 });
 
     const done = rideRun(almost, IN_BAND, 1);
@@ -85,14 +110,14 @@ describe("warmup", () => {
   });
 
   it("earns nothing, even ridden inside the band", () => {
-    const state = rideRun(makeRunState(), IN_BAND, WARMUP_SEC);
+    const state = rideRun(freshRun(), IN_BAND, WARMUP_SEC);
     expect(state.score).toBe(0);
     expect(state.phase.kind === "room" && state.phase.basePoints).toBe(0);
   });
 
   it("carries a tick that straddles the boundary into the room", () => {
     const state = runReducer(
-      makeRunState({ phase: { kind: "warmup", elapsedSec: WARMUP_SEC - 0.5 } }),
+      makeRunState({ seed: SEED, phase: { kind: "warmup", elapsedSec: WARMUP_SEC - 0.5 } }),
       { type: "tick", watts: IN_BAND, dtSec: 1 },
     );
     expect(state.phase).toEqual({
@@ -132,10 +157,10 @@ describe("Hold room", () => {
     expect(state.phase).toEqual({
       kind: "room",
       index: 2,
-      roomKind: "hold",
+      roomKind: "climb",
       elapsedSec: 0,
       basePoints: 0,
-      speedMps: 0,
+      speedMps: par,
     });
     expect(state.status).toBe("running");
   });
@@ -143,14 +168,7 @@ describe("Hold room", () => {
   it("carries a tick that straddles the room's end into the next room", () => {
     const nearEnd = rideRun(atRoomStart(), IN_BAND, HOLD_SEC - 1);
     const state = runReducer(nearEnd, { type: "tick", watts: IN_BAND, dtSec: 1.5 });
-    expect(state.phase).toEqual({
-      kind: "room",
-      index: 2,
-      roomKind: "hold",
-      elapsedSec: 0.5,
-      basePoints: 0.5,
-      speedMps: 0,
-    });
+    expect(state.phase).toMatchObject({ kind: "room", index: 2, elapsedSec: 0.5 });
     expect(state.score).toBe(HOLD_SEC);
   });
 
@@ -173,8 +191,6 @@ describe("Hold room", () => {
 });
 
 describe("Climb room", () => {
-  const ctx = { ftp: FTP, massKg: MASS_KG };
-  const par = climbParSpeedMps(ctx);
   const PAR_WATTS = FTP * CLIMB_PAR_PCT;
 
   /** The first second of a Climb as room 1, opening at par. */
@@ -215,11 +231,17 @@ describe("Climb room", () => {
 });
 
 describe("main run", () => {
-  it("is six Hold rooms back to back", () => {
+  it("rides the rooms the seed draws, back to back", () => {
     const state = rideRun(atRoomStart(), IN_BAND, MAIN_RUN_SEC - 1);
     expect(state.rooms.map((r) => r.index)).toEqual([1, 2, 3, 4, 5]);
-    expect(state.rooms.every((r) => r.kind === "hold")).toBe(true);
-    expect(state.phase).toMatchObject({ kind: "room", index: 6 });
+    expect(state.rooms.map((r) => r.kind)).toEqual(["hold", "climb", "hold", "climb", "hold"]);
+    expect(state.phase).toMatchObject({ kind: "room", index: 6, roomKind: "climb" });
+  });
+
+  it("opens room 1 as whatever the seed draws", () => {
+    expect(roomKindAt(1, 1)).toBe("climb");
+    const state = rideRun(makeRunState({ seed: 1 }), 0, WARMUP_SEC);
+    expect(state.phase).toMatchObject({ kind: "room", index: 1, roomKind: "climb" });
   });
 
   it("is short of the finish until room 6 closes", () => {
@@ -232,7 +254,7 @@ describe("main run", () => {
     expect(state.phase).toEqual({ kind: "cooldown" });
     expect(state.rooms).toHaveLength(6);
     expect(state.rooms.every((r) => r.cleared)).toBe(true);
-    expect(state.scoreAtFinish).toBe(1440);
+    expect(state.scoreAtFinish).toBe(sum(state.rooms.map((r) => r.score)));
     expect(state.endCause).toBeNull();
     expect(state.status).toBe("running");
   });
@@ -244,31 +266,29 @@ describe("main run", () => {
       state = rideRun(state, IN_BAND, HOLD_SEC - 40 * i);
       state = rideRun(state, BELOW_BAND, 40 * i);
     }
-    expect(state.rooms.map((r) => r.score)).toEqual([240, 200, 160, 120, 80, 40]);
-    expect(state.score).toBe(840);
-    expect(state.scoreAtFinish).toBe(840);
+    const scores = state.rooms.map((r) => r.score);
+    // The Holds, rooms 1, 3 and 5.
+    expect([scores[0], scores[2], scores[4]]).toEqual([240, 160, 80]);
+    expect(state.score).toBe(sum(scores));
+    expect(state.scoreAtFinish).toBe(state.score);
   });
 });
 
 describe("end", () => {
   it("banks the room's points so far, uncleared, and goes to cooldown", () => {
-    const mid = rideRun(rideRun(atRoomStart(), IN_BAND, HOLD_SEC), IN_BAND, 90);
+    const mid = rideRun(atRoomStart(), IN_BAND, 90);
     const state = runReducer(mid, { type: "end" });
-    expect(state.rooms[1]).toEqual({
-      index: 2,
-      kind: "hold",
-      basePoints: 90,
-      score: 90,
-      cleared: false,
-    });
-    expect(state.score).toBe(HOLD_SEC + 90);
+    expect(state.rooms).toEqual([
+      { index: 1, kind: "hold", basePoints: 90, score: 90, cleared: false },
+    ]);
+    expect(state.score).toBe(90);
     expect(state.phase).toEqual({ kind: "cooldown" });
     expect(state.endCause).toBe("rider-ended");
     expect(state.status).toBe("running");
   });
 
   it("from the warmup goes to cooldown with no rooms", () => {
-    const state = runReducer(rideRun(makeRunState(), IN_BAND, 60), { type: "end" });
+    const state = runReducer(rideRun(freshRun(), IN_BAND, 60), { type: "end" });
     expect(state.rooms).toEqual([]);
     expect(state.phase).toEqual({ kind: "cooldown" });
     expect(state.endCause).toBe("rider-ended");
@@ -291,9 +311,10 @@ describe("cooldown", () => {
   const cooled = () => rideRun(atRoomStart(), IN_BAND, MAIN_RUN_SEC);
 
   it("keeps counting ride time but earns nothing", () => {
-    const state = rideRun(cooled(), IN_BAND, 30);
+    const before = cooled();
+    const state = rideRun(before, IN_BAND, 30);
     expect(state.elapsedSec).toBe(WARMUP_SEC + MAIN_RUN_SEC + 30);
-    expect(state.score).toBe(MAIN_RUN_SEC);
+    expect(state.score).toBe(before.score);
   });
 
   it("ends the ride on Done", () => {
@@ -370,6 +391,11 @@ describe("trainerCommand", () => {
 
   it("is the Hold grade in the Hold room", () => {
     expect(trainerCommand(atRoomStart())).toEqual({ mode: "sim", gradePct: HOLD_GRADE_PCT });
+  });
+
+  it("is the Climb grade once the seed's Climb opens", () => {
+    const state = rideRun(atRoomStart(), IN_BAND, HOLD_SEC);
+    expect(trainerCommand(state)).toEqual({ mode: "sim", gradePct: CLIMB_GRADE_PCT });
   });
 
   it("is sim COOLDOWN_GRADE_PCT in the cooldown", () => {

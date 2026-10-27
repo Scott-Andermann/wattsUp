@@ -1,11 +1,13 @@
 import { MAIN_ROOM_COUNT, WARMUP_SEC } from "@/game/runFormat";
 import { competentRunWatts, EASY_SPIN_PCT, simulateRun } from "@/game/runHarness";
-import { CLIMB_PAR_PCT, climbParSpeedMps, HOLD_SEC } from "@/game/runRooms";
+import { CLIMB_PAR_PCT, CLIMB_SEC, climbParSpeedMps, HOLD_SEC } from "@/game/runRooms";
 import { FTP, MASS_KG, makeRunState, rideRun } from "@/game/testing/helpers";
 
 describe("competentRunWatts", () => {
   it("rides a Hold room at the middle of its band", () => {
-    const inRoom = rideRun(makeRunState(), 0, WARMUP_SEC);
+    // Seed 2 opens on a Hold.
+    const inRoom = rideRun(makeRunState({ seed: 2 }), 0, WARMUP_SEC);
+    expect(inRoom.phase).toMatchObject({ kind: "room", roomKind: "hold" });
     // FTP 250, band 88–94 %.
     expect(competentRunWatts(inRoom)).toBe(227.5);
   });
@@ -44,9 +46,18 @@ describe("simulateRun", () => {
     expect(state.elapsedSec).toBe(WARMUP_SEC + MAIN_ROOM_COUNT * HOLD_SEC);
   });
 
+  it("climbs at par, so every Climb pays CLIMB_SEC like a Hold ridden in band", () => {
+    const state = simulateRun({ seed: 1, ftp: FTP, massKg: MASS_KG });
+    const climbs = state.rooms.filter((r) => r.kind === "climb");
+
+    expect(climbs).toHaveLength(3);
+    expect(climbs.map((r) => r.score)).toEqual([CLIMB_SEC, CLIMB_SEC, CLIMB_SEC]);
+  });
+
   it("rides whatever watts it is given", () => {
     const state = simulateRun({ seed: 1, ftp: FTP, massKg: MASS_KG, watts: () => 0 });
 
-    expect(state.scoreAtFinish).toBe(0);
+    // Nothing in a Hold; in a Climb only the coast from par to a stall.
+    expect(state.rooms.map((r) => r.score)).toEqual([3, 0, 3, 0, 3, 0]);
   });
 });
