@@ -132,4 +132,44 @@ describe("useRunSession", () => {
     const { samples } = result.current.snapshotRecording();
     expect(samples.map((s) => s.watts)).toEqual([180, 180]);
   });
+
+  it("devSkip moves warmup to room 1 and marks the run as a dev run", async () => {
+    const { result } = await renderHook(() => useRunSession(tick(150), { ftp: 250 }));
+    expect(result.current.isDevRun).toBe(false);
+
+    await act(async () => {
+      result.current.devSkip();
+    });
+
+    expect(result.current.state.phase).toMatchObject({ kind: "room", index: 1, elapsedSec: 0 });
+    expect(result.current.isDevRun).toBe(true);
+  });
+
+  it("devCrack closes the room uncleared and marks the run as a dev run", async () => {
+    const { result } = await renderHook(() => useRunSession(tick(150), { ftp: 250 }));
+    await act(async () => {
+      result.current.devSkip();
+    });
+
+    await act(async () => {
+      result.current.devCrack();
+    });
+
+    expect(result.current.state.rooms).toEqual([
+      expect.objectContaining({ index: 1, cleared: false }),
+    ]);
+    expect(result.current.state.phase).toMatchObject({ kind: "draft", nextIndex: 2 });
+    expect(result.current.isDevRun).toBe(true);
+  });
+
+  it("a dev button that changes nothing does not mark a dev run", async () => {
+    const { result } = await renderHook(() => useRunSession(tick(150), { ftp: 250 }));
+
+    await act(async () => {
+      result.current.devCrack();
+    });
+
+    expect(result.current.state.phase).toEqual({ kind: "warmup", elapsedSec: 0 });
+    expect(result.current.isDevRun).toBe(false);
+  });
 });
