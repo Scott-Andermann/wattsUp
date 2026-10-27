@@ -487,14 +487,52 @@ describe("run ride screen", () => {
       expect(screen.getByLabelText(CARD_TEXT[id].name)).toBeTruthy();
     }
 
+    const other = offerCards(now % 2 ** 31, 0, false).find((id) => id !== "metronome")!;
+    await fireEvent.press(screen.getByLabelText(CARD_TEXT[other].name));
+    expect(screen.getByLabelText(`${CARD_TEXT[other].name}, 1 copy`)).toBeTruthy();
     await fireEvent.press(screen.getByLabelText("Metronome"));
+    expect(screen.queryByLabelText(`${CARD_TEXT[other].name}, 1 copy`)).toBeNull();
     expect(screen.getByLabelText("Metronome").props.accessibilityState).toMatchObject({
       selected: true,
     });
+    expect(screen.getByLabelText("Metronome, 1 copy")).toBeTruthy();
 
     await advance(DRAFT_WINDOW_SEC);
     expect(screen.getByText("Hold")).toBeTruthy();
     expect(screen.getByLabelText("mult")).toHaveTextContent("×3");
+  });
+
+  it("allows changing the draft choice until Ready locks it for the transition", async () => {
+    const { view } = renderScreen();
+    await view;
+    await advance(WARMUP_SEC + LATCHED_ROOM_SEC);
+    const [first, second] = offerCards(HOLD_FIRST_PLAIN_CRACK_MS % 2 ** 31, 0, false);
+    const firstName = CARD_TEXT[first].name;
+    const secondName = CARD_TEXT[second].name;
+
+    await fireEvent.press(screen.getByLabelText(firstName));
+    await fireEvent.press(screen.getByLabelText(secondName));
+    expect(screen.getByLabelText(secondName).props.accessibilityState).toMatchObject({
+      selected: true,
+      disabled: false,
+    });
+    expect(screen.getByLabelText(`${secondName}, 1 copy`)).toBeTruthy();
+    expect(screen.queryByLabelText(`${firstName}, 1 copy`)).toBeNull();
+
+    await fireEvent.press(screen.getByLabelText("Ready"));
+    expect(screen.getByText("00:05")).toBeTruthy();
+    expect(screen.getByLabelText(firstName)).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Get ready" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Get ready" })).toHaveTextContent("Get ready");
+    await fireEvent.press(screen.getByLabelText(firstName));
+    expect(screen.getByLabelText(secondName).props.accessibilityState).toMatchObject({
+      selected: true,
+      disabled: true,
+    });
+    expect(screen.getByLabelText(`${secondName}, 1 copy`)).toBeTruthy();
+
+    await advance(DRAFT_SKIP_LEAD_SEC);
+    expect(screen.queryByText("Draft")).toBeNull();
   });
 
   it("counts shortfall toward Glass Legs' shorter latch", async () => {

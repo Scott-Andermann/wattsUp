@@ -98,7 +98,7 @@ describe("useRunSession", () => {
     });
 
     expect(result.current.state.phase).toMatchObject({ kind: "draft", picked: card });
-    expect(result.current.state.cards).toEqual([{ id: card, consumed: false }]);
+    expect(result.current.state.cards).toEqual([]);
 
     await act(async () => {
       result.current.ready();
@@ -107,7 +107,9 @@ describe("useRunSession", () => {
     expect(result.current.state.phase).toMatchObject({
       kind: "draft",
       remainingSec: DRAFT_SKIP_LEAD_SEC,
+      locked: true,
     });
+    expect(result.current.state.cards).toEqual([{ id: card, consumed: false }]);
   });
 
   it("ignores Done outside the cooldown", async () => {

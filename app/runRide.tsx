@@ -273,7 +273,9 @@ export default function RunRideScreen() {
         ) : phase.kind === "draft" ? (
           <DraftPanel
             offer={phase.offer}
+            cards={state.cards}
             picked={phase.picked}
+            locked={phase.locked}
             remainingSec={phase.remainingSec}
             nextRoom={`Room ${phase.nextIndex} · ${roomName(roomKindAt(state.seed, phase.nextIndex))}`}
             onPick={pick}

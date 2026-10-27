@@ -784,9 +784,12 @@ export type RunPhase =
       kind: "draft";
       /** 1-based index of the room the window leads into. */
       nextIndex: number;
-      /** Three distinct cards; the first is taken if the window runs out. */
+      /** Three distinct cards; the first is taken if the window runs out without a selection. */
       offer: RunCardId[];
+      /** Pending choice until Ready or expiry. */
       picked: RunCardId | null;
+      /** Ready has committed the choice; no further changes are allowed. */
+      locked: boolean;
       remainingSec: number;
     }
   | { kind: "cooldown" };

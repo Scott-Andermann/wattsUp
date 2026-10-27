@@ -214,6 +214,7 @@ describe("Hold room", () => {
       nextIndex: 2,
       offer: offerCards(SEED, 0, false),
       picked: null,
+      locked: false,
       remainingSec: DRAFT_WINDOW_SEC,
     });
     expect(state.status).toBe("running");
@@ -529,9 +530,10 @@ describe("cracks", () => {
       expect(draft.phase).toMatchObject({ kind: "draft", offer: offerCards(SW_SEED, 0, false) });
 
       const picked = runReducer(draft, { type: "pick", card: "secondWind" });
-      expect(picked.cards).toEqual([used, unused]);
+      expect(picked.cards).toEqual([used]);
 
       const inRoom2 = rideRun(picked, 0, DRAFT_WINDOW_SEC);
+      expect(inRoom2.cards).toEqual([used, unused]);
       const forgiven = rideRun(inRoom2, SHORT, DEFAULT_CRACK_CONFIG.sustainedSec);
       expect(forgiven.phase).toMatchObject({ kind: "room", index: 2, shortfallSec: 0 });
       expect(forgiven.cards).toEqual([used, used]);
@@ -659,15 +661,37 @@ describe("draft window", () => {
     expect(state.phase).toMatchObject({ kind: "room", index: 2, elapsedSec: 0.5 });
   });
 
-  it("takes one tapped card from the offer", () => {
+  it("keeps a tapped card pending until lock-in", () => {
     const state = runReducer(atFirstDraft(), { type: "pick", card: FIRST_OFFER[1] });
     expect(state.phase).toMatchObject({ kind: "draft", picked: FIRST_OFFER[1] });
-    expect(state.cards).toEqual([{ id: FIRST_OFFER[1], consumed: false }]);
+    expect(state.cards).toEqual([]);
   });
 
-  it("accepts a pick once", () => {
+  it("accepts a replacement pick and commits only the latest choice on expiry", () => {
     const picked = runReducer(atFirstDraft(), { type: "pick", card: FIRST_OFFER[1] });
-    expect(runReducer(picked, { type: "pick", card: FIRST_OFFER[0] })).toBe(picked);
+    const changed = runReducer(picked, { type: "pick", card: FIRST_OFFER[0] });
+    expect(changed.phase).toMatchObject({ picked: FIRST_OFFER[0], locked: false });
+    expect(changed.cards).toEqual([]);
+    expect(rideRun(changed, 0, DRAFT_WINDOW_SEC).cards).toEqual([
+      { id: FIRST_OFFER[0], consumed: false },
+    ]);
+  });
+
+  it("preserves earlier copies and consumed cards while changing the pending choice", () => {
+    const cards = [
+      { id: FIRST_OFFER[1], consumed: false },
+      { id: "secondWind" as const, consumed: true },
+    ];
+    const draft = { ...atFirstDraft(), cards };
+    const picked = runReducer(draft, { type: "pick", card: FIRST_OFFER[1] });
+    const changed = runReducer(picked, { type: "pick", card: FIRST_OFFER[0] });
+    expect(changed.cards).toEqual(cards);
+    const duplicate = runReducer(changed, { type: "pick", card: FIRST_OFFER[1] });
+    const same = runReducer(duplicate, { type: "pick", card: FIRST_OFFER[1] });
+    expect(rideRun(same, 0, DRAFT_WINDOW_SEC).cards).toEqual([
+      ...cards,
+      { id: FIRST_OFFER[1], consumed: false },
+    ]);
   });
 
   it("ignores a card that was not offered", () => {
@@ -715,13 +739,22 @@ describe("draft window", () => {
   it("cuts the rest of the window to 5 s on Ready after a pick", () => {
     const picked = runReducer(rideRun(atFirstDraft(), 0, 10), { type: "pick", card: FIRST_OFFER[1] });
     const state = runReducer(picked, { type: "ready" });
-    expect(state.phase).toMatchObject({ kind: "draft", picked: FIRST_OFFER[1], remainingSec: 5 });
+    expect(state.phase).toMatchObject({ kind: "draft", picked: FIRST_OFFER[1], remainingSec: 5, locked: true });
+    expect(state.cards).toEqual([{ id: FIRST_OFFER[1], consumed: false }]);
+    expect(runReducer(state, { type: "pick", card: FIRST_OFFER[0] })).toBe(state);
+    expect(runReducer(state, { type: "ready" })).toBe(state);
   });
 
-  it("ignores Ready inside the last 5 s", () => {
+  it("allows changes in the last 5 s until Ready locks without extending the clock", () => {
     const picked = runReducer(atFirstDraft(), { type: "pick", card: FIRST_OFFER[1] });
     const late = rideRun(picked, 0, DRAFT_WINDOW_SEC - 4);
-    expect(runReducer(late, { type: "ready" })).toBe(late);
+    const changed = runReducer(late, { type: "pick", card: FIRST_OFFER[0] });
+    expect(changed.phase).toMatchObject({ picked: FIRST_OFFER[0], remainingSec: 4, locked: false });
+    const locked = runReducer(changed, { type: "ready" });
+    expect(locked.phase).toMatchObject({ remainingSec: 4, locked: true });
+    expect(locked.cards).toEqual([{ id: FIRST_OFFER[0], consumed: false }]);
+    expect(runReducer(locked, { type: "pick", card: FIRST_OFFER[1] })).toBe(locked);
+    expect(rideRun(locked, 0, 4).cards).toEqual(locked.cards);
   });
 
   it("ignores Ready outside a draft window", () => {

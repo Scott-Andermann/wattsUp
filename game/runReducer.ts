@@ -161,6 +161,7 @@ function startDraft(state: RunState, nextIndex: number): RunPhase {
     nextIndex,
     offer: offerCards(state.seed, nextIndex - 2, unusedSecondWindAt(state) !== -1),
     picked: null,
+    locked: false,
     remainingSec: DRAFT_WINDOW_SEC,
   };
 }
@@ -182,22 +183,25 @@ function addCard(state: RunState, id: RunCardId): RunState {
   return { ...state, cards: [...state.cards, { id, consumed: false }] };
 }
 
-/** One card per window, and only one that was offered. */
+/** A pending choice can change until Ready or expiry; only offered cards are accepted. */
 function pick(state: RunState, card: RunCardId): RunState {
   const { phase } = state;
-  if (phase.kind !== "draft" || phase.picked !== null || !phase.offer.includes(card)) {
+  if (phase.kind !== "draft" || phase.locked || !phase.offer.includes(card)) {
     return state;
   }
-  return { ...addCard(state, card), phase: { ...phase, picked: card } };
+  return { ...state, phase: { ...phase, picked: card } };
 }
 
-/** After a pick, cuts the window to its lead; a window already inside it is left alone. */
+/** Commits the choice and cuts the window to at most its trainer transition lead. */
 function ready(state: RunState): RunState {
   const { phase } = state;
-  if (phase.kind !== "draft" || phase.picked === null || phase.remainingSec <= DRAFT_SKIP_LEAD_SEC) {
+  if (phase.kind !== "draft" || phase.picked === null || phase.locked) {
     return state;
   }
-  return { ...state, phase: { ...phase, remainingSec: DRAFT_SKIP_LEAD_SEC } };
+  return {
+    ...addCard(state, phase.picked),
+    phase: { ...phase, locked: true, remainingSec: Math.min(phase.remainingSec, DRAFT_SKIP_LEAD_SEC) },
+  };
 }
 
 /** Appends the room's result and adds its score to the run's. */
@@ -304,8 +308,8 @@ function tick(state: RunState, watts: number, dtSec: number): RunState {
       if (step < phase.remainingSec) {
         return { ...advanced, phase: { ...phase, remainingSec: phase.remainingSec - step } };
       }
-      // Untapped: the first offered card is taken.
-      const drafted = phase.picked === null ? addCard(advanced, phase.offer[0]) : advanced;
+      // Ready already committed; otherwise commit the latest choice, defaulting to the first offer.
+      const drafted = phase.locked ? advanced : addCard(advanced, phase.picked ?? phase.offer[0]);
       return tick(
         { ...drafted, phase: startRoom(drafted, phase.nextIndex) },
         watts,
