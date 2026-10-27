@@ -1,3 +1,4 @@
+import { DEFAULT_CRACK_CONFIG } from "@/game/crackDetector";
 import { MAIN_ROOM_COUNT, WARMUP_SEC } from "@/game/runFormat";
 import { competentRunWatts, EASY_SPIN_PCT, simulateRun } from "@/game/runHarness";
 import { HOLD_SEC } from "@/game/runRooms";
@@ -26,6 +27,20 @@ describe("simulateRun", () => {
     expect(state.scoreAtFinish).toBe(1440);
     expect(state.score).toBe(MAIN_ROOM_COUNT * HOLD_SEC);
     expect(state.elapsedSec).toBe(WARMUP_SEC + MAIN_ROOM_COUNT * HOLD_SEC);
+  });
+
+  it("takes a rider at 50 % FTP to the finish, though every room cracks", () => {
+    const state = simulateRun({ seed: 1, ftp: FTP, watts: (s) => s.ftp * 0.5 });
+
+    expect(state.phase).toEqual({ kind: "cooldown" });
+    expect(state.rooms).toHaveLength(MAIN_ROOM_COUNT);
+    expect(state.rooms.every((r) => !r.cleared)).toBe(true);
+    expect(state.rooms.every((r) => r.shortfallSec === DEFAULT_CRACK_CONFIG.sustainedSec)).toBe(
+      true,
+    );
+    expect(state.scoreAtFinish).toBe(0);
+    expect(state.endCause).toBeNull();
+    expect(state.status).toBe("running");
   });
 
   it("rides whatever watts it is given", () => {
