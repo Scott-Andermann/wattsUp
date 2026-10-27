@@ -8,16 +8,21 @@ import { MockTrainerOverlay } from "@/components/devices/MockTrainerOverlay";
 import { TrainerStatus } from "@/components/ride/TrainerStatus";
 import { DraftPanel } from "@/components/run/DraftPanel";
 import { RunHud } from "@/components/run/RunHud";
+import { RunResults } from "@/components/run/RunResults";
 import { HUD, HUD_MONO } from "@/constants/hud";
+import { DEFAULT_CRACK_CONFIG } from "@/game/crackDetector";
 import { DEFAULT_FTP } from "@/game/defaultWorkout";
 import { roomMult } from "@/game/runCards";
+import { bestRunScore, buildRunCommit, toRunResult } from "@/game/runCommit";
 import { roomKindAt } from "@/game/runFormat";
 import { holdBandWatts } from "@/game/runRooms";
 import { phaseRemainingSec } from "@/game/runReducer";
 import { useFreshTick } from "@/hooks/useFreshTick";
 import { useRideKeepAwake } from "@/hooks/useRideKeepAwake";
+import { saveSamplesQuietly } from "@/hooks/useRideRecorder";
 import { useRunSession } from "@/hooks/useRunSession";
 import { useTrainer } from "@/hooks/useTrainer";
+import { commitRideOutcome, loadRideOutcomes } from "@/services/effortRecords";
 import { getUserProfile } from "@/services/firestore";
 import type { RunPhase, RunRoomKind } from "@/utilities/types";
 
@@ -45,7 +50,8 @@ function phaseTitle(phase: RunPhase): string {
  * A run. The reducer decides what the trainer should hold; this screen writes
  * it, on change and again after a reconnect, and nothing for an unchanged
  * command. Between rooms it shows the draft window's cards. End sends the run
- * to cooldown early. Nothing is saved yet: Done returns to the hub.
+ * to cooldown early. The cooldown shows the results against the personal best;
+ * Done saves the run and returns to the hub.
  */
 export default function RunRideScreen() {
   const insets = useSafeAreaInsets();
@@ -69,7 +75,17 @@ export default function RunRideScreen() {
     releaseSim,
   } = useTrainer();
 
-  const { state, command, pick, end, done, pause, resume } = useRunSession(lastTick, { ftp });
+  // Loaded once, before this run is saved, so it is the best to beat.
+  const { data: personalBest = null } = useQuery({
+    queryKey: ["rideOutcomes"],
+    queryFn: loadRideOutcomes,
+    select: bestRunScore,
+  });
+
+  const { state, command, pick, end, done, pause, resume, snapshotRecording } = useRunSession(
+    lastTick,
+    { ftp },
+  );
   const ended = state.status === "ended";
   const connected = status === "connected";
 
@@ -97,9 +113,31 @@ export default function RunRideScreen() {
     if (status === "connected") reconnectAttempted.current = false;
   }, [status, reconnect]);
 
+  // Commit on exit, as a race does: the outcome, then the samples quietly.
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const committed = useRef(false);
   useEffect(() => {
-    if (ended) router.back();
-  }, [ended, router]);
+    if (!ended || committed.current) return;
+    committed.current = true;
+    const finalState = stateRef.current;
+    void (async () => {
+      try {
+        const rideId = `run-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+        const recording = snapshotRecording();
+        const commit = buildRunCommit(finalState, {
+          rideId,
+          ftpAtRide: finalState.ftp,
+          endedAtMs: Date.now(),
+          distanceM: recording.distanceM,
+        });
+        await commitRideOutcome(commit);
+        await saveSamplesQuietly(rideId, recording);
+      } finally {
+        router.back();
+      }
+    })();
+  }, [ended, router, snapshotRecording]);
 
   useRideKeepAwake(!ended && !state.paused);
 
@@ -139,7 +177,13 @@ export default function RunRideScreen() {
       </View>
 
       <View style={styles.body}>
-        {phase.kind === "draft" ? (
+        {cooling ? (
+          <View style={styles.cooldown}>
+            <Text style={styles.cooldownTitle}>{phaseTitle(phase)}</Text>
+            <Text style={styles.cooldownWatts}>{`${fresh.watts} W`}</Text>
+            <RunResults result={toRunResult(state)} personalBest={personalBest} onDone={done} />
+          </View>
+        ) : phase.kind === "draft" ? (
           <DraftPanel
             offer={phase.offer}
             picked={phase.picked}
@@ -156,21 +200,17 @@ export default function RunRideScreen() {
             roomPoints={inRoom ? phase.basePoints : null}
             mult={inRoom ? roomMult({ kind: phase.roomKind, cards: state.cards }) : null}
             score={state.score}
+            shortfall={
+              inRoom && phase.shortfallSec > 0
+                ? { sec: phase.shortfallSec, latchSec: DEFAULT_CRACK_CONFIG.sustainedSec }
+                : null
+            }
           />
         )}
       </View>
 
       <View style={styles.controls}>
-        {cooling ? (
-          <Pressable
-            onPress={done}
-            accessibilityRole="button"
-            accessibilityLabel="Done"
-            style={styles.primaryButton}
-          >
-            <Text style={styles.primaryText}>Done</Text>
-          </Pressable>
-        ) : (
+        {cooling ? null : (
           <>
             <View style={styles.controlRow}>
               <Pressable
@@ -213,6 +253,16 @@ const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: HUD.bg, paddingHorizontal: 16 },
   header: { gap: 8 },
   body: { flex: 1, justifyContent: "center" },
+  cooldown: { alignItems: "stretch", gap: 6 },
+  cooldownTitle: {
+    fontFamily: HUD_MONO,
+    fontSize: 13,
+    letterSpacing: 2.5,
+    color: HUD.muted,
+    textTransform: "uppercase",
+    textAlign: "center",
+  },
+  cooldownWatts: { fontFamily: HUD_MONO, fontSize: 24, color: HUD.text, textAlign: "center" },
   controls: { gap: 8 },
   controlRow: { flexDirection: "row", gap: 10, alignItems: "center" },
   grow: { flex: 1 },

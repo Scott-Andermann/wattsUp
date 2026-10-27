@@ -1,3 +1,4 @@
+import { advanceShortfall, DEFAULT_CRACK_CONFIG, hasLatched } from "@/game/crackDetector";
 import {
   COOLDOWN_GRADE_PCT,
   DRAFT_GRADE_PCT,
@@ -8,7 +9,7 @@ import {
   roomKindAt,
 } from "@/game/runFormat";
 import { offerCards, roomScore } from "@/game/runCards";
-import { accruePoints, roomCommand, roomDurationSec } from "@/game/runRooms";
+import { accruePoints, crackFloorWatts, roomCommand, roomDurationSec } from "@/game/runRooms";
 import type {
   RunAction,
   RunCardId,
@@ -96,6 +97,8 @@ function startRoom(state: RunState, index: number): RunPhase {
     roomKind: roomKindAt(state.seed, index),
     elapsedSec: 0,
     basePoints: 0,
+    shortfallSec: 0,
+    shortfallTotalSec: 0,
   };
 }
 
@@ -130,7 +133,14 @@ function bankRoom(state: RunState, room: RoomPhase, cleared: boolean): RunState 
     ...state,
     rooms: [
       ...state.rooms,
-      { index: room.index, kind: room.roomKind, basePoints: room.basePoints, score, cleared },
+      {
+        index: room.index,
+        kind: room.roomKind,
+        basePoints: room.basePoints,
+        score,
+        cleared,
+        shortfallSec: room.shortfallTotalSec,
+      },
     ],
     score: state.score + score,
   };
@@ -176,18 +186,29 @@ function tick(state: RunState, watts: number, dtSec: number): RunState {
     }
 
     case "room": {
+      const ctx = { ftp: state.ftp };
       const remaining = roomDurationSec(phase.roomKind) - phase.elapsedSec;
       const step = Math.min(dtSec, remaining);
-      const basePoints =
-        phase.basePoints + accruePoints(phase.roomKind, watts, step, { ftp: state.ftp });
+      const floor = crackFloorWatts(phase.roomKind, phase.elapsedSec, ctx);
+      const shortfallSec = advanceShortfall(
+        phase.shortfallSec,
+        watts,
+        floor,
+        step,
+        DEFAULT_CRACK_CONFIG,
+      );
+      const room = {
+        ...phase,
+        elapsedSec: phase.elapsedSec + step,
+        basePoints: phase.basePoints + accruePoints(phase.roomKind, watts, step, ctx),
+        shortfallSec,
+        shortfallTotalSec: phase.shortfallTotalSec + (shortfallSec > 0 ? step : 0),
+      };
       const advanced = { ...state, elapsedSec: state.elapsedSec + step };
-      if (step < remaining) {
-        return {
-          ...advanced,
-          phase: { ...phase, elapsedSec: phase.elapsedSec + step, basePoints },
-        };
-      }
-      const closed = bankRoom(advanced, { ...phase, basePoints }, true);
+      // A latch takes the whole tick that crossed it; only a room's own end splits a tick.
+      const latched = hasLatched(shortfallSec, DEFAULT_CRACK_CONFIG);
+      if (step < remaining && !latched) return { ...advanced, phase: room };
+      const closed = bankRoom(advanced, room, !latched);
       return tick(afterRoom(closed, phase.index), watts, dtSec - step);
     }
 
@@ -210,3 +231,4 @@ function tick(state: RunState, watts: number, dtSec: number): RunState {
       return { ...state, elapsedSec: state.elapsedSec + dtSec };
   }
 }
+

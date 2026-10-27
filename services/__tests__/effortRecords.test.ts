@@ -1,4 +1,4 @@
-import type { RideCommit } from '@/utilities/types';
+import type { RideCommit, RunResult } from '@/utilities/types';
 
 // The firestore mock is built entirely inside the jest.mock factory so it has no
 // out-of-scope references. babel-plugin-jest-hoist hoists jest.mock() calls above
@@ -219,6 +219,28 @@ describe('commitRideOutcome', () => {
     await commitRideOutcome({ ...commit, records: [] });
     const written = setCalls.find((c) => c.path.includes('rideOutcomes/ride-1'));
     expect(written?.data.records).toEqual([]);
+  });
+
+  it('persists the run result alongside the outcome', async () => {
+    const runResult: RunResult = {
+      seed: 42,
+      score: 812,
+      scoreAtFinish: 812,
+      roomsRidden: 6,
+      roomsCleared: 5,
+      endCause: null,
+      cards: [],
+      rooms: [{ index: 1, kind: 'hold', basePoints: 140.4, score: 140, cleared: true, shortfallSec: 12 }],
+    };
+    await commitRideOutcome({ ...commit, runResult });
+    const written = setCalls.find((c) => c.path.includes('rideOutcomes/ride-1'));
+    expect(written?.data.runResult).toEqual(runResult);
+  });
+
+  it('omits the run result on a ride that is not a run', async () => {
+    await commitRideOutcome(commit);
+    const written = setCalls.find((c) => c.path.includes('rideOutcomes/ride-1'));
+    expect(written?.data).not.toHaveProperty('runResult');
   });
 });
 

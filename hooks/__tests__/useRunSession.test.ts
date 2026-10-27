@@ -1,7 +1,11 @@
+jest.mock("@/services/rideSamples", () => ({
+  saveRideSamples: jest.fn().mockResolvedValue(undefined),
+}));
+
 import { act, renderHook } from "@testing-library/react-native";
 
+import { DEFAULT_CRACK_CONFIG } from "@/game/crackDetector";
 import { WARMUP_GRADE_PCT, WARMUP_SEC } from "@/game/runFormat";
-import { HOLD_SEC } from "@/game/runRooms";
 import { useRunSession } from "@/hooks/useRunSession";
 import type { SensorTick } from "@/utilities/types";
 
@@ -77,8 +81,8 @@ describe("useRunSession", () => {
 
   it("picks a card from the draft window's offer", async () => {
     const { result } = await renderHook(() => useRunSession(tick(150), { ftp: 250 }));
-    // Warmup and room 1, in 30 s chunks.
-    for (let s = 0; s < WARMUP_SEC + HOLD_SEC; s += 30) {
+    // The sample goes stale to 0 W, so room 1 cracks out into the first window.
+    for (let s = 0; s < WARMUP_SEC + DEFAULT_CRACK_CONFIG.sustainedSec; s += 30) {
       await act(async () => {
         jest.advanceTimersByTime(30_000);
       });
@@ -114,5 +118,18 @@ describe("useRunSession", () => {
 
     expect(result.current.state.phase).toEqual({ kind: "cooldown" });
     expect(result.current.state.endCause).toBe("rider-ended");
+  });
+
+  it("records one sample per unpaused clock second", async () => {
+    const { result } = await renderHook(() => useRunSession(tick(180), { ftp: 250 }));
+
+    await advance(2);
+    await act(async () => {
+      result.current.pause();
+    });
+    await advance(1);
+
+    const { samples } = result.current.snapshotRecording();
+    expect(samples.map((s) => s.watts)).toEqual([180, 180]);
   });
 });

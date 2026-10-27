@@ -430,6 +430,8 @@ export interface RideCommit {
   courseResult?: CourseResult;
   /** Present only on a race ride. */
   raceResult?: RaceResult;
+  /** Present only on a run. */
+  runResult?: RunResult;
 }
 
 // ---------------------------------------------------------------------------
@@ -568,6 +570,8 @@ export type StoredRideOutcome = RideOutcome & {
   courseResult?: CourseResult;
   /** Present only on a race ride. */
   raceResult?: RaceResult;
+  /** Present only on a run. */
+  runResult?: RunResult;
 };
 
 // ---------------------------------------------------------------------------
@@ -751,6 +755,8 @@ export interface RunRoomResult {
   score: number;
   /** False when the room was cut short. */
   cleared: boolean;
+  /** Total shortfall seconds in the room, unbroken or not. */
+  shortfallSec: number;
 }
 
 export type RunPhase =
@@ -763,6 +769,10 @@ export type RunPhase =
       elapsedSec: number;
       /** Unrounded; the room's score rounds it when the room closes. */
       basePoints: number;
+      /** Unbroken shortfall against the crack floor; latches at the crack config's sustainedSec. */
+      shortfallSec: number;
+      /** Every shortfall second this room, unbroken or not. */
+      shortfallTotalSec: number;
     }
   | {
       kind: "draft";
@@ -803,6 +813,21 @@ export type RunAction =
   | { type: "done" } // rider taps Done in cooldown → status ended
   | { type: "pause" }
   | { type: "resume" };
+
+/** A run as saved with its ride. Personal best reads `score`. */
+export interface RunResult {
+  seed: number;
+  score: number;
+  /** Null when the run stopped short of the finish. */
+  scoreAtFinish: number | null;
+  roomsRidden: number;
+  roomsCleared: number;
+  /** As on the run state: null when the run rode out on its own. */
+  endCause: RunState["endCause"];
+  /** Cards drafted, in pick order. Empty until the draft window exists. */
+  cards: string[];
+  rooms: RunRoomResult[];
+}
 
 // ---------------------------------------------------------------------------
 // Rider profile

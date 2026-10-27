@@ -1,5 +1,6 @@
 import {
   accruePoints,
+  crackFloorWatts,
   HOLD_BAND_PCT,
   HOLD_GRADE_PCT,
   HOLD_SEC,
@@ -45,5 +46,10 @@ describe("Hold room", () => {
 
   it("scales the earning with the sample length", () => {
     expect(accruePoints("hold", 230, 0.5, ctx)).toBe(0.5);
+  });
+
+  it("puts the crack floor at the band's low edge, all room long", () => {
+    expect(crackFloorWatts("hold", 0, ctx)).toBe(220);
+    expect(crackFloorWatts("hold", 239, ctx)).toBe(FTP * HOLD_BAND_PCT[0]);
   });
 });

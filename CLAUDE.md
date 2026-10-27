@@ -148,6 +148,9 @@ fails if a citation stops resolving, so update this block in the same commit as 
   cooldown. `game/runReducer.ts#initRunState`
 - **room** — one timed challenge in a run, with its own trainer command and point accrual.
   `game/runRooms.ts#roomCommand`
+- **crack floor** — the watts a room's shortfall is measured against by the shared crack
+  detector. A latch closes the room uncleared; before the finish it never ends the run.
+  `game/runRooms.ts#crackFloorWatts`
 - **finish** — the end of the main run, reached when its last room closes; the run's score
   is banked there as the score at finish. `game/runFormat.ts#MAIN_ROOM_COUNT`
 - **card** — a drafted modifier that changes how a run's rooms score or play; copies stack.
