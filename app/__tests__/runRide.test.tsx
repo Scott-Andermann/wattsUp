@@ -294,6 +294,32 @@ describe("run ride screen", () => {
     alert.mockRestore();
   });
 
+  it.each([
+    ["Skip", ["Dev skip"]],
+    ["Crack", ["Dev skip", "Dev crack"]],
+  ])("after %s, Done returns to the hub saving nothing", async (_name, presses) => {
+    const alert = jest.spyOn(Alert, "alert");
+    const { view } = renderScreen();
+    await view;
+
+    for (const label of presses) {
+      await fireEvent.press(screen.getByLabelText(label));
+    }
+    expect(screen.getByText("Hold")).toBeTruthy();
+
+    await fireEvent.press(screen.getByLabelText("End run"));
+    const buttons = alert.mock.calls[0][2] as AlertButton[];
+    await act(async () => {
+      buttons.find((b) => b.text === "End run")?.onPress?.();
+    });
+    await fireEvent.press(screen.getByLabelText("Done"));
+
+    await waitFor(() => expect(mockBack).toHaveBeenCalledTimes(1));
+    expect(mockCommitOutcome).not.toHaveBeenCalled();
+    expect(mockSaveSamples).not.toHaveBeenCalled();
+    alert.mockRestore();
+  });
+
   it("pauses and resumes from the HUD", async () => {
     const { view } = renderScreen();
     await view;
