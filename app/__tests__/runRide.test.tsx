@@ -159,6 +159,21 @@ describe("run ride screen", () => {
     expect(screen.getByLabelText("run score")).toHaveTextContent("0");
   });
 
+  it("shows shortfall building toward the latch, and a latch closes the room", async () => {
+    // No tick: the clock resolves 0 W, under the Hold crack floor.
+    const { view } = renderScreen();
+    await view;
+    await advance(WARMUP_SEC);
+    expect(screen.queryByLabelText("shortfall")).toBeNull();
+
+    await advance(10);
+    expect(screen.getByLabelText("shortfall")).toHaveTextContent("10 / 30 s");
+
+    await advance(20);
+    expect(screen.getByText("Cooldown")).toBeTruthy();
+    expect(screen.queryByLabelText("shortfall")).toBeNull();
+  });
+
   it("offers Done only in the cooldown, and Done returns to the hub", async () => {
     const { view } = renderScreen();
     await view;
