@@ -8,6 +8,7 @@ import { BIKE_MASS_KG, DEFAULT_RIDER_MASS_KG } from "@/game/coursePhysics";
 import { defaultBudgetConfig, initBudget } from "@/game/effortBudget";
 import { BASELINE_SKILLS } from "@/game/racingSkills";
 import { RACE_LAPS, ROLLING_START_SPEED_MPS } from "@/game/raceFormat";
+import { roomBlock } from "@/game/runFormat";
 import { initRunState, runReducer } from "@/game/runReducer";
 import type { BotMemory } from "@/game/types";
 import type {
@@ -15,6 +16,7 @@ import type {
   RaceState,
   RideInterval,
   RideState,
+  RunRoomKind,
   RunState,
   Stage,
 } from "@/utilities/types";
@@ -154,8 +156,23 @@ export function makeRunState(overrides: Partial<RunState> = {}): RunState {
   return { ...initRunState({ seed: 1, ftp: FTP, massKg: MASS_KG }), ...overrides };
 }
 
+/**
+ * The first run seed from 1 up that `fits`. Room order and offers are seeded,
+ * so a test that needs a run of some shape searches for one rather than
+ * pinning a seed that drifts whenever a room kind or card joins the draw.
+ */
+export function seedWhere(fits: (seed: number) => boolean): number {
+  let seed = 1;
+  while (!fits(seed)) seed++;
+  return seed;
+}
+
+/** The main run on `seed` is these room kinds, in order. */
+export const drawsRooms = (seed: number, kinds: RunRoomKind[]): boolean =>
+  roomBlock(seed, 0).join() === kinds.join();
+
 /** Folds `seconds` one-second ticks at `watts`, mirroring `ride()`. */
-export const rideRun = (state: RunState, watts: number, seconds: number): RunState => {
+export const rideRun =(state: RunState, watts: number, seconds: number): RunState => {
   let next = state;
   for (let i = 0; i < seconds; i++) {
     next = runReducer(next, { type: "tick", watts, dtSec: 1 });

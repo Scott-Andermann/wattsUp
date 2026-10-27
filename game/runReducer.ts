@@ -19,6 +19,8 @@ import {
   roomCommand,
   type RoomContext,
   roomDurationSec,
+  SPRINT_PEAK_WINDOW_SEC,
+  sprintPoints,
 } from "@/game/runRooms";
 import type {
   RunAction,
@@ -128,7 +130,16 @@ function startRoom(state: RunState, index: number): RunPhase {
     speedMps: roomKind === "climb" ? climbParSpeedMps(roomContext(state)) : 0,
     shortfallSec: 0,
     shortfallTotalSec: 0,
+    recent: [],
   };
+}
+
+/** A Sprint's last SPRINT_PEAK_WINDOW_SEC of samples, the new one included. */
+function nextRecent(room: RoomPhase, watts: number, dtSec: number): RoomPhase["recent"] {
+  const recent = [...room.recent, { watts, dtSec }];
+  let total = recent.reduce((sum, s) => sum + s.dtSec, 0);
+  while (total - recent[0].dtSec >= SPRINT_PEAK_WINDOW_SEC) total -= recent.shift()!.dtSec;
+  return recent;
 }
 
 /** Virtual speed after `dtSec`; it moves only on a Climb. */
@@ -254,16 +265,22 @@ function tick(state: RunState, watts: number, dtSec: number): RunState {
       const step = Math.min(dtSec, remaining);
       const floor = crackFloorWatts(phase.roomKind, phase.elapsedSec, ctx);
       const crack = crackConfigFor(state.cards);
-      const shortfallSec = advanceShortfall(phase.shortfallSec, watts, floor, step, crack);
+      const shortfallSec =
+        floor === null ? 0 : advanceShortfall(phase.shortfallSec, watts, floor, step, crack);
       const speedMps = nextSpeedMps(state, phase, watts, step);
+      const sprinting = phase.roomKind === "sprint";
+      const recent = sprinting ? nextRecent(phase, watts, step) : phase.recent;
       const room = {
         ...phase,
         elapsedSec: phase.elapsedSec + step,
-        basePoints:
-          phase.basePoints + accruePoints(phase.roomKind, watts, step, speedMps, ctx),
+        // A Sprint keeps the best window it has seen; the rest accrue per sample.
+        basePoints: sprinting
+          ? Math.max(phase.basePoints, sprintPoints(recent, state.ftp))
+          : phase.basePoints + accruePoints(phase.roomKind, watts, step, speedMps, ctx),
         speedMps,
         shortfallSec,
         shortfallTotalSec: phase.shortfallTotalSec + (shortfallSec > 0 ? step : 0),
+        recent,
       };
       let advanced = { ...state, elapsedSec: state.elapsedSec + step };
       // A latch takes the whole tick that crossed it; only a room's own end splits a tick.

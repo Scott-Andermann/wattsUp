@@ -6,6 +6,7 @@ import {
   DRAFT_SKIP_LEAD_SEC,
   DRAFT_WINDOW_SEC,
   MAIN_ROOM_COUNT,
+  roomBlock,
   roomKindAt,
   WARMUP_GRADE_PCT,
   WARMUP_SEC,
@@ -19,6 +20,9 @@ import {
   HOLD_GRADE_PCT,
   HOLD_SEC,
   roomDurationSec,
+  SPRINT_GRADE_PCT,
+  SPRINT_PEAK_WINDOW_SEC,
+  SPRINT_SEC,
 } from "@/game/runRooms";
 import {
   initRunState,
@@ -26,7 +30,14 @@ import {
   runReducer,
   trainerCommand,
 } from "@/game/runReducer";
-import { FTP, MASS_KG, makeRunState, rideRun } from "@/game/testing/helpers";
+import {
+  drawsRooms,
+  FTP,
+  MASS_KG,
+  makeRunState,
+  rideRun,
+  seedWhere,
+} from "@/game/testing/helpers";
 import type { RunState } from "@/utilities/types";
 
 /** Inside the Hold band at FTP 250: 220–235 W. */
@@ -34,8 +45,14 @@ const IN_BAND = 230;
 /** Below the Hold band at FTP 250. */
 const BELOW_BAND = 200;
 
-/** Draws Hold, Climb, Hold, Climb, Hold, Climb. */
-const SEED = 2;
+/** Draws Hold, Climb, Hold, Climb, Hold, Climb, and offers Metronome before room 3. */
+const SEED = seedWhere(
+  (s) =>
+    drawsRooms(s, ["hold", "climb", "hold", "climb", "hold", "climb"]) &&
+    offerCards(s, 1, false).includes("metronome"),
+);
+/** Opens on a Climb, a 240 s room like SEED's Hold. */
+const CLIMB_FIRST_SEED = seedWhere((s) => roomKindAt(s, 1) === "climb");
 const ctx = { ftp: FTP, massKg: MASS_KG };
 const par = climbParSpeedMps(ctx);
 
@@ -126,6 +143,7 @@ describe("warmup", () => {
       speedMps: 0,
       shortfallSec: 0,
       shortfallTotalSec: 0,
+      recent: [],
     });
     expect(done.elapsedSec).toBe(WARMUP_SEC);
   });
@@ -150,6 +168,7 @@ describe("warmup", () => {
       speedMps: 0,
       shortfallSec: 0,
       shortfallTotalSec: 0,
+      recent: [],
     });
   });
 });
@@ -241,6 +260,7 @@ describe("Climb room", () => {
         speedMps: par,
         shortfallSec: 0,
         shortfallTotalSec: 0,
+        recent: [],
       },
     });
   }
@@ -280,6 +300,65 @@ describe("Climb room", () => {
 
     const cracked = rideRun(atClimbStart(), 190, DEFAULT_CRACK_CONFIG.sustainedSec);
     expect(cracked.rooms[0]).toMatchObject({ index: 1, kind: "climb", cleared: false });
+  });
+});
+
+describe("Sprint room", () => {
+  /** The first second of a Sprint as room 1. */
+  function atSprintStart(): RunState {
+    return makeRunState({
+      phase: {
+        kind: "room",
+        index: 1,
+        roomKind: "sprint",
+        elapsedSec: 0,
+        basePoints: 0,
+        speedMps: 0,
+        shortfallSec: 0,
+        shortfallTotalSec: 0,
+        recent: [],
+      },
+    });
+  }
+
+  it("holds the sprint grade for SPRINT_SEC", () => {
+    expect(trainerCommand(atSprintStart())).toEqual({ mode: "sim", gradePct: SPRINT_GRADE_PCT });
+    expect(phaseRemainingSec(atSprintStart())).toBe(SPRINT_SEC);
+  });
+
+  it("scores a constant 500 W at 250 W FTP as 200", () => {
+    const state = rideRun(atSprintStart(), 500, SPRINT_SEC);
+    expect(state.rooms[0]).toMatchObject({
+      index: 1,
+      kind: "sprint",
+      basePoints: 200,
+      score: 200,
+      cleared: true,
+    });
+    expect(state.phase).toMatchObject({ kind: "draft", nextIndex: 2 });
+  });
+
+  it("keeps its best 5 s though the rider fades after it", () => {
+    const peaked = rideRun(atSprintStart(), 750, SPRINT_PEAK_WINDOW_SEC);
+    const state = rideRun(peaked, FTP, SPRINT_SEC - SPRINT_PEAK_WINDOW_SEC);
+    // 100 × 750 / 250.
+    expect(state.rooms[0]).toMatchObject({ kind: "sprint", score: 300 });
+  });
+
+  it("never latches, nor counts shortfall, even at 0 W", () => {
+    const state = rideRun(atSprintStart(), 0, SPRINT_SEC);
+    expect(state.rooms[0]).toMatchObject({
+      kind: "sprint",
+      score: 0,
+      cleared: true,
+      shortfallSec: 0,
+    });
+  });
+
+  it("banks its best so far when the rider ends mid-sprint", () => {
+    const partway = rideRun(atSprintStart(), 500, 8);
+    const state = runReducer(partway, { type: "end" });
+    expect(state.rooms[0]).toMatchObject({ kind: "sprint", score: 200, cleared: false });
   });
 });
 
@@ -363,12 +442,12 @@ describe("cracks", () => {
   describe("Second Wind", () => {
     const unused = { id: "secondWind" as const, consumed: false };
     const used = { id: "secondWind" as const, consumed: true };
-    /** The first seed whose first offer can include Second Wind. */
-    const SW_SEED = (() => {
-      let seed = 1;
-      while (!offerCards(seed, 0, false).includes("secondWind")) seed++;
-      return seed;
-    })();
+    /** The first seed whose first offer can include Second Wind and whose first two rooms can crack. */
+    const SW_SEED = seedWhere(
+      (s) =>
+        offerCards(s, 0, false).includes("secondWind") &&
+        !roomBlock(s, 0).slice(0, 2).includes("sprint"),
+    );
     const roomStartHolding = () =>
       rideRun(makeRunState({ seed: SW_SEED, cards: [unused] }), 0, WARMUP_SEC);
 
@@ -428,10 +507,10 @@ describe("main run", () => {
     expect(state.phase).toMatchObject({ kind: "room", index: 6, roomKind: "climb" });
   });
 
-  it("opens room 1 as whatever the seed draws", () => {
-    expect(roomKindAt(1, 1)).toBe("climb");
-    const state = rideRun(makeRunState({ seed: 1 }), 0, WARMUP_SEC);
-    expect(state.phase).toMatchObject({ kind: "room", index: 1, roomKind: "climb" });
+  it("opens room 1 as whatever the seed draws, a Sprint included", () => {
+    const sprintFirst = seedWhere((s) => roomKindAt(s, 1) === "sprint");
+    const state = rideRun(makeRunState({ seed: sprintFirst }), 0, WARMUP_SEC);
+    expect(state.phase).toMatchObject({ kind: "room", index: 1, roomKind: "sprint" });
   });
 
   it("is short of the finish until room 6 closes", () => {
@@ -485,10 +564,13 @@ describe("draft window", () => {
   });
 
   it("deals a different offer for a different seed", () => {
-    // Seed 1 opens on a Climb.
-    const other = rideRun(rideRun(makeRunState({ seed: 1 }), IN_BAND, WARMUP_SEC), IN_BAND, CLIMB_SEC);
-    expect(other.phase).toMatchObject({ kind: "draft", offer: offerCards(1, 0, false) });
-    expect(offerCards(1, 0, false)).not.toEqual(FIRST_OFFER);
+    const other = rideRun(
+      rideRun(makeRunState({ seed: CLIMB_FIRST_SEED }), IN_BAND, WARMUP_SEC),
+      IN_BAND,
+      CLIMB_SEC,
+    );
+    expect(other.phase).toMatchObject({ kind: "draft", offer: offerCards(CLIMB_FIRST_SEED, 0, false) });
+    expect(offerCards(CLIMB_FIRST_SEED, 0, false)).not.toEqual(FIRST_OFFER);
   });
 
   it("earns nothing and counts down while ridden", () => {
@@ -512,6 +594,7 @@ describe("draft window", () => {
       speedMps: par,
       shortfallSec: 0,
       shortfallTotalSec: 0,
+      recent: [],
     });
   });
 

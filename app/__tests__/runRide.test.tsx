@@ -161,8 +161,11 @@ const HOLD_FIRST_PLAIN_CRACK_MS = (() => {
   const changesCracks = (id: string) => id === "secondWind" || id === "glassLegs";
   const autoPicks = (seed: number) =>
     Array.from({ length: MAIN_ROOM_COUNT - 1 }, (_, i) => offerCards(seed, i, false)[0]);
-  const fits = (seed: number) =>
-    roomKindAt(seed, 1) === "hold" && !autoPicks(seed).some(changesCracks);
+  const holdClimb = (seed: number) =>
+    Array.from({ length: MAIN_ROOM_COUNT }, (_, i) => roomKindAt(seed, i + 1)).every(
+      (kind, i) => kind === (i % 2 === 0 ? "hold" : "climb"),
+    );
+  const fits = (seed: number) => holdClimb(seed) && !autoPicks(seed).some(changesCracks);
   let now = 0;
   while (!fits(now % 2 ** 31)) now++;
   return now;
