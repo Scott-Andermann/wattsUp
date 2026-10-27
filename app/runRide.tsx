@@ -87,6 +87,7 @@ export default function RunRideScreen() {
     state,
     command,
     pick,
+    ready,
     end,
     done,
     pause,
@@ -206,6 +207,7 @@ export default function RunRideScreen() {
             remainingSec={phase.remainingSec}
             nextRoom={`Room ${phase.nextIndex} · ${roomName(roomKindAt(state.seed, phase.nextIndex))}`}
             onPick={pick}
+            onReady={ready}
           />
         ) : (
           <RunHud

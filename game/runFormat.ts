@@ -14,6 +14,12 @@ export const COOLDOWN_GRADE_PCT = 0;
 /** Soft-pedal window between rooms in which one card is picked. */
 export const DRAFT_WINDOW_SEC = 90;
 export const DRAFT_GRADE_PCT = 0;
+/**
+ * The last seconds of a draft window, in which the trainer already holds the
+ * next room's command so its control write lands ahead of the room. Ready
+ * cuts a window down to this, never below it.
+ */
+export const DRAFT_SKIP_LEAD_SEC = 5;
 /** Rooms in the main run. Closing the last one is the finish. */
 export const MAIN_ROOM_COUNT = 6;
 

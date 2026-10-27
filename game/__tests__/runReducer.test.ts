@@ -3,6 +3,7 @@ import { offerCards } from "@/game/runCards";
 import {
   COOLDOWN_GRADE_PCT,
   DRAFT_GRADE_PCT,
+  DRAFT_SKIP_LEAD_SEC,
   DRAFT_WINDOW_SEC,
   MAIN_ROOM_COUNT,
   WARMUP_GRADE_PCT,
@@ -388,6 +389,41 @@ describe("draft window", () => {
     expect(state.rooms[0].score).toBe(240);
   });
 
+  it("pins the Ready lead at 5 s", () => {
+    expect(DRAFT_SKIP_LEAD_SEC).toBe(5);
+  });
+
+  it("ignores Ready before a pick", () => {
+    const draft = rideRun(atFirstDraft(), 0, 10);
+    expect(runReducer(draft, { type: "ready" })).toBe(draft);
+  });
+
+  it("cuts the rest of the window to 5 s on Ready after a pick", () => {
+    const picked = runReducer(rideRun(atFirstDraft(), 0, 10), { type: "pick", card: "metronome" });
+    const state = runReducer(picked, { type: "ready" });
+    expect(state.phase).toMatchObject({ kind: "draft", picked: "metronome", remainingSec: 5 });
+  });
+
+  it("ignores Ready inside the last 5 s", () => {
+    const picked = runReducer(atFirstDraft(), { type: "pick", card: "metronome" });
+    const late = rideRun(picked, 0, DRAFT_WINDOW_SEC - 4);
+    expect(runReducer(late, { type: "ready" })).toBe(late);
+  });
+
+  it("ignores Ready outside a draft window", () => {
+    const room = atRoomStart();
+    expect(runReducer(room, { type: "ready" })).toBe(room);
+  });
+
+  it("starts the next room 5 s after Ready, with the picked card", () => {
+    const picked = runReducer(atFirstDraft(), { type: "pick", card: "metronome" });
+    const ready = runReducer(picked, { type: "ready" });
+    const state = rideRun(ready, 0, 5);
+    expect(state.phase).toMatchObject({ kind: "room", index: 2, elapsedSec: 0 });
+    expect(state.cards).toEqual([{ id: "metronome", consumed: false }]);
+    expect(state.elapsedSec).toBe(WARMUP_SEC + HOLD_SEC + 5);
+  });
+
   it("comes five times in the main run, with none after room 6", () => {
     const state = rideRun(atRoomStart(), IN_BAND, MAIN_RUN_SEC);
     expect(state.phase).toEqual({ kind: "cooldown" });
@@ -533,6 +569,23 @@ describe("trainerCommand", () => {
 
   it("is sim DRAFT_GRADE_PCT in a draft window", () => {
     expect(trainerCommand(atFirstDraft())).toEqual({ mode: "sim", gradePct: DRAFT_GRADE_PCT });
+  });
+
+  it("switches to the next room's command once 5 s or less of the window remain", () => {
+    const half = { type: "tick", watts: 0, dtSec: 0.5 } as const;
+    const before = runReducer(rideRun(atFirstDraft(), 0, DRAFT_WINDOW_SEC - 6), half);
+    expect(before.phase).toMatchObject({ kind: "draft", remainingSec: 5.5 });
+    expect(trainerCommand(before)).toEqual({ mode: "sim", gradePct: DRAFT_GRADE_PCT });
+    const lead = runReducer(before, half);
+    expect(lead.phase).toMatchObject({ kind: "draft", remainingSec: 5 });
+    expect(trainerCommand(lead)).toEqual({ mode: "sim", gradePct: HOLD_GRADE_PCT });
+  });
+
+  it("switches to the next room's command at the Ready tap", () => {
+    const picked = runReducer(atFirstDraft(), { type: "pick", card: "metronome" });
+    expect(trainerCommand(picked)).toEqual({ mode: "sim", gradePct: DRAFT_GRADE_PCT });
+    const ready = runReducer(picked, { type: "ready" });
+    expect(trainerCommand(ready)).toEqual({ mode: "sim", gradePct: HOLD_GRADE_PCT });
   });
 
   it("is sim COOLDOWN_GRADE_PCT in the cooldown", () => {

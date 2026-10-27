@@ -8,7 +8,8 @@ import type { RunCardId } from "@/utilities/types";
 
 /**
  * The draft window: three big tiles to tap once, how long is left before the
- * first is taken for the rider, and which room comes next.
+ * first is taken for the rider, and which room comes next. Once a card is
+ * picked, Ready skips to the window's last few seconds.
  */
 export function DraftPanel({
   offer,
@@ -16,6 +17,7 @@ export function DraftPanel({
   remainingSec,
   nextRoom,
   onPick,
+  onReady,
 }: {
   offer: RunCardId[];
   picked: RunCardId | null;
@@ -23,6 +25,7 @@ export function DraftPanel({
   /** e.g. "Room 2 · Hold". */
   nextRoom: string;
   onPick: (card: RunCardId) => void;
+  onReady: () => void;
 }) {
   return (
     <View style={styles.panel}>
@@ -55,6 +58,17 @@ export function DraftPanel({
           );
         })}
       </View>
+
+      {picked !== null && (
+        <Pressable
+          onPress={onReady}
+          accessibilityRole="button"
+          accessibilityLabel="Ready"
+          style={styles.ready}
+        >
+          <Text style={styles.readyText}>Ready</Text>
+        </Pressable>
+      )}
     </View>
   );
 }
@@ -90,4 +104,15 @@ const styles = StyleSheet.create({
   cardPassed: { opacity: 0.4 },
   cardName: { fontSize: 22, fontWeight: "700", color: HUD.text },
   cardEffect: { fontSize: 16, color: HUD.muted },
+  ready: {
+    minHeight: DRAFT_CARD_MIN_HEIGHT,
+    marginTop: 16,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: HUD.pillAccent.border,
+    backgroundColor: HUD.pillAccent.fill,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  readyText: { fontSize: 22, fontWeight: "700", color: HUD.text },
 });
