@@ -4,6 +4,7 @@ import {
   DEFAULT_RIDER_MASS_KG,
   mpsToKph,
   SIM_CW_KG_PER_M,
+  steadySpeedMps,
   totalMassKg,
 } from "@/game/coursePhysics";
 
@@ -119,5 +120,30 @@ describe("advanceVirtualSpeed cwKgPerM", () => {
     const halved = advanceVirtualSpeed({ ...base, cwKgPerM: SIM_CW_KG_PER_M / 2 });
     const recovered = (0.5 * (SIM_CW_KG_PER_M / 2) * 11 * 11) / 93;
     expect(halved - advanceVirtualSpeed(base)).toBeCloseTo(recovered, 12);
+  });
+});
+
+describe("steadySpeedMps", () => {
+  const massKg = DEFAULT_RIDER_MASS_KG + BIKE_MASS_KG;
+  const accelAt = (watts: number, gradePct: number, speedMps: number) =>
+    advanceVirtualSpeed({ watts, gradePct, massKg, speedMps, dt: 1 }) - speedMps;
+
+  it.each([
+    [225, 5],
+    [250, 6],
+    [400, 0],
+    [150, -3],
+  ])("is the speed %d W holds on %d%% with zero acceleration", (watts, gradePct) => {
+    const v = steadySpeedMps(watts, gradePct, massKg);
+    expect(v).toBeGreaterThan(0);
+    expect(Math.abs(accelAt(watts, gradePct, v))).toBeLessThan(1e-6);
+  });
+
+  it("agrees with the integrator's fixed point", () => {
+    expect(steadySpeedMps(250, 6, massKg)).toBeCloseTo(settle(250, 6, massKg), 6);
+  });
+
+  it("is zero when the watts cannot turn the pedals over on the grade", () => {
+    expect(steadySpeedMps(20, 10, massKg)).toBe(0);
   });
 });
