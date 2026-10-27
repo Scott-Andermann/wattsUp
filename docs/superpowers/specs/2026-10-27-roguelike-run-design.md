@@ -124,8 +124,10 @@ A latch is detected by the shared crack detector against the room's crack floor,
 | Endless (R7+) | The run ends: the score banks and cooldown starts. |
 | Draft window | No crack floor, so no latch. |
 
-Every latch is recorded and feeds the rider's `RideOutcome` as a crack, so the capacity
-bracket stays honest.
+Run cracks are game events only. The saved outcome records no crack (`cracked: false`) and
+sets `freeRide: true`, which keeps the run out of the capacity bracket the same way course
+and race commits are kept out. Cards like Glass Legs and Second Wind change what a crack
+means in a run, so its cracks say nothing reliable about fitness.
 
 ## Scoring
 
@@ -154,14 +156,25 @@ draft.
 | Snowball | score | +0.25 mult per room cleared this run |
 | Pyro | score | +0.5 mult per match burned this run |
 | Steady | score | ×1.5 on any room with zero shortfall seconds |
-| Second Wind | relief | forgives the first latch: the shortfall timer resets, the room (main) or run (endless) continues, and the card is consumed |
+| Second Wind | relief | forgives one latch: the shortfall timer resets, the room (main) or run (endless) continues, and the card is consumed and returns to the offer pool. Never stacks. |
 | Tailwind | relief | next room: grade −1 % (sim) or target −5 % (ERG) |
 | Deep Breath | relief | next draft window +30 s (skipping forfeits the extra time) |
 | All In | gamble | next room: target +10 %, room score ×2 |
-| Glass Legs | gamble | crack `sustainedSec` halved for the rest of the run; +1.5 mult on every room |
+| Glass Legs | gamble | crack `sustainedSec` halved for the rest of the run, per copy; +1.5 mult on every room |
 
-- **Offer:** 3 distinct cards drawn by the run RNG. Consumed and one-shot cards can be
-  offered again.
+- **Offer:** 3 distinct cards drawn from the pool by the run RNG. Owning a card never
+  removes it from the pool, with one exception: Second Wind is left out while the rider
+  holds an unused one.
+- **Duplicates stack.** Each copy applies its effect again:
+  - Additive mults add: two Metronomes give +4 on Hold rooms.
+  - Multiplicative mults compound: two Kicks give ×2.25 on Sprint rooms.
+  - Each Glass Legs halves `sustainedSec` again: two copies take 30 s to 7.5 s.
+
+  Second Wind never stacks. At most one unused copy is held, and once it is used it goes
+  back into the pool.
+
+  One-shots (Tailwind, Deep Breath, All In) can't stack, because only one card is picked
+  per window.
 - **Auto-pick:** the first offered card is taken if the window ends untapped.
 
 ## Trainer control
@@ -205,6 +218,40 @@ components/run/           # room HUD, draft cards, finish banner, results
 - **Glossary:** **run**, **room**, **card**, **draft window**, **crack floor**, **finish** and
   **endless** enter the glossary in the same commit as the code they cite.
 
+## Dev harness (`__DEV__` only)
+
+The harness lets a developer exercise the gameplay in minutes on the simulated trainer,
+through the real reducer, trainer writes and screens.
+
+- **Entry.** Settings → **Run harness**, next to the FTMS probe, opens `app/dev/runSetup.tsx`.
+  It has four fields:
+  - **seed:** random or a fixed number
+  - **start room:** 1, 6, 7 or 13
+  - **starting cards:** tap to add; duplicates allowed, at most one Second Wind
+  - **time warp:** ×1, ×10 or ×30
+
+  **Start** goes through the connect gate to `/runRide`, with the harness options as route
+  params.
+- **Time warp.** The session multiplies each clock tick's `dt` by the warp, then splits it
+  into steps of at most 1 s with the same watts. That way the fold never sees a step coarser
+  than a real tick: at ×30 a 20 s sprint is still 20 steps, not one. The main run takes about
+  1 minute at ×30. Trainer actuation is not warped, so a warp above ×1 is refused unless
+  the simulated trainer is active.
+- **Start room.** The fresh state is fast-forwarded through the real fold to the start of
+  room N, using the run harness's competent rider with auto-pick. It is then handed to live
+  ticks. Starting cards are passed to `initRunState`.
+- **In-ride dev bar.** It sits alongside the existing `MockTrainerOverlay` (power bias,
+  coasting, drop) and has two buttons:
+  - **Skip:** fold competent-rider ticks until the phase changes, which clears the room or
+    expires the draft.
+  - **Crack:** fold 0 W ticks until the room latches.
+
+  Both go through `runReducer`. The session then replaces its state with the folded result.
+  `runReducer` itself gains no dev actions.
+- **Never saved.** A run started from the harness, or one where the dev bar was used, is
+  never committed: no outcome, no samples and no personal best. Results still show, and
+  **Done** exits. This keeps synthetic rides out of ride history and the PB.
+
 ## Risks
 
 - **FTP sandbagging.** Every target and score is relative to FTP, so understating FTP makes
@@ -216,6 +263,8 @@ components/run/           # room HUD, draft cards, finish banner, results
   above.
 - **Tuning.** Room lengths, intensity step, base points and card values are guesses. A
   simulated-trainer harness, like `raceHarness`, should exist before tuning starts.
+- **Warp hides timing problems.** At ×30, trainer latency, crack timing and 90 s draft
+  windows feel nothing like a real ride. The harness tests flow and scoring, not feel.
 
 ## Open questions
 
