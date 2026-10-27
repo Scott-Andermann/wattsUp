@@ -1,3 +1,4 @@
+import { advanceVirtualSpeed } from "@/game/coursePhysics";
 import { advanceShortfall, DEFAULT_CRACK_CONFIG, hasLatched } from "@/game/crackDetector";
 import {
   COOLDOWN_GRADE_PCT,
@@ -5,12 +6,20 @@ import {
   DRAFT_SKIP_LEAD_SEC,
   DRAFT_WINDOW_SEC,
   MAIN_ROOM_COUNT,
+  roomKindAt,
   WARMUP_GRADE_PCT,
   WARMUP_SEC,
-  roomKindAt,
 } from "@/game/runFormat";
 import { offerCards, roomScore } from "@/game/runCards";
-import { accruePoints, crackFloorWatts, roomCommand, roomDurationSec } from "@/game/runRooms";
+import {
+  accruePoints,
+  CLIMB_GRADE_PCT,
+  climbParSpeedMps,
+  crackFloorWatts,
+  roomCommand,
+  type RoomContext,
+  roomDurationSec,
+} from "@/game/runRooms";
 import type {
   RunAction,
   RunCardId,
@@ -22,13 +31,14 @@ import type {
 type RoomPhase = Extract<RunPhase, { kind: "room" }>;
 
 /**
- * A run: warmup, then MAIN_ROOM_COUNT rooms to the finish with a draft window
+ * A run: warmup, then MAIN_ROOM_COUNT seeded rooms to the finish with a draft window
  * between each, then a cooldown that lasts until the rider taps Done. Pure and seeded, so a seed and a tick stream replay the same run.
  */
-export function initRunState(input: { seed: number; ftp: number }): RunState {
+export function initRunState(input: { seed: number; ftp: number; massKg: number }): RunState {
   return {
     seed: input.seed,
     ftp: input.ftp,
+    massKg: input.massKg,
     status: "running",
     paused: false,
     phase: { kind: "warmup", elapsedSec: 0 },
@@ -74,10 +84,10 @@ export function trainerCommand(state: RunState): TrainerCommand {
     case "warmup":
       return { mode: "sim", gradePct: WARMUP_GRADE_PCT };
     case "room":
-      return roomCommand(phase.roomKind, phase.elapsedSec, { ftp: state.ftp });
+      return roomCommand(phase.roomKind, phase.elapsedSec, roomContext(state));
     case "draft":
       return phase.remainingSec <= DRAFT_SKIP_LEAD_SEC
-        ? roomCommand(roomKindAt(state.seed, phase.nextIndex), 0, { ftp: state.ftp })
+        ? roomCommand(roomKindAt(state.seed, phase.nextIndex), 0, roomContext(state))
         : { mode: "sim", gradePct: DRAFT_GRADE_PCT };
     case "cooldown":
       return { mode: "sim", gradePct: COOLDOWN_GRADE_PCT };
@@ -99,16 +109,38 @@ export function phaseRemainingSec(state: RunState): number | null {
   }
 }
 
+function roomContext(state: RunState): RoomContext {
+  return { ftp: state.ftp, massKg: state.massKg };
+}
+
+/**
+ * Room `index`, of the kind the seed draws for it. A Climb opens at par, as if
+ * the rider rolled into it at a steady effort.
+ */
 function startRoom(state: RunState, index: number): RunPhase {
+  const roomKind = roomKindAt(state.seed, index);
   return {
     kind: "room",
     index,
-    roomKind: roomKindAt(state.seed, index),
+    roomKind,
     elapsedSec: 0,
     basePoints: 0,
+    speedMps: roomKind === "climb" ? climbParSpeedMps(roomContext(state)) : 0,
     shortfallSec: 0,
     shortfallTotalSec: 0,
   };
+}
+
+/** Virtual speed after `dtSec`; it moves only on a Climb. */
+function nextSpeedMps(state: RunState, room: RoomPhase, watts: number, dtSec: number): number {
+  if (room.roomKind !== "climb") return room.speedMps;
+  return advanceVirtualSpeed({
+    watts,
+    gradePct: CLIMB_GRADE_PCT,
+    massKg: state.massKg,
+    speedMps: room.speedMps,
+    dt: dtSec,
+  });
 }
 
 /** The window before room `nextIndex`; the first one, before room 2, is draft 0. */
@@ -204,7 +236,7 @@ function tick(state: RunState, watts: number, dtSec: number): RunState {
     }
 
     case "room": {
-      const ctx = { ftp: state.ftp };
+      const ctx = roomContext(state);
       const remaining = roomDurationSec(phase.roomKind) - phase.elapsedSec;
       const step = Math.min(dtSec, remaining);
       const floor = crackFloorWatts(phase.roomKind, phase.elapsedSec, ctx);
@@ -215,10 +247,13 @@ function tick(state: RunState, watts: number, dtSec: number): RunState {
         step,
         DEFAULT_CRACK_CONFIG,
       );
+      const speedMps = nextSpeedMps(state, phase, watts, step);
       const room = {
         ...phase,
         elapsedSec: phase.elapsedSec + step,
-        basePoints: phase.basePoints + accruePoints(phase.roomKind, watts, step, ctx),
+        basePoints:
+          phase.basePoints + accruePoints(phase.roomKind, watts, step, speedMps, ctx),
+        speedMps,
         shortfallSec,
         shortfallTotalSec: phase.shortfallTotalSec + (shortfallSec > 0 ? step : 0),
       };

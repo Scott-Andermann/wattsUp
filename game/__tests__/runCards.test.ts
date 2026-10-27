@@ -62,6 +62,10 @@ describe("roomScore", () => {
     expect(roomScore({ basePoints: 240, kind: "hold", cards: owned("metronome") })).toBe(720);
   });
 
+  it("gives Metronome no effect on a Climb room: 240 → 240", () => {
+    expect(roomScore({ basePoints: 240, kind: "climb", cards: owned("metronome") })).toBe(240);
+  });
+
   it("leaves a room alone for cards that have no effect yet", () => {
     const inert = CARD_POOL.filter((id) => id !== "metronome");
     expect(roomScore({ basePoints: 240, kind: "hold", cards: owned(...inert) })).toBe(240);

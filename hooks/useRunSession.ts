@@ -16,6 +16,8 @@ import type {
 export interface UseRunSessionOptions {
   /** Frozen at the first render, like every other ride session. */
   ftp: number;
+  /** Rider plus bike; frozen with FTP. */
+  massKg: number;
 }
 
 export interface RunSession {
@@ -51,8 +53,8 @@ export function useRunSession(
   lastTick: SensorTick | null,
   opts: UseRunSessionOptions,
 ): RunSession {
-  const [state, dispatch] = useReducer(sessionReducer, opts.ftp, (ftp) =>
-    initRunState({ seed: Date.now() % 2 ** 31, ftp }),
+  const [state, dispatch] = useReducer(sessionReducer, opts, ({ ftp, massKg }) =>
+    initRunState({ seed: Date.now() % 2 ** 31, ftp, massKg }),
   );
   const [devUsed, setDevUsed] = useState(false);
 

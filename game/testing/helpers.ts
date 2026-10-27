@@ -4,6 +4,7 @@ import {
   rideReducer,
 } from "@/game/rideReducer";
 import { generateStage } from "@/game/storyGenerator";
+import { BIKE_MASS_KG, DEFAULT_RIDER_MASS_KG } from "@/game/coursePhysics";
 import { defaultBudgetConfig, initBudget } from "@/game/effortBudget";
 import { BASELINE_SKILLS } from "@/game/racingSkills";
 import { RACE_LAPS, ROLLING_START_SPEED_MPS } from "@/game/raceFormat";
@@ -20,6 +21,9 @@ import type {
 
 /** The FTP every fixture is built against. */
 export const FTP = 250;
+
+/** Rider plus bike for every fixture: the default rider on the bike. */
+export const MASS_KG = DEFAULT_RIDER_MASS_KG + BIKE_MASS_KG;
 
 export const interval = (
   duration: number,
@@ -145,9 +149,9 @@ export function makeBotMemory(overrides: Partial<BotMemory> = {}): BotMemory {
   };
 }
 
-/** A fresh run (seed 1, FTP 250) with any fields overridden. */
+/** A fresh run (seed 1, FTP 250, MASS_KG) with any fields overridden. */
 export function makeRunState(overrides: Partial<RunState> = {}): RunState {
-  return { ...initRunState({ seed: 1, ftp: FTP }), ...overrides };
+  return { ...initRunState({ seed: 1, ftp: FTP, massKg: MASS_KG }), ...overrides };
 }
 
 /** Folds `seconds` one-second ticks at `watts`, mirroring `ride()`. */

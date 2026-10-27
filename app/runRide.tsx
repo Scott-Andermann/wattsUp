@@ -11,6 +11,7 @@ import { RunDevBar } from "@/components/run/RunDevBar";
 import { RunHud } from "@/components/run/RunHud";
 import { RunResults } from "@/components/run/RunResults";
 import { HUD, HUD_MONO } from "@/constants/hud";
+import { totalMassKg } from "@/game/coursePhysics";
 import { DEFAULT_CRACK_CONFIG } from "@/game/crackDetector";
 import { DEFAULT_FTP } from "@/game/defaultWorkout";
 import { roomMult } from "@/game/runCards";
@@ -31,6 +32,8 @@ function roomName(kind: RunRoomKind): string {
   switch (kind) {
     case "hold":
       return "Hold";
+    case "climb":
+      return "Climb";
   }
 }
 
@@ -64,6 +67,7 @@ export default function RunRideScreen() {
   });
   // Frozen at the first render by the session, like every other ride type.
   const ftp = profile?.ftp && profile.ftp > 0 ? profile.ftp : DEFAULT_FTP;
+  const massKg = totalMassKg(profile?.weight);
 
   const {
     supported,
@@ -96,7 +100,7 @@ export default function RunRideScreen() {
     devSkip,
     devCrack,
     isDevRun,
-  } = useRunSession(lastTick, { ftp });
+  } = useRunSession(lastTick, { ftp, massKg });
   const ended = state.status === "ended";
   const connected = status === "connected";
 
@@ -160,6 +164,7 @@ export default function RunRideScreen() {
   const fresh = useFreshTick(lastTick);
   const { phase } = state;
   const inRoom = phase.kind === "room";
+  const inHold = inRoom && phase.roomKind === "hold";
   const cooling = phase.kind === "cooldown";
 
   const deviceLabel = !supported
@@ -214,7 +219,7 @@ export default function RunRideScreen() {
             title={phaseTitle(phase)}
             remainingSec={phaseRemainingSec(state)}
             watts={fresh.watts}
-            band={inRoom ? holdBandWatts({ ftp: state.ftp }) : null}
+            band={inHold ? holdBandWatts({ ftp: state.ftp }) : null}
             roomPoints={inRoom ? phase.basePoints : null}
             mult={inRoom ? roomMult({ kind: phase.roomKind, cards: state.cards }) : null}
             score={state.score}
