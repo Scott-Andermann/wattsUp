@@ -3,7 +3,12 @@ import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import React from "react";
 
 import RunRideScreen from "@/app/runRide";
-import { COOLDOWN_GRADE_PCT, WARMUP_GRADE_PCT, WARMUP_SEC } from "@/game/runFormat";
+import {
+  COOLDOWN_GRADE_PCT,
+  MAIN_ROOM_COUNT,
+  WARMUP_GRADE_PCT,
+  WARMUP_SEC,
+} from "@/game/runFormat";
 import { HOLD_GRADE_PCT, HOLD_SEC } from "@/game/runRooms";
 import type { ConnectionStatus, SensorTick } from "@/utilities/types";
 
@@ -104,14 +109,17 @@ describe("run ride screen", () => {
     expect(gradesWritten()).toEqual([WARMUP_GRADE_PCT]);
   });
 
-  it("writes the Hold grade when the room starts, then the cooldown grade", async () => {
+  it("writes the Hold grade once across the six rooms, then the cooldown grade", async () => {
     const { view } = renderScreen();
     await view;
 
     await advance(WARMUP_SEC);
     expect(gradesWritten()).toEqual([WARMUP_GRADE_PCT, HOLD_GRADE_PCT]);
 
-    await advance(HOLD_SEC);
+    await advance(MAIN_ROOM_COUNT * HOLD_SEC - 1);
+    expect(gradesWritten()).toEqual([WARMUP_GRADE_PCT, HOLD_GRADE_PCT]);
+
+    await advance(1);
     expect(gradesWritten()).toEqual([WARMUP_GRADE_PCT, HOLD_GRADE_PCT, COOLDOWN_GRADE_PCT]);
   });
 
@@ -164,7 +172,7 @@ describe("run ride screen", () => {
     await view;
     expect(screen.queryByLabelText("Done")).toBeNull();
 
-    await advance(WARMUP_SEC + HOLD_SEC);
+    await advance(WARMUP_SEC + MAIN_ROOM_COUNT * HOLD_SEC);
     expect(screen.getByText("Cooldown")).toBeTruthy();
 
     await fireEvent.press(screen.getByLabelText("Done"));

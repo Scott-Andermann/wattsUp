@@ -727,6 +727,18 @@ export type RunRoomKind = "hold";
 /** What the trainer should hold right now. The screen writes it on change. */
 export type TrainerCommand = { mode: "sim"; gradePct: number };
 
+/** A room as it closed. */
+export interface RunRoomResult {
+  /** 1-based. */
+  index: number;
+  kind: RunRoomKind;
+  /** Unrounded, as the room accrued them. */
+  basePoints: number;
+  score: number;
+  /** False when the room was cut short. */
+  cleared: boolean;
+}
+
 export type RunPhase =
   | { kind: "warmup"; elapsedSec: number }
   | {
@@ -749,7 +761,14 @@ export interface RunState {
   /** Every unpaused second, warmup and cooldown included. */
   elapsedSec: number;
   pausedSec: number;
+  /** Every closed room, in order. */
+  rooms: RunRoomResult[];
+  /** Sum of the closed rooms' scores. */
   score: number;
+  /** Score when room MAIN_ROOM_COUNT closed; null until the finish. */
+  scoreAtFinish: number | null;
+  /** Why the run stopped short of its own end; null otherwise. */
+  endCause: "rider-ended" | null;
 }
 
 export type RunAction =
