@@ -34,6 +34,8 @@ function roomName(kind: RunRoomKind): string {
       return "Hold";
     case "climb":
       return "Climb";
+    case "grind":
+      return "Grind";
   }
 }
 
@@ -51,9 +53,9 @@ function phaseTitle(phase: RunPhase): string {
 }
 
 /**
- * A run. The reducer decides what the trainer should hold; this screen writes
- * it, on change and again after a reconnect, and nothing for an unchanged
- * command. Between rooms it shows the draft window's cards. End sends the run
+ * A run. The reducer decides what the trainer should hold, a grade or an ERG
+ * target; this screen writes it, on change and again after a reconnect, and
+ * nothing for an unchanged command. Between rooms it shows the draft window's cards. End sends the run
  * to cooldown early. The cooldown shows the results against the personal best;
  * Done saves the run and returns to the hub.
  */
@@ -78,6 +80,9 @@ export default function RunRideScreen() {
     reconnect,
     setSimGrade,
     releaseSim,
+    setTargetWatts,
+    setErgEnabled,
+    releaseErg,
   } = useTrainer();
 
   // Loaded once, before this run is saved, so it is the best to beat.
@@ -107,17 +112,36 @@ export default function RunRideScreen() {
   useEffect(() => {
     autoConnect();
     return () => {
+      releaseErg();
       releaseSim();
     };
-  }, [autoConnect, releaseSim]);
+  }, [autoConnect, releaseErg, releaseSim]);
 
   // Keyed on the command's value, not its identity, so a steady room writes
-  // nothing; and on `connected`, so a reconnect reasserts it.
-  const gradePct = command.gradePct;
+  // nothing; and on `connected`, so a reconnect reasserts it. ERG takes the
+  // target first, since enabling it writes whatever target the trainer holds,
+  // and is enabled only on the way in: a grade releases it, as a dropped link does.
+  const { mode } = command;
+  const value = command.mode === "erg" ? command.watts : command.gradePct;
+  const ergOn = useRef(false);
   useEffect(() => {
-    if (!connected || ended) return;
-    void setSimGrade(gradePct);
-  }, [connected, ended, gradePct, setSimGrade]);
+    if (!connected) {
+      ergOn.current = false;
+      return;
+    }
+    if (ended) return;
+    if (mode === "sim") {
+      ergOn.current = false;
+      void setSimGrade(value);
+      return;
+    }
+    const enable = !ergOn.current;
+    ergOn.current = true;
+    void (async () => {
+      await setTargetWatts(value);
+      if (enable) await setErgEnabled(true);
+    })();
+  }, [connected, ended, mode, value, setSimGrade, setTargetWatts, setErgEnabled]);
 
   const reconnectAttempted = useRef(false);
   useEffect(() => {

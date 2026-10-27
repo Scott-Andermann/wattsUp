@@ -240,19 +240,17 @@ function tick(state: RunState, watts: number, dtSec: number): RunState {
       const remaining = roomDurationSec(phase.roomKind) - phase.elapsedSec;
       const step = Math.min(dtSec, remaining);
       const floor = crackFloorWatts(phase.roomKind, phase.elapsedSec, ctx);
-      const shortfallSec = advanceShortfall(
-        phase.shortfallSec,
-        watts,
-        floor,
-        step,
-        DEFAULT_CRACK_CONFIG,
-      );
+      const shortfallSec =
+        floor === null
+          ? 0
+          : advanceShortfall(phase.shortfallSec, watts, floor, step, DEFAULT_CRACK_CONFIG);
       const speedMps = nextSpeedMps(state, phase, watts, step);
       const room = {
         ...phase,
         elapsedSec: phase.elapsedSec + step,
         basePoints:
-          phase.basePoints + accruePoints(phase.roomKind, watts, step, speedMps, ctx),
+          phase.basePoints +
+          accruePoints(phase.roomKind, phase.elapsedSec, watts, step, speedMps, ctx),
         speedMps,
         shortfallSec,
         shortfallTotalSec: phase.shortfallTotalSec + (shortfallSec > 0 ? step : 0),

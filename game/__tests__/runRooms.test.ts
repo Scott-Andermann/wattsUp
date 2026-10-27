@@ -9,6 +9,9 @@ import {
   crackFloorWatts,
   HOLD_BAND_PCT,
   HOLD_GRADE_PCT,
+  ERG_SETTLE_SEC,
+  GRIND_PCT,
+  GRIND_SEC,
   HOLD_SEC,
   holdBandWatts,
   roomCommand,
@@ -42,18 +45,18 @@ describe("Hold room", () => {
   });
 
   it("earns one point per second inside the band and none outside it", () => {
-    expect(accruePoints("hold", 230, 1, SPEED, ctx)).toBe(1);
-    expect(accruePoints("hold", 215, 1, SPEED, ctx)).toBe(0);
-    expect(accruePoints("hold", 236, 1, SPEED, ctx)).toBe(0);
+    expect(accruePoints("hold", 0, 230, 1, SPEED, ctx)).toBe(1);
+    expect(accruePoints("hold", 0, 215, 1, SPEED, ctx)).toBe(0);
+    expect(accruePoints("hold", 0, 236, 1, SPEED, ctx)).toBe(0);
   });
 
   it("counts both band edges as inside", () => {
-    expect(accruePoints("hold", 220, 1, SPEED, ctx)).toBe(1);
-    expect(accruePoints("hold", 235, 1, SPEED, ctx)).toBe(1);
+    expect(accruePoints("hold", 0, 220, 1, SPEED, ctx)).toBe(1);
+    expect(accruePoints("hold", 0, 235, 1, SPEED, ctx)).toBe(1);
   });
 
   it("scales the earning with the sample length", () => {
-    expect(accruePoints("hold", 230, 0.5, SPEED, ctx)).toBe(0.5);
+    expect(accruePoints("hold", 0, 230, 0.5, SPEED, ctx)).toBe(0.5);
   });
 
   it("puts the crack floor at the band's low edge, all room long", () => {
@@ -99,18 +102,54 @@ describe("Climb room", () => {
   });
 
   it("earns exactly 1 for a second at par and 2 at twice par", () => {
-    expect(accruePoints("climb", 0, 1, par, ctx)).toBe(1);
-    expect(accruePoints("climb", 0, 1, 2 * par, ctx)).toBe(2);
+    expect(accruePoints("climb", 0, 0, 1, par, ctx)).toBe(1);
+    expect(accruePoints("climb", 0, 0, 1, 2 * par, ctx)).toBe(2);
   });
 
   it("pays for speed, not watts, and scales with the sample length", () => {
-    expect(accruePoints("climb", 1000, 0.5, par, ctx)).toBe(0.5);
-    expect(accruePoints("climb", 1000, 1, 0, ctx)).toBe(0);
+    expect(accruePoints("climb", 0, 1000, 0.5, par, ctx)).toBe(0.5);
+    expect(accruePoints("climb", 0, 1000, 1, 0, ctx)).toBe(0);
   });
 
   it("puts the crack floor at CLIMB_FLOOR_PCT of FTP, all room long", () => {
     expect(CLIMB_FLOOR_PCT).toBe(0.85);
     expect(crackFloorWatts("climb", 0, ctx)).toBe(212.5);
     expect(crackFloorWatts("climb", 239, ctx)).toBe(FTP * CLIMB_FLOOR_PCT);
+  });
+});
+
+describe("Grind room", () => {
+  it("pins the tuning constants", () => {
+    expect(GRIND_SEC).toBe(180);
+    expect(GRIND_PCT).toBe(1);
+    expect(ERG_SETTLE_SEC).toBe(3);
+  });
+
+  it("lasts GRIND_SEC", () => {
+    expect(roomDurationSec("grind")).toBe(GRIND_SEC);
+  });
+
+  it("holds ERG at FTP for the whole room", () => {
+    expect(roomCommand("grind", 0, ctx)).toEqual({ mode: "erg", watts: 250 });
+    expect(roomCommand("grind", 179, ctx)).toEqual({ mode: "erg", watts: FTP * GRIND_PCT });
+  });
+
+  it("has no crack floor while the trainer settles, then puts it at the ERG target", () => {
+    expect(crackFloorWatts("grind", 0, ctx)).toBeNull();
+    expect(crackFloorWatts("grind", 2.9, ctx)).toBeNull();
+    expect(crackFloorWatts("grind", 3, ctx)).toBe(250);
+    expect(crackFloorWatts("grind", 179, ctx)).toBe(250);
+  });
+
+  it("earns nothing while the trainer settles, then one point per second survived", () => {
+    expect(accruePoints("grind", 0, 250, 1, SPEED, ctx)).toBe(0);
+    expect(accruePoints("grind", 2, 250, 1, SPEED, ctx)).toBe(0);
+    expect(accruePoints("grind", 3, 250, 1, SPEED, ctx)).toBe(1);
+    // Survival pays, not watts: the crack floor is what holds the rider to the target.
+    expect(accruePoints("grind", 100, 0, 1, SPEED, ctx)).toBe(1);
+  });
+
+  it("pays only the settled part of a sample that straddles the settle", () => {
+    expect(accruePoints("grind", 2.5, 250, 1, SPEED, ctx)).toBe(0.5);
   });
 });

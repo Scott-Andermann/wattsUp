@@ -6,20 +6,23 @@ import { HOLD_SEC } from "@/game/runRooms";
 import { makeRunState, rideRun } from "@/game/testing/helpers";
 import type { RunState } from "@/utilities/types";
 
+/** Seed 2 opens on a Hold. */
+const holdFirst = () => makeRunState({ seed: 2 });
+
 /** Room 1 cracked out at 0 W: the first draft window, before room 2, untouched. */
 const inFirstDraft = (): RunState =>
-  rideRun(makeRunState(), 0, WARMUP_SEC + DEFAULT_CRACK_CONFIG.sustainedSec);
+  rideRun(holdFirst(), 0, WARMUP_SEC + DEFAULT_CRACK_CONFIG.sustainedSec);
 
 describe("skipPhase", () => {
   it("rides the warmup out to the start of room 1", () => {
-    const state = skipPhase(makeRunState());
+    const state = skipPhase(holdFirst());
 
     expect(state.phase).toMatchObject({ kind: "room", index: 1, elapsedSec: 0 });
     expect(state.elapsedSec).toBe(WARMUP_SEC);
   });
 
   it("clears a Hold room part-way through and opens the draft window", () => {
-    const midRoom = rideRun(makeRunState(), 0, WARMUP_SEC + 10);
+    const midRoom = rideRun(holdFirst(), 0, WARMUP_SEC + 10);
 
     const state = skipPhase(midRoom);
 
@@ -66,7 +69,7 @@ describe("skipPhase", () => {
 
 describe("forceCrack", () => {
   it("latches a main-run room, closing it uncleared, into the draft window", () => {
-    const inRoom = skipPhase(makeRunState());
+    const inRoom = skipPhase(holdFirst());
 
     const state = forceCrack(inRoom);
 
