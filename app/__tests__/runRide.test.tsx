@@ -35,15 +35,19 @@ notifyManager.setBatchNotifyFunction((fn) => fn());
 notifyManager.setScheduler((fn) => fn());
 
 const mockBack = jest.fn();
+/** Route params; the run harness passes `seed` and `warp`. */
+let mockParams: Record<string, string> = {};
 
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: jest.fn(), back: mockBack }),
+  useLocalSearchParams: () => mockParams,
 }));
 
 // Mutable so a test can drop and restore the link and rerender. jest.mock
 // factories may only close over names beginning with "mock".
 let mockStatus: ConnectionStatus = "connected";
 let mockLastTick: SensorTick | null = null;
+let mockSimulated = false;
 const mockSetSimGrade = jest.fn().mockResolvedValue(undefined);
 const mockReleaseSim = jest.fn().mockResolvedValue(undefined);
 const mockReconnect = jest.fn().mockResolvedValue(undefined);
@@ -55,6 +59,7 @@ jest.mock("@/hooks/useTrainer", () => ({
     status: mockStatus,
     connectedDevice: { name: "KICKR CORE" },
     lastTick: mockLastTick,
+    mockEnabled: mockSimulated,
     simError: null,
     autoConnect: mockAutoConnect,
     reconnect: mockReconnect,
@@ -152,6 +157,8 @@ beforeEach(() => {
   jest.useFakeTimers();
   mockStatus = "connected";
   mockLastTick = null;
+  mockSimulated = false;
+  mockParams = {};
   mockBack.mockClear();
   mockSetSimGrade.mockClear();
   mockReleaseSim.mockClear();
@@ -363,6 +370,66 @@ describe("run ride screen", () => {
     await advance(DRAFT_WINDOW_SEC);
     expect(screen.getByText("Hold")).toBeTruthy();
     expect(screen.getByLabelText("mult")).toHaveTextContent("×3");
+  });
+
+  describe("run harness params", () => {
+    it("at warp=10 on the simulated trainer, one clock second rides ten", async () => {
+      mockSimulated = true;
+      mockParams = { warp: "10" };
+      const { view } = renderScreen();
+      await view;
+
+      await advance(1);
+
+      expect(screen.getByText("02:50")).toBeTruthy();
+      expect(screen.queryByText(/needs the simulated trainer/)).toBeNull();
+    });
+
+    it("refuses warp=30 without the simulated trainer, riding at ×1 and saying so", async () => {
+      mockParams = { warp: "30" };
+      const { view } = renderScreen();
+      await view;
+
+      await advance(1);
+
+      expect(screen.getByText("02:59")).toBeTruthy();
+      expect(screen.getByText(/needs the simulated trainer/)).toBeTruthy();
+    });
+
+    it("a fixed seed deals that seed's offers, whatever the clock says", async () => {
+      jest.setSystemTime(123_456_789);
+      mockSimulated = true;
+      mockParams = { seed: "7", warp: "30" };
+      const { view } = renderScreen();
+      await view;
+
+      // At 0 W room 1 cracks out into the first draft window.
+      await advance((WARMUP_SEC + LATCHED_ROOM_SEC) / 30, 1);
+
+      expect(screen.getByText("Draft")).toBeTruthy();
+      for (const id of offerCards(7, 0)) {
+        expect(screen.getByLabelText(CARD_TEXT[id].name)).toBeTruthy();
+      }
+    });
+
+    it("a harness run saves nothing: Done returns to the hub", async () => {
+      const alert = jest.spyOn(Alert, "alert");
+      mockParams = { seed: "7", warp: "1" };
+      const { view } = renderScreen();
+      await view;
+
+      await fireEvent.press(screen.getByLabelText("End run"));
+      const buttons = alert.mock.calls[0][2] as AlertButton[];
+      await act(async () => {
+        buttons.find((b) => b.text === "End run")?.onPress?.();
+      });
+      await fireEvent.press(screen.getByLabelText("Done"));
+
+      await waitFor(() => expect(mockBack).toHaveBeenCalledTimes(1));
+      expect(mockCommitOutcome).not.toHaveBeenCalled();
+      expect(mockSaveSamples).not.toHaveBeenCalled();
+      alert.mockRestore();
+    });
   });
 
   it("pauses and resumes from the HUD", async () => {

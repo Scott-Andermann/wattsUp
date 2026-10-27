@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { useRouter } from "expo-router";
-import React, { useEffect, useRef } from "react";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import React, { useEffect, useRef, useState } from "react";
 import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -21,7 +21,7 @@ import { phaseRemainingSec } from "@/game/runReducer";
 import { useFreshTick } from "@/hooks/useFreshTick";
 import { useRideKeepAwake } from "@/hooks/useRideKeepAwake";
 import { saveSamplesQuietly } from "@/hooks/useRideRecorder";
-import { useRunSession } from "@/hooks/useRunSession";
+import { type RunDevOptions, useRunSession } from "@/hooks/useRunSession";
 import { useTrainer } from "@/hooks/useTrainer";
 import { commitRideOutcome, loadRideOutcomes } from "@/services/effortRecords";
 import { getUserProfile } from "@/services/firestore";
@@ -32,6 +32,35 @@ function roomName(kind: RunRoomKind): string {
     case "hold":
       return "Hold";
   }
+}
+
+/** The run harness's route params, from `app/dev/runSetup.tsx`. */
+type HarnessParams = { seed?: string; warp?: string };
+
+/**
+ * Reads the harness params into session options. Development builds only:
+ * elsewhere they are ignored and the run is an ordinary, saved one. Trainer
+ * actuation is not warped, so a warp above ×1 needs the simulated trainer;
+ * on a real one the run falls back to ×1 and says so.
+ */
+function harnessOptions(
+  params: HarnessParams,
+  simulated: boolean,
+): { dev?: RunDevOptions; warpRefused: boolean } {
+  if (!__DEV__ || (params.seed === undefined && params.warp === undefined)) {
+    return { warpRefused: false };
+  }
+  const seed = Number(params.seed);
+  const warp = Number(params.warp);
+  const requested = Number.isFinite(warp) && warp > 1 ? warp : 1;
+  const warpRefused = requested > 1 && !simulated;
+  return {
+    dev: {
+      seed: params.seed !== undefined && Number.isInteger(seed) ? seed : undefined,
+      timeWarp: warpRefused ? 1 : requested,
+    },
+    warpRefused,
+  };
 }
 
 function phaseTitle(phase: RunPhase): string {
@@ -52,7 +81,8 @@ function phaseTitle(phase: RunPhase): string {
  * it, on change and again after a reconnect, and nothing for an unchanged
  * command. Between rooms it shows the draft window's cards. End sends the run
  * to cooldown early. The cooldown shows the results against the personal best;
- * Done saves the run and returns to the hub.
+ * Done saves the run and returns to the hub. In development builds the run
+ * harness's `seed` and `warp` params make a run that is never saved.
  */
 export default function RunRideScreen() {
   const insets = useSafeAreaInsets();
@@ -70,11 +100,16 @@ export default function RunRideScreen() {
     status,
     connectedDevice,
     lastTick,
+    mockEnabled,
     autoConnect,
     reconnect,
     setSimGrade,
     releaseSim,
   } = useTrainer();
+
+  // Frozen at the first render, as the session freezes it.
+  const params = useLocalSearchParams<HarnessParams>();
+  const [harness] = useState(() => harnessOptions(params, mockEnabled));
 
   // Loaded once, before this run is saved, so it is the best to beat.
   const { data: personalBest = null } = useQuery({
@@ -95,7 +130,7 @@ export default function RunRideScreen() {
     devSkip,
     devCrack,
     isDevRun,
-  } = useRunSession(lastTick, { ftp });
+  } = useRunSession(lastTick, { ftp, dev: harness.dev });
   const ended = state.status === "ended";
   const connected = status === "connected";
 
@@ -190,6 +225,11 @@ export default function RunRideScreen() {
         <TrainerStatus status={status} label={deviceLabel} />
         <MockTrainerOverlay />
         <RunDevBar onSkip={devSkip} onCrack={devCrack} />
+        {harness.warpRefused ? (
+          <Text style={styles.notice}>
+            Time warp needs the simulated trainer. Running at ×1.
+          </Text>
+        ) : null}
       </View>
 
       <View style={styles.body}>
@@ -268,6 +308,7 @@ export default function RunRideScreen() {
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: HUD.bg, paddingHorizontal: 16 },
   header: { gap: 8 },
+  notice: { fontFamily: HUD_MONO, fontSize: 11, letterSpacing: 1, color: HUD.over },
   body: { flex: 1, justifyContent: "center" },
   cooldown: { alignItems: "stretch", gap: 6 },
   cooldownTitle: {
