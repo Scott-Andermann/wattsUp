@@ -309,6 +309,32 @@ describe("run ride screen", () => {
     alert.mockRestore();
   });
 
+  it.each([
+    ["Skip", ["Dev skip"], "Hold"],
+    ["Crack", ["Dev skip", "Dev crack"], "Draft"],
+  ])("after %s, Done returns to the hub saving nothing", async (_name, presses, title) => {
+    const alert = jest.spyOn(Alert, "alert");
+    const { view } = renderScreen();
+    await view;
+
+    for (const label of presses) {
+      await fireEvent.press(screen.getByLabelText(label));
+    }
+    expect(screen.getByText(title)).toBeTruthy();
+
+    await fireEvent.press(screen.getByLabelText("End run"));
+    const buttons = alert.mock.calls[0][2] as AlertButton[];
+    await act(async () => {
+      buttons.find((b) => b.text === "End run")?.onPress?.();
+    });
+    await fireEvent.press(screen.getByLabelText("Done"));
+
+    await waitFor(() => expect(mockBack).toHaveBeenCalledTimes(1));
+    expect(mockCommitOutcome).not.toHaveBeenCalled();
+    expect(mockSaveSamples).not.toHaveBeenCalled();
+    alert.mockRestore();
+  });
+
   it("offers the draft as tiles, and a picked Metronome triples the next Hold's mult", async () => {
     // The session seeds off the wall clock: start at a time whose first offer
     // includes Metronome.

@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MockTrainerOverlay } from "@/components/devices/MockTrainerOverlay";
 import { TrainerStatus } from "@/components/ride/TrainerStatus";
 import { DraftPanel } from "@/components/run/DraftPanel";
+import { RunDevBar } from "@/components/run/RunDevBar";
 import { RunHud } from "@/components/run/RunHud";
 import { RunResults } from "@/components/run/RunResults";
 import { HUD, HUD_MONO } from "@/constants/hud";
@@ -82,8 +83,20 @@ export default function RunRideScreen() {
     select: bestRunScore,
   });
 
-  const { state, command, pick, ready, end, done, pause, resume, snapshotRecording } =
-    useRunSession(lastTick, { ftp });
+  const {
+    state,
+    command,
+    pick,
+    ready,
+    end,
+    done,
+    pause,
+    resume,
+    snapshotRecording,
+    devSkip,
+    devCrack,
+    isDevRun,
+  } = useRunSession(lastTick, { ftp });
   const ended = state.status === "ended";
   const connected = status === "connected";
 
@@ -112,12 +125,17 @@ export default function RunRideScreen() {
   }, [status, reconnect]);
 
   // Commit on exit, as a race does: the outcome, then the samples quietly.
+  // A run the dev bar touched is synthetic, so it just exits.
   const stateRef = useRef(state);
   stateRef.current = state;
   const committed = useRef(false);
   useEffect(() => {
     if (!ended || committed.current) return;
     committed.current = true;
+    if (isDevRun) {
+      router.back();
+      return;
+    }
     const finalState = stateRef.current;
     void (async () => {
       try {
@@ -135,7 +153,7 @@ export default function RunRideScreen() {
         router.back();
       }
     })();
-  }, [ended, router, snapshotRecording]);
+  }, [ended, isDevRun, router, snapshotRecording]);
 
   useRideKeepAwake(!ended && !state.paused);
 
@@ -172,6 +190,7 @@ export default function RunRideScreen() {
       <View style={styles.header}>
         <TrainerStatus status={status} label={deviceLabel} />
         <MockTrainerOverlay />
+        <RunDevBar onSkip={devSkip} onCrack={devCrack} />
       </View>
 
       <View style={styles.body}>
