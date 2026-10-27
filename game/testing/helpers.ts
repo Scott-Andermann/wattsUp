@@ -7,8 +7,16 @@ import { generateStage } from "@/game/storyGenerator";
 import { defaultBudgetConfig, initBudget } from "@/game/effortBudget";
 import { BASELINE_SKILLS } from "@/game/racingSkills";
 import { RACE_LAPS, ROLLING_START_SPEED_MPS } from "@/game/raceFormat";
+import { initRunState, runReducer } from "@/game/runReducer";
 import type { BotMemory } from "@/game/types";
-import type { RaceRider, RaceState, RideInterval, RideState, Stage } from "@/utilities/types";
+import type {
+  RaceRider,
+  RaceState,
+  RideInterval,
+  RideState,
+  RunState,
+  Stage,
+} from "@/utilities/types";
 
 /** The FTP every fixture is built against. */
 export const FTP = 250;
@@ -136,3 +144,17 @@ export function makeBotMemory(overrides: Partial<BotMemory> = {}): BotMemory {
     ...overrides,
   };
 }
+
+/** A fresh run (seed 1, FTP 250) with any fields overridden. */
+export function makeRunState(overrides: Partial<RunState> = {}): RunState {
+  return { ...initRunState({ seed: 1, ftp: FTP }), ...overrides };
+}
+
+/** Folds `seconds` one-second ticks at `watts`, mirroring `ride()`. */
+export const rideRun = (state: RunState, watts: number, seconds: number): RunState => {
+  let next = state;
+  for (let i = 0; i < seconds; i++) {
+    next = runReducer(next, { type: "tick", watts, dtSec: 1 });
+  }
+  return next;
+};

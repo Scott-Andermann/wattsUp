@@ -144,6 +144,10 @@ fails if a citation stops resolving, so update this block in the same commit as 
   `game/speedGates.ts#GATE_WALL_GRADE_PCT`
 - **gate lead** — authored road before a corner over which the wall is held; the knob
   that decides whether a gate is passable. `tracks/types.ts#TrackElement`
+- **run** — a seeded roguelike ride: a warmup, then timed rooms toward a high score, then a
+  cooldown. `game/runReducer.ts#initRunState`
+- **room** — one timed challenge in a run, with its own trainer command and point accrual.
+  `game/runRooms.ts#roomCommand`
 - **capacity bracket** — the rider's match ceiling bracketed between the most burn survived
   and the least that cracked them, over a rolling window. `game/capacity.ts#estimateCapacity`
 - **course** — a distance-and-grade route ridden instead of a power workout, optionally
