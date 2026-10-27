@@ -3,7 +3,13 @@ import { useCallback, useMemo, useReducer, useRef } from "react";
 import { initRunState, runReducer, trainerCommand } from "@/game/runReducer";
 import { useRideClock } from "@/hooks/useRideClock";
 import { useRideRecorder } from "@/hooks/useRideRecorder";
-import type { RideRecording, RunState, SensorTick, TrainerCommand } from "@/utilities/types";
+import type {
+  RideRecording,
+  RunCardId,
+  RunState,
+  SensorTick,
+  TrainerCommand,
+} from "@/utilities/types";
 
 export interface UseRunSessionOptions {
   /** Frozen at the first render, like every other ride session. */
@@ -16,6 +22,8 @@ export interface RunSession {
   state: RunState;
   /** What the trainer should hold now. The screen writes it. */
   command: TrainerCommand;
+  /** Takes a card from the draft window's offer; once per window. */
+  pick: (card: RunCardId) => void;
   /** Stops the run: the room banks what it has, uncleared, then cooldown. */
   end: () => void;
   done: () => void;
@@ -51,6 +59,7 @@ export function useRunSession(
   });
 
   const command = trainerCommand(state);
+  const pick = useCallback((card: RunCardId) => dispatch({ type: "pick", card }), []);
   const end = useCallback(() => dispatch({ type: "end" }), []);
   const done = useCallback(() => dispatch({ type: "done" }), []);
   const pause = useCallback(() => dispatch({ type: "pause" }), []);
@@ -58,7 +67,7 @@ export function useRunSession(
   const snapshotRecording = useCallback(() => recorder.snapshot(), [recorder]);
 
   return useMemo(
-    () => ({ state, command, end, done, pause, resume, snapshotRecording }),
-    [state, command, end, done, pause, resume, snapshotRecording],
+    () => ({ state, command, pick, end, done, pause, resume, snapshotRecording }),
+    [state, command, pick, end, done, pause, resume, snapshotRecording],
   );
 }

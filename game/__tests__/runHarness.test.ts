@@ -1,5 +1,5 @@
 import { DEFAULT_CRACK_CONFIG } from "@/game/crackDetector";
-import { MAIN_ROOM_COUNT, WARMUP_SEC } from "@/game/runFormat";
+import { DRAFT_WINDOW_SEC, MAIN_ROOM_COUNT, WARMUP_SEC } from "@/game/runFormat";
 import { competentRunWatts, EASY_SPIN_PCT, simulateRun } from "@/game/runHarness";
 import { CLIMB_PAR_PCT, CLIMB_SEC, climbParSpeedMps, HOLD_SEC } from "@/game/runRooms";
 import { FTP, MASS_KG, makeRunState, rideRun } from "@/game/testing/helpers";
@@ -46,7 +46,9 @@ describe("simulateRun", () => {
     expect(state.rooms.every((r) => r.cleared)).toBe(true);
     expect(state.scoreAtFinish).toBe(1440);
     expect(state.score).toBe(MAIN_ROOM_COUNT * HOLD_SEC);
-    expect(state.elapsedSec).toBe(WARMUP_SEC + MAIN_ROOM_COUNT * HOLD_SEC);
+    expect(state.elapsedSec).toBe(
+      WARMUP_SEC + MAIN_ROOM_COUNT * HOLD_SEC + (MAIN_ROOM_COUNT - 1) * DRAFT_WINDOW_SEC,
+    );
   });
 
   it("climbs at par, so every Climb pays CLIMB_SEC like a Hold ridden in band", () => {

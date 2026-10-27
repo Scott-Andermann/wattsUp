@@ -44,8 +44,7 @@ export function toRunResult(state: RunState): RunResult {
     roomsRidden: state.rooms.length,
     roomsCleared: state.rooms.filter((r) => r.cleared).length,
     endCause: state.endCause,
-    // The draft window does not exist yet, so no run has cards.
-    cards: [],
+    cards: state.cards.map((c) => c.id),
     rooms: state.rooms,
   };
 }
