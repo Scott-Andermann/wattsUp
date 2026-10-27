@@ -724,6 +724,20 @@ export interface RaceResult {
 
 export type RunRoomKind = "hold";
 
+/** Every card a draft can offer. Order is CARD_POOL's (`game/runCards.ts`). */
+export type RunCardId =
+  | "metronome"
+  | "mountainGoat"
+  | "kick"
+  | "snowball"
+  | "pyro"
+  | "steady"
+  | "secondWind"
+  | "tailwind"
+  | "deepBreath"
+  | "allIn"
+  | "glassLegs";
+
 /** What the trainer should hold right now. The screen writes it on change. */
 export type TrainerCommand = { mode: "sim"; gradePct: number };
 
@@ -761,6 +775,8 @@ export interface RunState {
   /** Every unpaused second, warmup and cooldown included. */
   elapsedSec: number;
   pausedSec: number;
+  /** Drafted cards in drafted order, duplicates included. */
+  cards: { id: RunCardId; consumed: boolean }[];
   /** Every closed room, in order. */
   rooms: RunRoomResult[];
   /** Sum of the closed rooms' scores. */

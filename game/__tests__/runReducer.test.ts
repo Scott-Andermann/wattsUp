@@ -50,6 +50,7 @@ describe("initRunState", () => {
       phase: { kind: "warmup", elapsedSec: 0 },
       elapsedSec: 0,
       pausedSec: 0,
+      cards: [],
       rooms: [],
       score: 0,
       scoreAtFinish: null,
@@ -146,6 +147,13 @@ describe("Hold room", () => {
     const state = runReducer(nearEnd, { type: "tick", watts: IN_BAND, dtSec: 3 });
     expect(state.rooms[0].basePoints).toBe(1);
     expect(state.elapsedSec).toBe(WARMUP_SEC + HOLD_SEC + 2);
+  });
+
+  it("scores with the drafted cards: Metronome takes a full Hold from 240 to 720", () => {
+    const start = { ...atRoomStart(), cards: [{ id: "metronome" as const, consumed: false }] };
+    const state = rideRun(start, IN_BAND, HOLD_SEC);
+    expect(state.rooms[0]).toMatchObject({ basePoints: 240, score: 720 });
+    expect(state.score).toBe(720);
   });
 
   it("rounds the room's base points into the run score", () => {

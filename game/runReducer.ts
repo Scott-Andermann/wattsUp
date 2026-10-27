@@ -4,6 +4,7 @@ import {
   WARMUP_GRADE_PCT,
   WARMUP_SEC,
 } from "@/game/runFormat";
+import { roomScore } from "@/game/runCards";
 import { accruePoints, roomCommand, roomDurationSec } from "@/game/runRooms";
 import type { RunAction, RunPhase, RunState, TrainerCommand } from "@/utilities/types";
 
@@ -22,6 +23,7 @@ export function initRunState(input: { seed: number; ftp: number }): RunState {
     phase: { kind: "warmup", elapsedSec: 0 },
     elapsedSec: 0,
     pausedSec: 0,
+    cards: [],
     rooms: [],
     score: 0,
     scoreAtFinish: null,
@@ -78,7 +80,7 @@ function startRoom(index: number): RunPhase {
 
 /** Appends the room's result and adds its score to the run's. */
 function bankRoom(state: RunState, room: RoomPhase, cleared: boolean): RunState {
-  const score = Math.round(room.basePoints);
+  const score = roomScore({ basePoints: room.basePoints, kind: room.roomKind, cards: state.cards });
   return {
     ...state,
     rooms: [
