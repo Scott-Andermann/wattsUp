@@ -173,6 +173,47 @@ describe("useRunSession", () => {
     expect(result.current.isDevRun).toBe(true);
   });
 
+  it("at ×10 one clock tick advances the run by 10 s, recording one real-time sample", async () => {
+    const { result } = await renderHook(() =>
+      useRunSession(tick(150), { ...OPTS, dev: { timeWarp: 10 } }),
+    );
+
+    await advance(1);
+
+    expect(result.current.state.elapsedSec).toBe(10);
+    expect(result.current.snapshotRecording().samples).toHaveLength(1);
+  });
+
+  it("a harness run is a dev run from the start", async () => {
+    const { result } = await renderHook(() =>
+      useRunSession(tick(150), { ...OPTS, dev: { timeWarp: 1 } }),
+    );
+
+    expect(result.current.isDevRun).toBe(true);
+  });
+
+  it("a fixed seed overrides the clock and replays the same offers", async () => {
+    /** Rides a seed-42 harness run at ×30 into its first draft window. */
+    async function firstOffer() {
+      const { result, unmount } = await renderHook(() =>
+        useRunSession(tick(150), { ...OPTS, dev: { seed: 42, timeWarp: 30 } }),
+      );
+      // The sample goes stale to 0 W, so room 1 cracks out into the window.
+      await advance(Math.ceil((WARMUP_SEC + DEFAULT_CRACK_CONFIG.sustainedSec) / 30));
+      const { seed, phase } = result.current.state;
+      await unmount();
+      if (phase.kind !== "draft") throw new Error(`expected a draft window, got ${phase.kind}`);
+      return { seed, offer: phase.offer };
+    }
+
+    const first = await firstOffer();
+    jest.setSystemTime(9_000_000);
+    const second = await firstOffer();
+
+    expect(first.seed).toBe(42);
+    expect(second).toEqual(first);
+  });
+
   it("a dev button that changes nothing does not mark a dev run", async () => {
     const { result } = await renderHook(() => useRunSession(tick(150), OPTS));
 

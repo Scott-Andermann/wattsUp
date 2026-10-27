@@ -46,17 +46,30 @@ export default function SettingsScreen() {
           </Pressable>
 
           {__DEV__ ? (
-            <Pressable
-              onPress={() => router.push('/dev/ftmsProbe')}
-              accessibilityRole="button"
-              accessibilityLabel="FTMS response probe"
-              style={({ pressed }) => [
-                styles.profilePill,
-                pressed && styles.profilePillPressed,
-              ]}
-            >
-              <Text style={styles.profilePillText}>FTMS response probe</Text>
-            </Pressable>
+            <>
+              <Pressable
+                onPress={() => router.push('/dev/ftmsProbe')}
+                accessibilityRole="button"
+                accessibilityLabel="FTMS response probe"
+                style={({ pressed }) => [
+                  styles.profilePill,
+                  pressed && styles.profilePillPressed,
+                ]}
+              >
+                <Text style={styles.profilePillText}>FTMS response probe</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => router.push('/dev/runSetup')}
+                accessibilityRole="button"
+                accessibilityLabel="Run harness"
+                style={({ pressed }) => [
+                  styles.profilePill,
+                  pressed && styles.profilePillPressed,
+                ]}
+              >
+                <Text style={styles.profilePillText}>Run harness</Text>
+              </Pressable>
+            </>
           ) : null}
 
           <Pressable
