@@ -1,6 +1,7 @@
 import { act, renderHook } from "@testing-library/react-native";
 
-import { WARMUP_GRADE_PCT } from "@/game/runFormat";
+import { WARMUP_GRADE_PCT, WARMUP_SEC } from "@/game/runFormat";
+import { HOLD_SEC } from "@/game/runRooms";
 import { useRunSession } from "@/hooks/useRunSession";
 import type { SensorTick } from "@/utilities/types";
 
@@ -72,6 +73,26 @@ describe("useRunSession", () => {
     await advance(1);
 
     expect(result.current.state.elapsedSec).toBe(2);
+  });
+
+  it("picks a card from the draft window's offer", async () => {
+    const { result } = await renderHook(() => useRunSession(tick(150), { ftp: 250 }));
+    // Warmup and room 1, in 30 s chunks.
+    for (let s = 0; s < WARMUP_SEC + HOLD_SEC; s += 30) {
+      await act(async () => {
+        jest.advanceTimersByTime(30_000);
+      });
+    }
+    const { phase } = result.current.state;
+    if (phase.kind !== "draft") throw new Error(`expected a draft window, got ${phase.kind}`);
+    const card = phase.offer[1];
+
+    await act(async () => {
+      result.current.pick(card);
+    });
+
+    expect(result.current.state.phase).toMatchObject({ kind: "draft", picked: card });
+    expect(result.current.state.cards).toEqual([{ id: card, consumed: false }]);
   });
 
   it("ignores Done outside the cooldown", async () => {

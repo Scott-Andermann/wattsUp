@@ -6,9 +6,12 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { MockTrainerOverlay } from "@/components/devices/MockTrainerOverlay";
 import { TrainerStatus } from "@/components/ride/TrainerStatus";
+import { DraftPanel } from "@/components/run/DraftPanel";
 import { RunHud } from "@/components/run/RunHud";
 import { HUD, HUD_MONO } from "@/constants/hud";
 import { DEFAULT_FTP } from "@/game/defaultWorkout";
+import { roomMult } from "@/game/runCards";
+import { roomKindAt } from "@/game/runFormat";
 import { holdBandWatts } from "@/game/runRooms";
 import { phaseRemainingSec } from "@/game/runReducer";
 import { useFreshTick } from "@/hooks/useFreshTick";
@@ -16,14 +19,21 @@ import { useRideKeepAwake } from "@/hooks/useRideKeepAwake";
 import { useRunSession } from "@/hooks/useRunSession";
 import { useTrainer } from "@/hooks/useTrainer";
 import { getUserProfile } from "@/services/firestore";
-import type { RunPhase } from "@/utilities/types";
+import type { RunPhase, RunRoomKind } from "@/utilities/types";
+
+function roomName(kind: RunRoomKind): string {
+  switch (kind) {
+    case "hold":
+      return "Hold";
+  }
+}
 
 function phaseTitle(phase: RunPhase): string {
   switch (phase.kind) {
     case "warmup":
       return "Warmup";
     case "room":
-      return "Hold";
+      return roomName(phase.roomKind);
     case "draft":
       return "Draft";
     case "cooldown":
@@ -34,8 +44,8 @@ function phaseTitle(phase: RunPhase): string {
 /**
  * A run. The reducer decides what the trainer should hold; this screen writes
  * it, on change and again after a reconnect, and nothing for an unchanged
- * command. End sends the run to cooldown early. Nothing is saved yet: Done
- * returns to the hub.
+ * command. Between rooms it shows the draft window's cards. End sends the run
+ * to cooldown early. Nothing is saved yet: Done returns to the hub.
  */
 export default function RunRideScreen() {
   const insets = useSafeAreaInsets();
@@ -59,7 +69,7 @@ export default function RunRideScreen() {
     releaseSim,
   } = useTrainer();
 
-  const { state, command, end, done, pause, resume } = useRunSession(lastTick, { ftp });
+  const { state, command, pick, end, done, pause, resume } = useRunSession(lastTick, { ftp });
   const ended = state.status === "ended";
   const connected = status === "connected";
 
@@ -129,14 +139,25 @@ export default function RunRideScreen() {
       </View>
 
       <View style={styles.body}>
-        <RunHud
-          title={phaseTitle(phase)}
-          remainingSec={phaseRemainingSec(state)}
-          watts={fresh.watts}
-          band={inRoom ? holdBandWatts({ ftp: state.ftp }) : null}
-          roomPoints={inRoom ? phase.basePoints : null}
-          score={state.score}
-        />
+        {phase.kind === "draft" ? (
+          <DraftPanel
+            offer={phase.offer}
+            picked={phase.picked}
+            remainingSec={phase.remainingSec}
+            nextRoom={`Room ${phase.nextIndex} · ${roomName(roomKindAt(state.seed, phase.nextIndex))}`}
+            onPick={pick}
+          />
+        ) : (
+          <RunHud
+            title={phaseTitle(phase)}
+            remainingSec={phaseRemainingSec(state)}
+            watts={fresh.watts}
+            band={inRoom ? holdBandWatts({ ftp: state.ftp }) : null}
+            roomPoints={inRoom ? phase.basePoints : null}
+            mult={inRoom ? roomMult({ kind: phase.roomKind, cards: state.cards }) : null}
+            score={state.score}
+          />
+        )}
       </View>
 
       <View style={styles.controls}>

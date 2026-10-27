@@ -25,3 +25,6 @@ export const HUD = {
 
 /** The only custom face loaded in `app/_layout.tsx`; used for all HUD labels. */
 export const HUD_MONO = 'SpaceMono';
+
+/** A draft card is tapped mid-ride, breathing hard: no tile shorter than this. */
+export const DRAFT_CARD_MIN_HEIGHT = 88;

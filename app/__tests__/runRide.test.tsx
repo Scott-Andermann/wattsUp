@@ -4,6 +4,7 @@ import React from "react";
 import { Alert, type AlertButton } from "react-native";
 
 import RunRideScreen from "@/app/runRide";
+import { CARD_TEXT, offerCards } from "@/game/runCards";
 import {
   COOLDOWN_GRADE_PCT,
   DRAFT_GRADE_PCT,
@@ -193,6 +194,35 @@ describe("run ride screen", () => {
     await fireEvent.press(screen.getByLabelText("Done"));
 
     expect(mockBack).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers the draft as tiles, and a picked Metronome triples the next Hold's mult", async () => {
+    // The session seeds off the wall clock: start at a time whose first offer
+    // includes Metronome.
+    let now = 0;
+    while (!offerCards(now % 2 ** 31, 0).includes("metronome")) now++;
+    jest.setSystemTime(now);
+    const { view } = renderScreen();
+    await view;
+
+    await advance(WARMUP_SEC);
+    expect(screen.getByLabelText("mult")).toHaveTextContent("×1");
+
+    await advance(HOLD_SEC);
+    expect(screen.getByText("Draft")).toBeTruthy();
+    expect(screen.getByText("Next: Room 2 · Hold")).toBeTruthy();
+    for (const id of offerCards(now % 2 ** 31, 0)) {
+      expect(screen.getByLabelText(CARD_TEXT[id].name)).toBeTruthy();
+    }
+
+    await fireEvent.press(screen.getByLabelText("Metronome"));
+    expect(screen.getByLabelText("Metronome").props.accessibilityState).toMatchObject({
+      selected: true,
+    });
+
+    await advance(DRAFT_WINDOW_SEC);
+    expect(screen.getByText("Hold")).toBeTruthy();
+    expect(screen.getByLabelText("mult")).toHaveTextContent("×3");
   });
 
   it("pauses and resumes from the HUD", async () => {

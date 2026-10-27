@@ -2,7 +2,7 @@ import { useCallback, useMemo, useReducer } from "react";
 
 import { initRunState, runReducer, trainerCommand } from "@/game/runReducer";
 import { useRideClock } from "@/hooks/useRideClock";
-import type { RunState, SensorTick, TrainerCommand } from "@/utilities/types";
+import type { RunCardId, RunState, SensorTick, TrainerCommand } from "@/utilities/types";
 
 export interface UseRunSessionOptions {
   /** Frozen at the first render, like every other ride session. */
@@ -13,6 +13,8 @@ export interface RunSession {
   state: RunState;
   /** What the trainer should hold now. The screen writes it. */
   command: TrainerCommand;
+  /** Takes a card from the draft window's offer; once per window. */
+  pick: (card: RunCardId) => void;
   /** Stops the run: the room banks what it has, uncleared, then cooldown. */
   end: () => void;
   done: () => void;
@@ -37,13 +39,14 @@ export function useRunSession(
   });
 
   const command = trainerCommand(state);
+  const pick = useCallback((card: RunCardId) => dispatch({ type: "pick", card }), []);
   const end = useCallback(() => dispatch({ type: "end" }), []);
   const done = useCallback(() => dispatch({ type: "done" }), []);
   const pause = useCallback(() => dispatch({ type: "pause" }), []);
   const resume = useCallback(() => dispatch({ type: "resume" }), []);
 
   return useMemo(
-    () => ({ state, command, end, done, pause, resume }),
-    [state, command, end, done, pause, resume],
+    () => ({ state, command, pick, end, done, pause, resume }),
+    [state, command, pick, end, done, pause, resume],
   );
 }
