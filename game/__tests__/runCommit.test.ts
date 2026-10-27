@@ -1,5 +1,6 @@
 import { estimateCapacity } from "@/game/capacity";
-import { MAIN_ROOM_COUNT, WARMUP_SEC } from "@/game/runFormat";
+import { offerCards } from "@/game/runCards";
+import { DRAFT_WINDOW_SEC, MAIN_ROOM_COUNT, WARMUP_SEC } from "@/game/runFormat";
 import { HOLD_SEC } from "@/game/runRooms";
 import { runReducer } from "@/game/runReducer";
 import {
@@ -18,15 +19,16 @@ const options = { rideId: "run-1", endedAtMs: 600_000, ftpAtRide: 250, distanceM
 /** Inside the Hold band at FTP 250. */
 const IN_BAND = 230;
 
-/** The whole main run ridden in band, then Done. */
+/** The whole main run ridden in band, every draft window left to auto-pick, then Done. */
 function completedRun(): RunState {
-  const atFinish = rideRun(makeRunState({ seed: 77 }), IN_BAND, WARMUP_SEC + MAIN_ROOM_COUNT * HOLD_SEC);
+  const mainRunSec = MAIN_ROOM_COUNT * HOLD_SEC + (MAIN_ROOM_COUNT - 1) * DRAFT_WINDOW_SEC;
+  const atFinish = rideRun(makeRunState({ seed: 77 }), IN_BAND, WARMUP_SEC + mainRunSec);
   return runReducer(atFinish, { type: "done" });
 }
 
-/** Two rooms ridden, End mid-room 3, then Done. */
+/** Two rooms and their draft windows ridden, End mid-room 3, then Done. */
 function endedEarly(): RunState {
-  const mid = rideRun(makeRunState(), IN_BAND, WARMUP_SEC + 2 * HOLD_SEC + 60);
+  const mid = rideRun(makeRunState(), IN_BAND, WARMUP_SEC + 2 * (HOLD_SEC + DRAFT_WINDOW_SEC) + 60);
   return runReducer(runReducer(mid, { type: "end" }), { type: "done" });
 }
 
@@ -59,7 +61,8 @@ describe("buildRunCommit", () => {
       roomsRidden: 3,
       roomsCleared: 2,
       endCause: "rider-ended",
-      cards: [],
+      // Both windows ran out untapped, so each took its first offered card.
+      cards: [offerCards(1, 0)[0], offerCards(1, 1)[0]],
       rooms: state.rooms,
     });
     expect(result?.rooms.map((r) => r.score)).toEqual(state.rooms.map((r) => r.score));

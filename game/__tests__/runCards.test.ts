@@ -1,0 +1,76 @@
+import { CARD_POOL, CARD_TEXT, METRONOME_HOLD_MULT, offerCards, roomMult, roomScore } from "@/game/runCards";
+import type { RunCardId, RunState } from "@/utilities/types";
+
+const owned = (...ids: RunCardId[]): RunState["cards"] =>
+  ids.map((id) => ({ id, consumed: false }));
+
+describe("CARD_POOL", () => {
+  it("holds all eleven cards once each", () => {
+    expect(CARD_POOL).toHaveLength(11);
+    expect(new Set(CARD_POOL).size).toBe(11);
+  });
+
+  it("names every card with a one-line effect", () => {
+    for (const id of CARD_POOL) {
+      expect(CARD_TEXT[id].name.length).toBeGreaterThan(0);
+      expect(CARD_TEXT[id].effect.length).toBeGreaterThan(0);
+    }
+    expect(CARD_TEXT.metronome).toEqual({ name: "Metronome", effect: "+2 mult on Hold rooms" });
+  });
+});
+
+describe("offerCards", () => {
+  it("offers three distinct cards from the pool", () => {
+    for (let draft = 0; draft < 50; draft++) {
+      const offer = offerCards(7, draft);
+      expect(offer).toHaveLength(3);
+      expect(new Set(offer).size).toBe(3);
+      for (const id of offer) expect(CARD_POOL).toContain(id);
+    }
+  });
+
+  it("is deterministic per seed and draft index", () => {
+    expect(offerCards(7, 3)).toEqual(offerCards(7, 3));
+    expect(offerCards(123456, 0)).toEqual(offerCards(123456, 0));
+  });
+
+  it("varies with the draft index and with the seed", () => {
+    const byDraft = new Set(Array.from({ length: 5 }, (_, i) => offerCards(7, i).join()));
+    expect(byDraft.size).toBeGreaterThan(1);
+    const bySeed = new Set(Array.from({ length: 5 }, (_, s) => offerCards(s, 0).join()));
+    expect(bySeed.size).toBeGreaterThan(1);
+  });
+
+  it("offers every card in the pool across 500 draft indices", () => {
+    const seen = new Set<RunCardId>();
+    for (let draft = 0; draft < 500; draft++) offerCards(7, draft).forEach((id) => seen.add(id));
+    expect([...seen].sort()).toEqual([...CARD_POOL].sort());
+  });
+});
+
+describe("roomScore", () => {
+  it("pins Metronome's mult", () => {
+    expect(METRONOME_HOLD_MULT).toBe(2);
+  });
+
+  it("is the rounded base with no cards", () => {
+    expect(roomScore({ basePoints: 240, kind: "hold", cards: [] })).toBe(240);
+    expect(roomScore({ basePoints: 239.5, kind: "hold", cards: [] })).toBe(240);
+  });
+
+  it("triples a Hold room with Metronome: 240 → 720", () => {
+    expect(roomScore({ basePoints: 240, kind: "hold", cards: owned("metronome") })).toBe(720);
+  });
+
+  it("leaves a room alone for cards that have no effect yet", () => {
+    const inert = CARD_POOL.filter((id) => id !== "metronome");
+    expect(roomScore({ basePoints: 240, kind: "hold", cards: owned(...inert) })).toBe(240);
+  });
+});
+
+describe("roomMult", () => {
+  it("is 1 with no cards and 1 + METRONOME_HOLD_MULT with Metronome on Hold", () => {
+    expect(roomMult({ kind: "hold", cards: [] })).toBe(1);
+    expect(roomMult({ kind: "hold", cards: owned("metronome") })).toBe(1 + METRONOME_HOLD_MULT);
+  });
+});

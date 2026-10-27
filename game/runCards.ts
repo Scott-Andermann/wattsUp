@@ -1,0 +1,79 @@
+import { mixSeed } from "@/game/runFormat";
+import { mulberry32 } from "@/game/storySignature";
+import type { RunCardId, RunRoomKind, RunState } from "@/utilities/types";
+
+/**
+ * Cards: what a draft can offer and how drafted cards change a room's score.
+ * Only Metronome has an effect so far; the rest are offered but inert until
+ * their rules land.
+ */
+
+/** Every card, in a fixed order the offer draw shuffles from. */
+export const CARD_POOL: readonly RunCardId[] = [
+  "metronome",
+  "mountainGoat",
+  "kick",
+  "snowball",
+  "pyro",
+  "steady",
+  "secondWind",
+  "tailwind",
+  "deepBreath",
+  "allIn",
+  "glassLegs",
+];
+
+/** Cards in one draft window's offer. */
+export const OFFER_SIZE = 3;
+
+/** Additive mult Metronome adds to a Hold room, per copy. */
+export const METRONOME_HOLD_MULT = 2;
+
+/** Tile copy: the card's name and its effect in one line. */
+export const CARD_TEXT: Record<RunCardId, { name: string; effect: string }> = {
+  metronome: { name: "Metronome", effect: "+2 mult on Hold rooms" },
+  mountainGoat: { name: "Mountain Goat", effect: "+2 mult on Climb rooms" },
+  kick: { name: "Kick", effect: "×1.5 on Sprint rooms" },
+  snowball: { name: "Snowball", effect: "+0.25 mult per room cleared" },
+  pyro: { name: "Pyro", effect: "+0.5 mult per match burned" },
+  steady: { name: "Steady", effect: "×1.5 on a room with no shortfall" },
+  secondWind: { name: "Second Wind", effect: "Forgives one crack" },
+  tailwind: { name: "Tailwind", effect: "Next room: grade −1 % or target −5 %" },
+  deepBreath: { name: "Deep Breath", effect: "Next draft window +30 s" },
+  allIn: { name: "All In", effect: "Next room: target +10 %, score ×2" },
+  glassLegs: { name: "Glass Legs", effect: "Cracks come twice as fast; +1.5 mult" },
+};
+
+/**
+ * The offer for draft window `draftIndex` (0-based): OFFER_SIZE distinct
+ * cards, the same every time for a seed and index.
+ */
+export function offerCards(seed: number, draftIndex: number): RunCardId[] {
+  const rng = mulberry32(mixSeed(seed, "offer", draftIndex));
+  const deck = [...CARD_POOL];
+  // Partial Fisher–Yates: the first OFFER_SIZE slots are a uniform draw.
+  for (let i = 0; i < OFFER_SIZE; i++) {
+    const j = i + Math.floor(rng() * (deck.length - i));
+    [deck[i], deck[j]] = [deck[j], deck[i]];
+  }
+  return deck.slice(0, OFFER_SIZE);
+}
+
+export interface RoomCardsInput {
+  kind: RunRoomKind;
+  cards: RunState["cards"];
+}
+
+/** The mult drafted cards give a room: 1 + every copy's additive mult. */
+export function roomMult({ kind, cards }: RoomCardsInput): number {
+  let add = 0;
+  for (const card of cards) {
+    if (card.id === "metronome" && kind === "hold") add += METRONOME_HOLD_MULT;
+  }
+  return 1 + add;
+}
+
+/** A closed room's score: its base points times the cards' mult, rounded. */
+export function roomScore(input: RoomCardsInput & { basePoints: number }): number {
+  return Math.round(input.basePoints * roomMult(input));
+}

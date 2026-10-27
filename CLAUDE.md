@@ -153,6 +153,10 @@ fails if a citation stops resolving, so update this block in the same commit as 
   `game/runRooms.ts#crackFloorWatts`
 - **finish** — the end of the main run, reached when its last room closes; the run's score
   is banked there as the score at finish. `game/runFormat.ts#MAIN_ROOM_COUNT`
+- **card** — a drafted modifier that changes how a run's rooms score or play; copies stack.
+  `game/runCards.ts#CARD_POOL`
+- **draft window** — the soft-pedal spell between two rooms in which one of three offered
+  cards is picked; untapped, the first is taken. `game/runFormat.ts#DRAFT_WINDOW_SEC`
 - **capacity bracket** — the rider's match ceiling bracketed between the most burn survived
   and the least that cracked them, over a rolling window. `game/capacity.ts#estimateCapacity`
 - **course** — a distance-and-grade route ridden instead of a power workout, optionally
