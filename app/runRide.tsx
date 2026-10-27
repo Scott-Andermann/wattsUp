@@ -33,7 +33,8 @@ function phaseTitle(phase: RunPhase): string {
 /**
  * A run. The reducer decides what the trainer should hold; this screen writes
  * it, on change and again after a reconnect, and nothing for an unchanged
- * command. Nothing is saved yet: Done returns to the hub.
+ * command. End sends the run to cooldown early. Nothing is saved yet: Done
+ * returns to the hub.
  */
 export default function RunRideScreen() {
   const insets = useSafeAreaInsets();
@@ -57,7 +58,7 @@ export default function RunRideScreen() {
     releaseSim,
   } = useTrainer();
 
-  const { state, command, done, pause, resume } = useRunSession(lastTick, { ftp });
+  const { state, command, end, done, pause, resume } = useRunSession(lastTick, { ftp });
   const ended = state.status === "ended";
   const connected = status === "connected";
 
@@ -99,6 +100,13 @@ export default function RunRideScreen() {
   const deviceLabel = !supported
     ? "bluetooth unavailable"
     : (connectedDevice?.name ?? (connected ? "trainer" : status));
+
+  const confirmEnd = () => {
+    Alert.alert("End run", "End now? This room keeps its points so far.", [
+      { text: "Cancel", style: "cancel" },
+      { text: "End run", style: "destructive", onPress: end },
+    ]);
+  };
 
   const confirmLeave = () => {
     Alert.alert("Leave run", "Leave now? Nothing from this run is kept.", [
@@ -147,16 +155,27 @@ export default function RunRideScreen() {
           </Pressable>
         ) : (
           <>
-            <Pressable
-              onPress={() => (state.paused ? resume() : pause())}
-              accessibilityRole="button"
-              accessibilityLabel={state.paused ? "Resume run" : "Pause run"}
-              style={styles.primaryButton}
-            >
-              <Text style={styles.primaryText}>
-                {state.paused ? "Resume" : "Pause"}
-              </Text>
-            </Pressable>
+            <View style={styles.controlRow}>
+              <Pressable
+                onPress={() => (state.paused ? resume() : pause())}
+                accessibilityRole="button"
+                accessibilityLabel={state.paused ? "Resume run" : "Pause run"}
+                style={[styles.primaryButton, styles.grow]}
+              >
+                <Text style={styles.primaryText}>
+                  {state.paused ? "Resume" : "Pause"}
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={confirmEnd}
+                accessibilityRole="button"
+                accessibilityLabel="End run"
+                style={styles.endButton}
+                hitSlop={8}
+              >
+                <Text style={styles.leaveText}>End run</Text>
+              </Pressable>
+            </View>
             <Pressable
               onPress={confirmLeave}
               accessibilityRole="button"
@@ -178,6 +197,9 @@ const styles = StyleSheet.create({
   header: { gap: 8 },
   body: { flex: 1, justifyContent: "center" },
   controls: { gap: 8 },
+  controlRow: { flexDirection: "row", gap: 10, alignItems: "center" },
+  grow: { flex: 1 },
+  endButton: { paddingHorizontal: 4 },
   primaryButton: {
     height: 52,
     borderRadius: 16,

@@ -8,3 +8,5 @@ export const WARMUP_SEC = 180;
 export const WARMUP_GRADE_PCT = 0;
 /** Rider-length spin after the last room, until Done. */
 export const COOLDOWN_GRADE_PCT = 0;
+/** Rooms in the main run. Closing the last one is the finish. */
+export const MAIN_ROOM_COUNT = 6;

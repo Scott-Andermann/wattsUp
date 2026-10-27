@@ -727,6 +727,20 @@ export type RunRoomKind = "hold";
 /** What the trainer should hold right now. The screen writes it on change. */
 export type TrainerCommand = { mode: "sim"; gradePct: number };
 
+/** A room as it closed. */
+export interface RunRoomResult {
+  /** 1-based. */
+  index: number;
+  kind: RunRoomKind;
+  /** Unrounded, as the room accrued them. */
+  basePoints: number;
+  score: number;
+  /** False when the room was cut short. */
+  cleared: boolean;
+  /** Total shortfall seconds in the room, unbroken or not. */
+  shortfallSec: number;
+}
+
 export type RunPhase =
   | { kind: "warmup"; elapsedSec: number }
   | {
@@ -744,20 +758,6 @@ export type RunPhase =
     }
   | { kind: "cooldown" };
 
-/** One closed room, as the run records it. */
-export interface RunRoomResult {
-  /** 1-based. */
-  index: number;
-  kind: RunRoomKind;
-  /** Unrounded. */
-  basePoints: number;
-  score: number;
-  /** False when a crack closed the room early. */
-  cleared: boolean;
-  /** Total shortfall seconds in the room. */
-  shortfallSec: number;
-}
-
 export interface RunState {
   seed: number;
   ftp: number;
@@ -767,13 +767,19 @@ export interface RunState {
   /** Every unpaused second, warmup and cooldown included. */
   elapsedSec: number;
   pausedSec: number;
-  /** Closed rooms, in order. */
+  /** Every closed room, in order. */
   rooms: RunRoomResult[];
+  /** Sum of the closed rooms' scores. */
   score: number;
+  /** Score when room MAIN_ROOM_COUNT closed; null until the finish. */
+  scoreAtFinish: number | null;
+  /** Why the run stopped short of its own end; null otherwise. */
+  endCause: "rider-ended" | null;
 }
 
 export type RunAction =
   | { type: "tick"; watts: number; dtSec: number }
+  | { type: "end" } // rider taps End → the room banks uncleared → cooldown
   | { type: "done" } // rider taps Done in cooldown → status ended
   | { type: "pause" }
   | { type: "resume" };

@@ -83,4 +83,15 @@ describe("useRunSession", () => {
 
     expect(result.current.state.status).toBe("running");
   });
+
+  it("ends the run into the cooldown on End", async () => {
+    const { result } = await renderHook(() => useRunSession(tick(150), { ftp: 250 }));
+
+    await act(async () => {
+      result.current.end();
+    });
+
+    expect(result.current.state.phase).toEqual({ kind: "cooldown" });
+    expect(result.current.state.endCause).toBe("rider-ended");
+  });
 });
