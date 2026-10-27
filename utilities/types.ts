@@ -813,6 +813,7 @@ export interface RunState {
 export type RunAction =
   | { type: "tick"; watts: number; dtSec: number }
   | { type: "pick"; card: RunCardId } // one per draft window
+  | { type: "ready" } // after a pick: cut the window to DRAFT_SKIP_LEAD_SEC
   | { type: "end" } // rider taps End → the room banks uncleared → cooldown
   | { type: "done" } // rider taps Done in cooldown → status ended
   | { type: "pause" }

@@ -26,6 +26,8 @@ export interface RunSession {
   command: TrainerCommand;
   /** Takes a card from the draft window's offer; once per window. */
   pick: (card: RunCardId) => void;
+  /** After a pick, cuts the draft window to its last DRAFT_SKIP_LEAD_SEC. */
+  ready: () => void;
   /** Stops the run: the room banks what it has, uncleared, then cooldown. */
   end: () => void;
   done: () => void;
@@ -71,6 +73,7 @@ export function useRunSession(
 
   const command = trainerCommand(state);
   const pick = useCallback((card: RunCardId) => dispatch({ type: "pick", card }), []);
+  const ready = useCallback(() => dispatch({ type: "ready" }), []);
   const end = useCallback(() => dispatch({ type: "end" }), []);
   const done = useCallback(() => dispatch({ type: "done" }), []);
   const pause = useCallback(() => dispatch({ type: "pause" }), []);
@@ -92,6 +95,7 @@ export function useRunSession(
       state,
       command,
       pick,
+      ready,
       end,
       done,
       pause,
@@ -105,6 +109,7 @@ export function useRunSession(
       state,
       command,
       pick,
+      ready,
       end,
       done,
       pause,

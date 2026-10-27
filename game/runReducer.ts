@@ -3,6 +3,7 @@ import { advanceShortfall, DEFAULT_CRACK_CONFIG, hasLatched } from "@/game/crack
 import {
   COOLDOWN_GRADE_PCT,
   DRAFT_GRADE_PCT,
+  DRAFT_SKIP_LEAD_SEC,
   DRAFT_WINDOW_SEC,
   MAIN_ROOM_COUNT,
   roomKindAt,
@@ -59,6 +60,8 @@ export function runReducer(state: RunState, action: RunAction): RunState {
       return { ...state, paused: false };
     case "pick":
       return pick(state, action.card);
+    case "ready":
+      return ready(state);
     case "end":
       return end(state);
     case "done":
@@ -70,7 +73,11 @@ export function runReducer(state: RunState, action: RunAction): RunState {
   }
 }
 
-/** What the trainer should hold right now. */
+/**
+ * What the trainer should hold right now. In the last DRAFT_SKIP_LEAD_SEC of a
+ * draft window it is already the next room's opening command, so the control
+ * write leads the room rather than trailing it.
+ */
 export function trainerCommand(state: RunState): TrainerCommand {
   const { phase } = state;
   switch (phase.kind) {
@@ -79,7 +86,9 @@ export function trainerCommand(state: RunState): TrainerCommand {
     case "room":
       return roomCommand(phase.roomKind, phase.elapsedSec, roomContext(state));
     case "draft":
-      return { mode: "sim", gradePct: DRAFT_GRADE_PCT };
+      return phase.remainingSec <= DRAFT_SKIP_LEAD_SEC
+        ? roomCommand(roomKindAt(state.seed, phase.nextIndex), 0, roomContext(state))
+        : { mode: "sim", gradePct: DRAFT_GRADE_PCT };
     case "cooldown":
       return { mode: "sim", gradePct: COOLDOWN_GRADE_PCT };
   }
@@ -156,6 +165,15 @@ function pick(state: RunState, card: RunCardId): RunState {
     return state;
   }
   return { ...addCard(state, card), phase: { ...phase, picked: card } };
+}
+
+/** After a pick, cuts the window to its lead; a window already inside it is left alone. */
+function ready(state: RunState): RunState {
+  const { phase } = state;
+  if (phase.kind !== "draft" || phase.picked === null || phase.remainingSec <= DRAFT_SKIP_LEAD_SEC) {
+    return state;
+  }
+  return { ...state, phase: { ...phase, remainingSec: DRAFT_SKIP_LEAD_SEC } };
 }
 
 /** Appends the room's result and adds its score to the run's. */

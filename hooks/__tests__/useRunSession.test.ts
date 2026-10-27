@@ -5,7 +5,7 @@ jest.mock("@/services/rideSamples", () => ({
 import { act, renderHook } from "@testing-library/react-native";
 
 import { DEFAULT_CRACK_CONFIG } from "@/game/crackDetector";
-import { WARMUP_GRADE_PCT, WARMUP_SEC } from "@/game/runFormat";
+import { DRAFT_SKIP_LEAD_SEC, WARMUP_GRADE_PCT, WARMUP_SEC } from "@/game/runFormat";
 import { useRunSession } from "@/hooks/useRunSession";
 import type { SensorTick } from "@/utilities/types";
 
@@ -81,7 +81,7 @@ describe("useRunSession", () => {
     expect(result.current.state.elapsedSec).toBe(2);
   });
 
-  it("picks a card from the draft window's offer", async () => {
+  it("picks a card from the draft window's offer, then Ready cuts the window to its lead", async () => {
     const { result } = await renderHook(() => useRunSession(tick(150), OPTS));
     // The sample goes stale to 0 W, so room 1 cracks out into the first window.
     for (let s = 0; s < WARMUP_SEC + DEFAULT_CRACK_CONFIG.sustainedSec; s += 30) {
@@ -99,6 +99,15 @@ describe("useRunSession", () => {
 
     expect(result.current.state.phase).toMatchObject({ kind: "draft", picked: card });
     expect(result.current.state.cards).toEqual([{ id: card, consumed: false }]);
+
+    await act(async () => {
+      result.current.ready();
+    });
+
+    expect(result.current.state.phase).toMatchObject({
+      kind: "draft",
+      remainingSec: DRAFT_SKIP_LEAD_SEC,
+    });
   });
 
   it("ignores Done outside the cooldown", async () => {
