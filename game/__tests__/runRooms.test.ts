@@ -1,10 +1,12 @@
 import { advanceVirtualSpeed } from "@/game/coursePhysics";
 import {
   accruePoints,
+  CLIMB_FLOOR_PCT,
   CLIMB_GRADE_PCT,
   CLIMB_PAR_PCT,
   CLIMB_SEC,
   climbParSpeedMps,
+  crackFloorWatts,
   HOLD_BAND_PCT,
   HOLD_GRADE_PCT,
   HOLD_SEC,
@@ -53,6 +55,11 @@ describe("Hold room", () => {
   it("scales the earning with the sample length", () => {
     expect(accruePoints("hold", 230, 0.5, SPEED, ctx)).toBe(0.5);
   });
+
+  it("puts the crack floor at the band's low edge, all room long", () => {
+    expect(crackFloorWatts("hold", 0, ctx)).toBe(220);
+    expect(crackFloorWatts("hold", 239, ctx)).toBe(FTP * HOLD_BAND_PCT[0]);
+  });
 });
 
 describe("Climb room", () => {
@@ -99,5 +106,11 @@ describe("Climb room", () => {
   it("pays for speed, not watts, and scales with the sample length", () => {
     expect(accruePoints("climb", 1000, 0.5, par, ctx)).toBe(0.5);
     expect(accruePoints("climb", 1000, 1, 0, ctx)).toBe(0);
+  });
+
+  it("puts the crack floor at CLIMB_FLOOR_PCT of FTP, all room long", () => {
+    expect(CLIMB_FLOOR_PCT).toBe(0.85);
+    expect(crackFloorWatts("climb", 0, ctx)).toBe(212.5);
+    expect(crackFloorWatts("climb", 239, ctx)).toBe(FTP * CLIMB_FLOOR_PCT);
   });
 });

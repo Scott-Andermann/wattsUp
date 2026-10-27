@@ -1,3 +1,4 @@
+import { DEFAULT_CRACK_CONFIG } from "@/game/crackDetector";
 import { MAIN_ROOM_COUNT, WARMUP_SEC } from "@/game/runFormat";
 import { competentRunWatts, EASY_SPIN_PCT, simulateRun } from "@/game/runHarness";
 import { CLIMB_PAR_PCT, CLIMB_SEC, climbParSpeedMps, HOLD_SEC } from "@/game/runRooms";
@@ -21,6 +22,8 @@ describe("competentRunWatts", () => {
         elapsedSec: 0,
         basePoints: 0,
         speedMps: climbParSpeedMps({ ftp: FTP, massKg: MASS_KG }),
+        shortfallSec: 0,
+        shortfallTotalSec: 0,
       },
     });
     // FTP 250 at 90 %.
@@ -52,6 +55,22 @@ describe("simulateRun", () => {
 
     expect(climbs).toHaveLength(3);
     expect(climbs.map((r) => r.score)).toEqual([CLIMB_SEC, CLIMB_SEC, CLIMB_SEC]);
+  });
+
+  it("takes a rider at 50 % FTP to the finish, though every room cracks", () => {
+    const state = simulateRun({ seed: 1, ftp: FTP, massKg: MASS_KG, watts: (s) => s.ftp * 0.5 });
+
+    expect(state.phase).toEqual({ kind: "cooldown" });
+    expect(state.rooms).toHaveLength(MAIN_ROOM_COUNT);
+    expect(state.rooms.every((r) => !r.cleared)).toBe(true);
+    expect(state.rooms.every((r) => r.shortfallSec === DEFAULT_CRACK_CONFIG.sustainedSec)).toBe(
+      true,
+    );
+    // Holds pay nothing out of band; a Climb pays its fading speed until the crack.
+    expect(state.rooms.filter((r) => r.kind === "hold").map((r) => r.score)).toEqual([0, 0, 0]);
+    expect(state.scoreAtFinish).toBe(state.rooms.reduce((a, r) => a + r.score, 0));
+    expect(state.endCause).toBeNull();
+    expect(state.status).toBe("running");
   });
 
   it("rides whatever watts it is given", () => {

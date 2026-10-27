@@ -1,8 +1,9 @@
-import { useCallback, useMemo, useReducer } from "react";
+import { useCallback, useMemo, useReducer, useRef } from "react";
 
 import { initRunState, runReducer, trainerCommand } from "@/game/runReducer";
 import { useRideClock } from "@/hooks/useRideClock";
-import type { RunState, SensorTick, TrainerCommand } from "@/utilities/types";
+import { useRideRecorder } from "@/hooks/useRideRecorder";
+import type { RideRecording, RunState, SensorTick, TrainerCommand } from "@/utilities/types";
 
 export interface UseRunSessionOptions {
   /** Frozen at the first render, like every other ride session. */
@@ -20,6 +21,8 @@ export interface RunSession {
   done: () => void;
   pause: () => void;
   resume: () => void;
+  /** The power samples so far, one per unpaused clock second. */
+  snapshotRecording: () => RideRecording;
 }
 
 /**
@@ -34,8 +37,17 @@ export function useRunSession(
     initRunState({ seed: Date.now() % 2 ** 31, ftp, massKg }),
   );
 
+  // Read by the clock callback, so a pause stops recording without re-subscribing.
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const recorder = useRideRecorder();
+
   useRideClock(lastTick, state.status !== "ended", (tick, dt) => {
     dispatch({ type: "tick", watts: tick.watts, dtSec: dt });
+    // Paused ticks only add to pausedSec; skipping them keeps samples in step.
+    if (!stateRef.current.paused && stateRef.current.status !== "ended") {
+      recorder.record(tick, dt, Date.now());
+    }
   });
 
   const command = trainerCommand(state);
@@ -43,9 +55,10 @@ export function useRunSession(
   const done = useCallback(() => dispatch({ type: "done" }), []);
   const pause = useCallback(() => dispatch({ type: "pause" }), []);
   const resume = useCallback(() => dispatch({ type: "resume" }), []);
+  const snapshotRecording = useCallback(() => recorder.snapshot(), [recorder]);
 
   return useMemo(
-    () => ({ state, command, end, done, pause, resume }),
-    [state, command, end, done, pause, resume],
+    () => ({ state, command, end, done, pause, resume, snapshotRecording }),
+    [state, command, end, done, pause, resume, snapshotRecording],
   );
 }

@@ -1,3 +1,4 @@
+import { DEFAULT_CRACK_CONFIG } from "@/game/crackDetector";
 import {
   COOLDOWN_GRADE_PCT,
   MAIN_ROOM_COUNT,
@@ -105,6 +106,8 @@ describe("warmup", () => {
       elapsedSec: 0,
       basePoints: 0,
       speedMps: 0,
+      shortfallSec: 0,
+      shortfallTotalSec: 0,
     });
     expect(done.elapsedSec).toBe(WARMUP_SEC);
   });
@@ -127,6 +130,8 @@ describe("warmup", () => {
       elapsedSec: 0.5,
       basePoints: 0.5,
       speedMps: 0,
+      shortfallSec: 0,
+      shortfallTotalSec: 0,
     });
   });
 });
@@ -152,7 +157,14 @@ describe("Hold room", () => {
   it("closes as cleared once it reaches its duration, and the next room opens", () => {
     const state = rideRun(atRoomStart(), IN_BAND, HOLD_SEC);
     expect(state.rooms).toEqual([
-      { index: 1, kind: "hold", basePoints: HOLD_SEC, score: HOLD_SEC, cleared: true },
+      {
+        index: 1,
+        kind: "hold",
+        basePoints: HOLD_SEC,
+        score: HOLD_SEC,
+        cleared: true,
+        shortfallSec: 0,
+      },
     ]);
     expect(state.phase).toEqual({
       kind: "room",
@@ -161,6 +173,8 @@ describe("Hold room", () => {
       elapsedSec: 0,
       basePoints: 0,
       speedMps: par,
+      shortfallSec: 0,
+      shortfallTotalSec: 0,
     });
     expect(state.status).toBe("running");
   });
@@ -203,6 +217,8 @@ describe("Climb room", () => {
         elapsedSec: 0,
         basePoints: 0,
         speedMps: par,
+        shortfallSec: 0,
+        shortfallTotalSec: 0,
       },
     });
   }
@@ -227,6 +243,90 @@ describe("Climb room", () => {
     if (state.phase.kind !== "room") throw new Error("expected a room");
     expect(state.phase.speedMps).toBeLessThan(par);
     expect(state.phase.basePoints).toBeLessThan(5);
+  });
+
+  it("cracks 10 % under CLIMB_FLOOR_PCT of FTP, not above it", () => {
+    // Floor 212.5 W at FTP 250; shortfall starts under 191.25 W.
+    const held = rideRun(atClimbStart(), 195, DEFAULT_CRACK_CONFIG.sustainedSec);
+    expect(held.phase).toMatchObject({ kind: "room", index: 1, shortfallSec: 0 });
+
+    const cracked = rideRun(atClimbStart(), 190, DEFAULT_CRACK_CONFIG.sustainedSec);
+    expect(cracked.rooms[0]).toMatchObject({ index: 1, kind: "climb", cleared: false });
+  });
+});
+
+describe("cracks", () => {
+  /** Under 90 % of the Hold floor (220 W) at FTP 250: half FTP. */
+  const SHORT = FTP * 0.5;
+
+  it("pins the detector config the run uses", () => {
+    expect(DEFAULT_CRACK_CONFIG).toEqual({ shortfallPct: 0.1, sustainedSec: 30 });
+  });
+
+  it("builds shortfall seconds in the room while the rider is under the floor", () => {
+    const state = rideRun(atRoomStart(), SHORT, 10);
+    expect(state.phase).toMatchObject({ kind: "room", shortfallSec: 10 });
+  });
+
+  it("measures shortfall 10 % under the floor, so riding just below the band never latches", () => {
+    // 200 W is under the 220 W floor but above 198 W.
+    const state = rideRun(atRoomStart(), BELOW_BAND, HOLD_SEC);
+    expect(state.rooms).toEqual([
+      { index: 1, kind: "hold", basePoints: 0, score: 0, cleared: true, shortfallSec: 0 },
+    ]);
+  });
+
+  it("closes the room uncleared on a latch, keeps its points, and the run carries on", () => {
+    const earned = rideRun(atRoomStart(), IN_BAND, 100);
+    const almost = rideRun(earned, SHORT, DEFAULT_CRACK_CONFIG.sustainedSec - 1);
+    expect(almost.phase.kind).toBe("room");
+
+    const latched = rideRun(almost, SHORT, 1);
+    expect(latched.rooms).toEqual([
+      { index: 1, kind: "hold", basePoints: 100, score: 100, cleared: false, shortfallSec: 30 },
+    ]);
+    expect(latched.score).toBe(100);
+    expect(latched.elapsedSec).toBe(WARMUP_SEC + 130);
+    expect(latched.phase).toEqual({
+      kind: "room",
+      index: 2,
+      roomKind: "climb",
+      elapsedSec: 0,
+      basePoints: 0,
+      speedMps: par,
+      shortfallSec: 0,
+      shortfallTotalSec: 0,
+    });
+    expect(latched.endCause).toBeNull();
+    expect(latched.status).toBe("running");
+  });
+
+  it("resets on recovery: a dip shorter than the latch leaves the room to clear", () => {
+    let state = rideRun(atRoomStart(), IN_BAND, 100);
+    state = rideRun(state, SHORT, 29);
+    state = rideRun(state, IN_BAND, 1);
+    expect(state.phase).toMatchObject({ kind: "room", shortfallSec: 0 });
+
+    state = rideRun(state, SHORT, 29);
+    state = rideRun(state, IN_BAND, HOLD_SEC - 159);
+    expect(state.rooms).toEqual([
+      // Shortfall seconds are the room's total, not the last unbroken stretch.
+      { index: 1, kind: "hold", basePoints: 182, score: 182, cleared: true, shortfallSec: 58 },
+    ]);
+  });
+
+  it("a latch in room 6 still passes the finish, into cooldown", () => {
+    const inLast = rideRun(atRoomStart(), IN_BAND, MAIN_RUN_SEC - HOLD_SEC + 10);
+    const state = rideRun(inLast, SHORT, DEFAULT_CRACK_CONFIG.sustainedSec);
+    expect(state.rooms[5]).toMatchObject({
+      index: 6,
+      kind: "climb",
+      cleared: false,
+      shortfallSec: 30,
+    });
+    expect(state.phase).toEqual({ kind: "cooldown" });
+    expect(state.scoreAtFinish).toBe(sum(state.rooms.map((r) => r.score)));
+    expect(state.endCause).toBeNull();
   });
 });
 
@@ -279,7 +379,7 @@ describe("end", () => {
     const mid = rideRun(atRoomStart(), IN_BAND, 90);
     const state = runReducer(mid, { type: "end" });
     expect(state.rooms).toEqual([
-      { index: 1, kind: "hold", basePoints: 90, score: 90, cleared: false },
+      { index: 1, kind: "hold", basePoints: 90, score: 90, cleared: false, shortfallSec: 0 },
     ]);
     expect(state.score).toBe(90);
     expect(state.phase).toEqual({ kind: "cooldown" });
@@ -376,11 +476,11 @@ describe("phaseRemainingSec", () => {
 
   it("counts the room down from its duration", () => {
     expect(phaseRemainingSec(atRoomStart())).toBe(HOLD_SEC);
-    expect(phaseRemainingSec(rideRun(atRoomStart(), 0, 40))).toBe(200);
+    expect(phaseRemainingSec(rideRun(atRoomStart(), IN_BAND, 40))).toBe(200);
   });
 
   it("is null in the cooldown, which lasts until Done", () => {
-    expect(phaseRemainingSec(rideRun(atRoomStart(), 0, MAIN_RUN_SEC))).toBeNull();
+    expect(phaseRemainingSec(rideRun(atRoomStart(), IN_BAND, MAIN_RUN_SEC))).toBeNull();
   });
 });
 

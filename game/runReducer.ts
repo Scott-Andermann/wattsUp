@@ -1,4 +1,5 @@
 import { advanceVirtualSpeed } from "@/game/coursePhysics";
+import { advanceShortfall, DEFAULT_CRACK_CONFIG, hasLatched } from "@/game/crackDetector";
 import {
   COOLDOWN_GRADE_PCT,
   MAIN_ROOM_COUNT,
@@ -10,16 +11,12 @@ import {
   accruePoints,
   CLIMB_GRADE_PCT,
   climbParSpeedMps,
+  crackFloorWatts,
   roomCommand,
   type RoomContext,
   roomDurationSec,
 } from "@/game/runRooms";
-import type {
-  RunAction,
-  RunPhase,
-  RunState,
-  TrainerCommand,
-} from "@/utilities/types";
+import type { RunAction, RunPhase, RunState, TrainerCommand } from "@/utilities/types";
 
 type RoomPhase = Extract<RunPhase, { kind: "room" }>;
 
@@ -97,8 +94,16 @@ function roomContext(state: RunState): RoomContext {
  */
 function startRoom(state: RunState, index: number): RunPhase {
   const roomKind = roomKindAt(state.seed, index);
-  const speedMps = roomKind === "climb" ? climbParSpeedMps(roomContext(state)) : 0;
-  return { kind: "room", index, roomKind, elapsedSec: 0, basePoints: 0, speedMps };
+  return {
+    kind: "room",
+    index,
+    roomKind,
+    elapsedSec: 0,
+    basePoints: 0,
+    speedMps: roomKind === "climb" ? climbParSpeedMps(roomContext(state)) : 0,
+    shortfallSec: 0,
+    shortfallTotalSec: 0,
+  };
 }
 
 /** Virtual speed after `dtSec`; it moves only on a Climb. */
@@ -120,7 +125,14 @@ function bankRoom(state: RunState, room: RoomPhase, cleared: boolean): RunState 
     ...state,
     rooms: [
       ...state.rooms,
-      { index: room.index, kind: room.roomKind, basePoints: room.basePoints, score, cleared },
+      {
+        index: room.index,
+        kind: room.roomKind,
+        basePoints: room.basePoints,
+        score,
+        cleared,
+        shortfallSec: room.shortfallTotalSec,
+      },
     ],
     score: state.score + score,
   };
@@ -166,20 +178,32 @@ function tick(state: RunState, watts: number, dtSec: number): RunState {
     }
 
     case "room": {
+      const ctx = roomContext(state);
       const remaining = roomDurationSec(phase.roomKind) - phase.elapsedSec;
       const step = Math.min(dtSec, remaining);
+      const floor = crackFloorWatts(phase.roomKind, phase.elapsedSec, ctx);
+      const shortfallSec = advanceShortfall(
+        phase.shortfallSec,
+        watts,
+        floor,
+        step,
+        DEFAULT_CRACK_CONFIG,
+      );
       const speedMps = nextSpeedMps(state, phase, watts, step);
-      const basePoints =
-        phase.basePoints +
-        accruePoints(phase.roomKind, watts, step, speedMps, roomContext(state));
+      const room = {
+        ...phase,
+        elapsedSec: phase.elapsedSec + step,
+        basePoints:
+          phase.basePoints + accruePoints(phase.roomKind, watts, step, speedMps, ctx),
+        speedMps,
+        shortfallSec,
+        shortfallTotalSec: phase.shortfallTotalSec + (shortfallSec > 0 ? step : 0),
+      };
       const advanced = { ...state, elapsedSec: state.elapsedSec + step };
-      if (step < remaining) {
-        return {
-          ...advanced,
-          phase: { ...phase, elapsedSec: phase.elapsedSec + step, basePoints, speedMps },
-        };
-      }
-      const closed = bankRoom(advanced, { ...phase, basePoints, speedMps }, true);
+      // A latch takes the whole tick that crossed it; only a room's own end splits a tick.
+      const latched = hasLatched(shortfallSec, DEFAULT_CRACK_CONFIG);
+      if (step < remaining && !latched) return { ...advanced, phase: room };
+      const closed = bankRoom(advanced, room, !latched);
       return tick(afterRoom(closed, phase.index), watts, dtSec - step);
     }
 
@@ -187,3 +211,4 @@ function tick(state: RunState, watts: number, dtSec: number): RunState {
       return { ...state, elapsedSec: state.elapsedSec + dtSec };
   }
 }
+

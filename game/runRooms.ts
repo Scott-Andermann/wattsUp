@@ -16,6 +16,8 @@ export const CLIMB_SEC = 240;
 export const CLIMB_GRADE_PCT = 5;
 /** Share of FTP whose steady speed up the climb is par. */
 export const CLIMB_PAR_PCT = 0.9;
+/** Share of FTP a Climb's crack floor sits at. */
+export const CLIMB_FLOOR_PCT = 0.85;
 
 export interface RoomContext {
   ftp: number;
@@ -53,6 +55,23 @@ export function holdBandWatts(ctx: Pick<RoomContext, "ftp">): [number, number] {
 /** The speed CLIMB_PAR_PCT of FTP holds up the climb, for this rider's mass. */
 export function climbParSpeedMps(ctx: RoomContext): number {
   return steadySpeedMps(ctx.ftp * CLIMB_PAR_PCT, CLIMB_GRADE_PCT, ctx.massKg);
+}
+
+/**
+ * Watts the shared crack detector measures this room's shortfall against.
+ * Hold: the band's low edge. Climb: CLIMB_FLOOR_PCT of FTP.
+ */
+export function crackFloorWatts(
+  kind: RunRoomKind,
+  _elapsedSec: number,
+  ctx: RoomContext,
+): number {
+  switch (kind) {
+    case "hold":
+      return holdBandWatts(ctx)[0];
+    case "climb":
+      return ctx.ftp * CLIMB_FLOOR_PCT;
+  }
 }
 
 /**
