@@ -82,10 +82,8 @@ export default function RunRideScreen() {
     select: bestRunScore,
   });
 
-  const { state, command, pick, end, done, pause, resume, snapshotRecording } = useRunSession(
-    lastTick,
-    { ftp },
-  );
+  const { state, command, pick, ready, end, done, pause, resume, snapshotRecording } =
+    useRunSession(lastTick, { ftp });
   const ended = state.status === "ended";
   const connected = status === "connected";
 
@@ -190,6 +188,7 @@ export default function RunRideScreen() {
             remainingSec={phase.remainingSec}
             nextRoom={`Room ${phase.nextIndex} · ${roomName(roomKindAt(state.seed, phase.nextIndex))}`}
             onPick={pick}
+            onReady={ready}
           />
         ) : (
           <RunHud
