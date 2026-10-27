@@ -195,6 +195,43 @@ describe("main run", () => {
   });
 });
 
+describe("end", () => {
+  it("banks the room's points so far, uncleared, and goes to cooldown", () => {
+    const mid = rideRun(rideRun(atRoomStart(), IN_BAND, HOLD_SEC), IN_BAND, 90);
+    const state = runReducer(mid, { type: "end" });
+    expect(state.rooms[1]).toEqual({
+      index: 2,
+      kind: "hold",
+      basePoints: 90,
+      score: 90,
+      cleared: false,
+    });
+    expect(state.score).toBe(HOLD_SEC + 90);
+    expect(state.phase).toEqual({ kind: "cooldown" });
+    expect(state.endCause).toBe("rider-ended");
+    expect(state.status).toBe("running");
+  });
+
+  it("from the warmup goes to cooldown with no rooms", () => {
+    const state = runReducer(rideRun(makeRunState(), IN_BAND, 60), { type: "end" });
+    expect(state.rooms).toEqual([]);
+    expect(state.phase).toEqual({ kind: "cooldown" });
+    expect(state.endCause).toBe("rider-ended");
+  });
+
+  it("in room 6 stops short of the finish", () => {
+    const inLast = rideRun(atRoomStart(), IN_BAND, MAIN_RUN_SEC - 1);
+    const state = runReducer(inLast, { type: "end" });
+    expect(state.rooms[5].cleared).toBe(false);
+    expect(state.scoreAtFinish).toBeNull();
+  });
+
+  it("is ignored in the cooldown", () => {
+    const cooled = rideRun(atRoomStart(), IN_BAND, MAIN_RUN_SEC);
+    expect(runReducer(cooled, { type: "end" })).toBe(cooled);
+  });
+});
+
 describe("cooldown", () => {
   const cooled = () => rideRun(atRoomStart(), IN_BAND, MAIN_RUN_SEC);
 

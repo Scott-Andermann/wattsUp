@@ -35,6 +35,8 @@ export function runReducer(state: RunState, action: RunAction): RunState {
       return { ...state, paused: true };
     case "resume":
       return { ...state, paused: false };
+    case "end":
+      return end(state);
     case "done":
       return state.phase.kind === "cooldown" ? { ...state, status: "ended" } : state;
     case "tick":
@@ -85,6 +87,17 @@ function bankRoom(state: RunState, room: RoomPhase, cleared: boolean): RunState 
     ],
     score: state.score + score,
   };
+}
+
+/**
+ * The rider stops the run: a room in progress banks what it has earned,
+ * uncleared, and the run goes to cooldown. Before the finish, it stays short
+ * of it.
+ */
+function end(state: RunState): RunState {
+  if (state.phase.kind === "cooldown") return state;
+  const banked = state.phase.kind === "room" ? bankRoom(state, state.phase, false) : state;
+  return { ...banked, phase: { kind: "cooldown" }, endCause: "rider-ended" };
 }
 
 /** After a room closes: the next room, or past the finish into cooldown. */

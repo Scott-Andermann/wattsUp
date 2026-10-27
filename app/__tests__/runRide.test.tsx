@@ -1,6 +1,7 @@
 import { notifyManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import React from "react";
+import { Alert, type AlertButton } from "react-native";
 
 import RunRideScreen from "@/app/runRide";
 import {
@@ -191,5 +192,43 @@ describe("run ride screen", () => {
     await fireEvent.press(screen.getByLabelText("Resume run"));
     await advance(5);
     expect(screen.getByText("02:55")).toBeTruthy();
+  });
+
+  it("End, once confirmed, banks the room and goes to cooldown", async () => {
+    const alert = jest.spyOn(Alert, "alert");
+    const { view, tree } = renderScreen();
+    const { rerender } = await view;
+    await advance(WARMUP_SEC);
+    // In band, and fresh: a sample goes stale after 4 s.
+    mockLastTick = { watts: 230 } as SensorTick;
+    await rerender(tree());
+    await advance(3);
+
+    await fireEvent.press(screen.getByLabelText("End run"));
+    const buttons = alert.mock.calls[0][2] as AlertButton[];
+    const confirm = buttons.find((b) => b.text === "End run");
+    await act(async () => {
+      confirm?.onPress?.();
+    });
+
+    expect(screen.getByText("Cooldown")).toBeTruthy();
+    expect(screen.getByLabelText("run score")).toHaveTextContent("3");
+    expect(screen.queryByLabelText("End run")).toBeNull();
+    alert.mockRestore();
+  });
+
+  it("End stays put if the rider cancels", async () => {
+    const alert = jest.spyOn(Alert, "alert");
+    const { view } = renderScreen();
+    await view;
+
+    await fireEvent.press(screen.getByLabelText("End run"));
+    const buttons = alert.mock.calls[0][2] as AlertButton[];
+    await act(async () => {
+      buttons.find((b) => b.style === "cancel")?.onPress?.();
+    });
+
+    expect(screen.getByText("Warmup")).toBeTruthy();
+    alert.mockRestore();
   });
 });

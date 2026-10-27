@@ -773,6 +773,7 @@ export interface RunState {
 
 export type RunAction =
   | { type: "tick"; watts: number; dtSec: number }
+  | { type: "end" } // rider taps End → the room banks uncleared → cooldown
   | { type: "done" } // rider taps Done in cooldown → status ended
   | { type: "pause" }
   | { type: "resume" };
