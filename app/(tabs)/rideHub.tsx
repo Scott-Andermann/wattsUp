@@ -34,7 +34,7 @@ function RideCard({
 
 /**
  * The one way into every ride type. Adding a ride type is adding a card, not
- * adding a tab. Only Just Ride starts a ride from here, so only it passes
+ * adding a tab. Just Ride and Run start a ride from here, so only they pass
  * through the connect gate; the other three open browsing screens that gate for
  * themselves before they start anything.
  */
@@ -83,6 +83,11 @@ export default function RideHubScreen() {
           title="Race"
           blurb="Six laps of The Block against seven riders"
           onPress={() => router.push("/race")}
+        />
+        <RideCard
+          title="Run"
+          blurb="Timed rooms that score how well you hold the line."
+          onPress={() => requestRide({}, "/runRide")}
         />
       </ScrollView>
 

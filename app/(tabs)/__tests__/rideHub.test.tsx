@@ -74,6 +74,15 @@ describe("RideHubScreen", () => {
     expect(mockPush).not.toHaveBeenCalled();
   });
 
+  it("starts a run through the connect gate", async () => {
+    const view = await render(<RideHubScreen />);
+
+    await fireEvent.press(view.getByLabelText("Run"));
+
+    expect(mockRequestRide).toHaveBeenCalledWith({}, "/runRide");
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
   it("pushes the workout library without gating", async () => {
     const view = await render(<RideHubScreen />);
 
