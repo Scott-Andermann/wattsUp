@@ -728,6 +728,20 @@ export interface RaceResult {
 
 export type RunRoomKind = "hold";
 
+/** Every card a draft can offer. Order is CARD_POOL's (`game/runCards.ts`). */
+export type RunCardId =
+  | "metronome"
+  | "mountainGoat"
+  | "kick"
+  | "snowball"
+  | "pyro"
+  | "steady"
+  | "secondWind"
+  | "tailwind"
+  | "deepBreath"
+  | "allIn"
+  | "glassLegs";
+
 /** What the trainer should hold right now. The screen writes it on change. */
 export type TrainerCommand = { mode: "sim"; gradePct: number };
 
@@ -760,6 +774,15 @@ export type RunPhase =
       /** Every shortfall second this room, unbroken or not. */
       shortfallTotalSec: number;
     }
+  | {
+      kind: "draft";
+      /** 1-based index of the room the window leads into. */
+      nextIndex: number;
+      /** Three distinct cards; the first is taken if the window runs out. */
+      offer: RunCardId[];
+      picked: RunCardId | null;
+      remainingSec: number;
+    }
   | { kind: "cooldown" };
 
 export interface RunState {
@@ -771,6 +794,8 @@ export interface RunState {
   /** Every unpaused second, warmup and cooldown included. */
   elapsedSec: number;
   pausedSec: number;
+  /** Drafted cards in drafted order, duplicates included. */
+  cards: { id: RunCardId; consumed: boolean }[];
   /** Every closed room, in order. */
   rooms: RunRoomResult[];
   /** Sum of the closed rooms' scores. */
@@ -783,6 +808,7 @@ export interface RunState {
 
 export type RunAction =
   | { type: "tick"; watts: number; dtSec: number }
+  | { type: "pick"; card: RunCardId } // one per draft window
   | { type: "end" } // rider taps End → the room banks uncleared → cooldown
   | { type: "done" } // rider taps Done in cooldown → status ended
   | { type: "pause" }

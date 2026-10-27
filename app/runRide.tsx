@@ -6,13 +6,16 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { MockTrainerOverlay } from "@/components/devices/MockTrainerOverlay";
 import { TrainerStatus } from "@/components/ride/TrainerStatus";
+import { DraftPanel } from "@/components/run/DraftPanel";
 import { RunDevBar } from "@/components/run/RunDevBar";
 import { RunHud } from "@/components/run/RunHud";
 import { RunResults } from "@/components/run/RunResults";
 import { HUD, HUD_MONO } from "@/constants/hud";
 import { DEFAULT_CRACK_CONFIG } from "@/game/crackDetector";
 import { DEFAULT_FTP } from "@/game/defaultWorkout";
+import { roomMult } from "@/game/runCards";
 import { bestRunScore, buildRunCommit, toRunResult } from "@/game/runCommit";
+import { roomKindAt } from "@/game/runFormat";
 import { holdBandWatts } from "@/game/runRooms";
 import { phaseRemainingSec } from "@/game/runReducer";
 import { useFreshTick } from "@/hooks/useFreshTick";
@@ -22,14 +25,23 @@ import { useRunSession } from "@/hooks/useRunSession";
 import { useTrainer } from "@/hooks/useTrainer";
 import { commitRideOutcome, loadRideOutcomes } from "@/services/effortRecords";
 import { getUserProfile } from "@/services/firestore";
-import type { RunPhase } from "@/utilities/types";
+import type { RunPhase, RunRoomKind } from "@/utilities/types";
+
+function roomName(kind: RunRoomKind): string {
+  switch (kind) {
+    case "hold":
+      return "Hold";
+  }
+}
 
 function phaseTitle(phase: RunPhase): string {
   switch (phase.kind) {
     case "warmup":
       return "Warmup";
     case "room":
-      return "Hold";
+      return roomName(phase.roomKind);
+    case "draft":
+      return "Draft";
     case "cooldown":
       return "Cooldown";
   }
@@ -38,8 +50,9 @@ function phaseTitle(phase: RunPhase): string {
 /**
  * A run. The reducer decides what the trainer should hold; this screen writes
  * it, on change and again after a reconnect, and nothing for an unchanged
- * command. End sends the run to cooldown early. The cooldown shows the
- * results against the personal best; Done saves the run and returns to the hub.
+ * command. Between rooms it shows the draft window's cards. End sends the run
+ * to cooldown early. The cooldown shows the results against the personal best;
+ * Done saves the run and returns to the hub.
  */
 export default function RunRideScreen() {
   const insets = useSafeAreaInsets();
@@ -73,6 +86,7 @@ export default function RunRideScreen() {
   const {
     state,
     command,
+    pick,
     end,
     done,
     pause,
@@ -185,6 +199,14 @@ export default function RunRideScreen() {
             <Text style={styles.cooldownWatts}>{`${fresh.watts} W`}</Text>
             <RunResults result={toRunResult(state)} personalBest={personalBest} onDone={done} />
           </View>
+        ) : phase.kind === "draft" ? (
+          <DraftPanel
+            offer={phase.offer}
+            picked={phase.picked}
+            remainingSec={phase.remainingSec}
+            nextRoom={`Room ${phase.nextIndex} · ${roomName(roomKindAt(state.seed, phase.nextIndex))}`}
+            onPick={pick}
+          />
         ) : (
           <RunHud
             title={phaseTitle(phase)}
@@ -192,6 +214,7 @@ export default function RunRideScreen() {
             watts={fresh.watts}
             band={inRoom ? holdBandWatts({ ftp: state.ftp }) : null}
             roomPoints={inRoom ? phase.basePoints : null}
+            mult={inRoom ? roomMult({ kind: phase.roomKind, cards: state.cards }) : null}
             score={state.score}
             shortfall={
               inRoom && phase.shortfallSec > 0

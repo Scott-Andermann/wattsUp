@@ -5,8 +5,11 @@ import { Alert, type AlertButton } from "react-native";
 
 import RunRideScreen from "@/app/runRide";
 import { DEFAULT_CRACK_CONFIG } from "@/game/crackDetector";
+import { CARD_TEXT, offerCards } from "@/game/runCards";
 import {
   COOLDOWN_GRADE_PCT,
+  DRAFT_GRADE_PCT,
+  DRAFT_WINDOW_SEC,
   MAIN_ROOM_COUNT,
   WARMUP_GRADE_PCT,
   WARMUP_SEC,
@@ -22,6 +25,9 @@ import type {
 
 /** With no tick the clock resolves 0 W, so every room cracks out this long after it opens. */
 const LATCHED_ROOM_SEC = DEFAULT_CRACK_CONFIG.sustainedSec;
+/** The main run at 0 W: six cracked-out rooms, a draft window between each. */
+const LATCHED_MAIN_RUN_SEC =
+  MAIN_ROOM_COUNT * LATCHED_ROOM_SEC + (MAIN_ROOM_COUNT - 1) * DRAFT_WINDOW_SEC;
 
 // Synchronous React Query notifications, as in raceRide.test.tsx.
 notifyManager.setNotifyFunction((fn) => fn());
@@ -169,18 +175,27 @@ describe("run ride screen", () => {
     expect(gradesWritten()).toEqual([WARMUP_GRADE_PCT]);
   });
 
-  it("writes the Hold grade once across the six rooms, then the cooldown grade", async () => {
+  it("writes each grade once as the phase changes, through to the cooldown", async () => {
     const { view } = renderScreen();
     await view;
 
     await advance(WARMUP_SEC);
     expect(gradesWritten()).toEqual([WARMUP_GRADE_PCT, HOLD_GRADE_PCT]);
 
-    await advance(MAIN_ROOM_COUNT * LATCHED_ROOM_SEC - 1);
+    await advance(LATCHED_ROOM_SEC - 1);
     expect(gradesWritten()).toEqual([WARMUP_GRADE_PCT, HOLD_GRADE_PCT]);
 
     await advance(1);
-    expect(gradesWritten()).toEqual([WARMUP_GRADE_PCT, HOLD_GRADE_PCT, COOLDOWN_GRADE_PCT]);
+    expect(gradesWritten()).toEqual([WARMUP_GRADE_PCT, HOLD_GRADE_PCT, DRAFT_GRADE_PCT]);
+
+    await advance(LATCHED_MAIN_RUN_SEC - LATCHED_ROOM_SEC);
+    const roomThenDraft = [HOLD_GRADE_PCT, DRAFT_GRADE_PCT];
+    expect(gradesWritten()).toEqual([
+      WARMUP_GRADE_PCT,
+      ...Array.from({ length: MAIN_ROOM_COUNT - 1 }, () => roomThenDraft).flat(),
+      HOLD_GRADE_PCT,
+      COOLDOWN_GRADE_PCT,
+    ]);
   });
 
   it("writes nothing while disconnected and reasserts the command on reconnect", async () => {
@@ -227,7 +242,7 @@ describe("run ride screen", () => {
     expect(screen.getByLabelText("run score")).toHaveTextContent("0");
   });
 
-  it("shows shortfall building toward the latch, and a latch moves on to the next room", async () => {
+  it("shows shortfall building toward the latch, and a latch moves on to a draft window", async () => {
     // No tick: the clock resolves 0 W, under the Hold crack floor.
     const { view } = renderScreen();
     await view;
@@ -238,8 +253,8 @@ describe("run ride screen", () => {
     expect(screen.getByLabelText("shortfall")).toHaveTextContent("10 / 30 s");
 
     await advance(20);
-    expect(screen.getByText("Hold")).toBeTruthy();
-    expect(screen.getByText("04:00")).toBeTruthy();
+    expect(screen.getByText("Draft")).toBeTruthy();
+    expect(screen.getByText("01:30")).toBeTruthy();
     expect(screen.queryByLabelText("shortfall")).toBeNull();
   });
 
@@ -248,7 +263,7 @@ describe("run ride screen", () => {
     await view;
     expect(screen.queryByLabelText("Done")).toBeNull();
 
-    await advance(WARMUP_SEC + MAIN_ROOM_COUNT * LATCHED_ROOM_SEC);
+    await advance(WARMUP_SEC + LATCHED_MAIN_RUN_SEC);
     expect(screen.getByText("Cooldown")).toBeTruthy();
 
     await fireEvent.press(screen.getByLabelText("Done"));
@@ -295,9 +310,9 @@ describe("run ride screen", () => {
   });
 
   it.each([
-    ["Skip", ["Dev skip"]],
-    ["Crack", ["Dev skip", "Dev crack"]],
-  ])("after %s, Done returns to the hub saving nothing", async (_name, presses) => {
+    ["Skip", ["Dev skip"], "Hold"],
+    ["Crack", ["Dev skip", "Dev crack"], "Draft"],
+  ])("after %s, Done returns to the hub saving nothing", async (_name, presses, title) => {
     const alert = jest.spyOn(Alert, "alert");
     const { view } = renderScreen();
     await view;
@@ -305,7 +320,7 @@ describe("run ride screen", () => {
     for (const label of presses) {
       await fireEvent.press(screen.getByLabelText(label));
     }
-    expect(screen.getByText("Hold")).toBeTruthy();
+    expect(screen.getByText(title)).toBeTruthy();
 
     await fireEvent.press(screen.getByLabelText("End run"));
     const buttons = alert.mock.calls[0][2] as AlertButton[];
@@ -318,6 +333,36 @@ describe("run ride screen", () => {
     expect(mockCommitOutcome).not.toHaveBeenCalled();
     expect(mockSaveSamples).not.toHaveBeenCalled();
     alert.mockRestore();
+  });
+
+  it("offers the draft as tiles, and a picked Metronome triples the next Hold's mult", async () => {
+    // The session seeds off the wall clock: start at a time whose first offer
+    // includes Metronome.
+    let now = 0;
+    while (!offerCards(now % 2 ** 31, 0).includes("metronome")) now++;
+    jest.setSystemTime(now);
+    const { view } = renderScreen();
+    await view;
+
+    await advance(WARMUP_SEC);
+    expect(screen.getByLabelText("mult")).toHaveTextContent("×1");
+
+    // At 0 W room 1 cracks out into the first draft window.
+    await advance(LATCHED_ROOM_SEC);
+    expect(screen.getByText("Draft")).toBeTruthy();
+    expect(screen.getByText("Next: Room 2 · Hold")).toBeTruthy();
+    for (const id of offerCards(now % 2 ** 31, 0)) {
+      expect(screen.getByLabelText(CARD_TEXT[id].name)).toBeTruthy();
+    }
+
+    await fireEvent.press(screen.getByLabelText("Metronome"));
+    expect(screen.getByLabelText("Metronome").props.accessibilityState).toMatchObject({
+      selected: true,
+    });
+
+    await advance(DRAFT_WINDOW_SEC);
+    expect(screen.getByText("Hold")).toBeTruthy();
+    expect(screen.getByLabelText("mult")).toHaveTextContent("×3");
   });
 
   it("pauses and resumes from the HUD", async () => {

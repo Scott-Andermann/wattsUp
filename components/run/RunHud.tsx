@@ -6,7 +6,8 @@ import { HUD, HUD_MONO } from "@/constants/hud";
 
 /**
  * The run's glanceable readout: where the rider is, how long is left, their
- * watts against the band that pays, and what it has paid so far.
+ * watts against the band that pays, what the drafted cards multiply it by, and
+ * what it has paid so far.
  */
 export function RunHud({
   title,
@@ -14,6 +15,7 @@ export function RunHud({
   watts,
   band,
   roomPoints,
+  mult,
   score,
   shortfall,
 }: {
@@ -25,6 +27,8 @@ export function RunHud({
   band: [number, number] | null;
   /** Null outside a room. */
   roomPoints: number | null;
+  /** What the drafted cards multiply this room's points by; null outside a room. */
+  mult: number | null;
   score: number;
   /** Unbroken seconds under the crack floor and the count that latches; null when none. */
   shortfall: { sec: number; latchSec: number } | null;
@@ -56,6 +60,14 @@ export function RunHud({
             <Text style={styles.label}>ROOM</Text>
             <Text style={styles.scoreValue} accessibilityLabel="room points">
               {Math.floor(roomPoints)}
+            </Text>
+          </View>
+        ) : null}
+        {mult !== null ? (
+          <View style={styles.scoreCell}>
+            <Text style={styles.label}>MULT</Text>
+            <Text style={styles.scoreValue} accessibilityLabel="mult">
+              {`×${Number(mult.toFixed(2))}`}
             </Text>
           </View>
         ) : null}

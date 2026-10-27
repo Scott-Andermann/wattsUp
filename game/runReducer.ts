@@ -1,18 +1,28 @@
 import { advanceShortfall, DEFAULT_CRACK_CONFIG, hasLatched } from "@/game/crackDetector";
 import {
   COOLDOWN_GRADE_PCT,
+  DRAFT_GRADE_PCT,
+  DRAFT_WINDOW_SEC,
   MAIN_ROOM_COUNT,
   WARMUP_GRADE_PCT,
   WARMUP_SEC,
+  roomKindAt,
 } from "@/game/runFormat";
+import { offerCards, roomScore } from "@/game/runCards";
 import { accruePoints, crackFloorWatts, roomCommand, roomDurationSec } from "@/game/runRooms";
-import type { RunAction, RunPhase, RunState, TrainerCommand } from "@/utilities/types";
+import type {
+  RunAction,
+  RunCardId,
+  RunPhase,
+  RunState,
+  TrainerCommand,
+} from "@/utilities/types";
 
 type RoomPhase = Extract<RunPhase, { kind: "room" }>;
 
 /**
- * A run: warmup, then MAIN_ROOM_COUNT rooms back to back to the finish, then a
- * cooldown that lasts until the rider taps Done. Pure and seeded, so a seed and a tick stream replay the same run.
+ * A run: warmup, then MAIN_ROOM_COUNT rooms to the finish with a draft window
+ * between each, then a cooldown that lasts until the rider taps Done. Pure and seeded, so a seed and a tick stream replay the same run.
  */
 export function initRunState(input: { seed: number; ftp: number }): RunState {
   return {
@@ -23,6 +33,7 @@ export function initRunState(input: { seed: number; ftp: number }): RunState {
     phase: { kind: "warmup", elapsedSec: 0 },
     elapsedSec: 0,
     pausedSec: 0,
+    cards: [],
     rooms: [],
     score: 0,
     scoreAtFinish: null,
@@ -36,6 +47,8 @@ export function runReducer(state: RunState, action: RunAction): RunState {
       return { ...state, paused: true };
     case "resume":
       return { ...state, paused: false };
+    case "pick":
+      return pick(state, action.card);
     case "end":
       return end(state);
     case "done":
@@ -55,6 +68,8 @@ export function trainerCommand(state: RunState): TrainerCommand {
       return { mode: "sim", gradePct: WARMUP_GRADE_PCT };
     case "room":
       return roomCommand(phase.roomKind, phase.elapsedSec, { ftp: state.ftp });
+    case "draft":
+      return { mode: "sim", gradePct: DRAFT_GRADE_PCT };
     case "cooldown":
       return { mode: "sim", gradePct: COOLDOWN_GRADE_PCT };
   }
@@ -68,16 +83,18 @@ export function phaseRemainingSec(state: RunState): number | null {
       return WARMUP_SEC - phase.elapsedSec;
     case "room":
       return roomDurationSec(phase.roomKind) - phase.elapsedSec;
+    case "draft":
+      return phase.remainingSec;
     case "cooldown":
       return null;
   }
 }
 
-function startRoom(index: number): RunPhase {
+function startRoom(state: RunState, index: number): RunPhase {
   return {
     kind: "room",
     index,
-    roomKind: "hold",
+    roomKind: roomKindAt(state.seed, index),
     elapsedSec: 0,
     basePoints: 0,
     shortfallSec: 0,
@@ -85,9 +102,33 @@ function startRoom(index: number): RunPhase {
   };
 }
 
+/** The window before room `nextIndex`; the first one, before room 2, is draft 0. */
+function startDraft(state: RunState, nextIndex: number): RunPhase {
+  return {
+    kind: "draft",
+    nextIndex,
+    offer: offerCards(state.seed, nextIndex - 2),
+    picked: null,
+    remainingSec: DRAFT_WINDOW_SEC,
+  };
+}
+
+function addCard(state: RunState, id: RunCardId): RunState {
+  return { ...state, cards: [...state.cards, { id, consumed: false }] };
+}
+
+/** One card per window, and only one that was offered. */
+function pick(state: RunState, card: RunCardId): RunState {
+  const { phase } = state;
+  if (phase.kind !== "draft" || phase.picked !== null || !phase.offer.includes(card)) {
+    return state;
+  }
+  return { ...addCard(state, card), phase: { ...phase, picked: card } };
+}
+
 /** Appends the room's result and adds its score to the run's. */
 function bankRoom(state: RunState, room: RoomPhase, cleared: boolean): RunState {
-  const score = Math.round(room.basePoints);
+  const score = roomScore({ basePoints: room.basePoints, kind: room.roomKind, cards: state.cards });
   return {
     ...state,
     rooms: [
@@ -116,9 +157,11 @@ function end(state: RunState): RunState {
   return { ...banked, phase: { kind: "cooldown" }, endCause: "rider-ended" };
 }
 
-/** After a room closes: the next room, or past the finish into cooldown. */
+/** After a room closes: a draft window, or past the finish into cooldown. */
 function afterRoom(state: RunState, closedIndex: number): RunState {
-  if (closedIndex < MAIN_ROOM_COUNT) return { ...state, phase: startRoom(closedIndex + 1) };
+  if (closedIndex < MAIN_ROOM_COUNT) {
+    return { ...state, phase: startDraft(state, closedIndex + 1) };
+  }
   return { ...state, scoreAtFinish: state.score, phase: { kind: "cooldown" } };
 }
 
@@ -139,7 +182,7 @@ function tick(state: RunState, watts: number, dtSec: number): RunState {
       if (step < remaining) {
         return { ...advanced, phase: { ...phase, elapsedSec: phase.elapsedSec + step } };
       }
-      return tick({ ...advanced, phase: startRoom(1) }, watts, dtSec - step);
+      return tick({ ...advanced, phase: startRoom(advanced, 1) }, watts, dtSec - step);
     }
 
     case "room": {
@@ -167,6 +210,21 @@ function tick(state: RunState, watts: number, dtSec: number): RunState {
       if (step < remaining && !latched) return { ...advanced, phase: room };
       const closed = bankRoom(advanced, room, !latched);
       return tick(afterRoom(closed, phase.index), watts, dtSec - step);
+    }
+
+    case "draft": {
+      const step = Math.min(dtSec, phase.remainingSec);
+      const advanced = { ...state, elapsedSec: state.elapsedSec + step };
+      if (step < phase.remainingSec) {
+        return { ...advanced, phase: { ...phase, remainingSec: phase.remainingSec - step } };
+      }
+      // Untapped: the first offered card is taken.
+      const drafted = phase.picked === null ? addCard(advanced, phase.offer[0]) : advanced;
+      return tick(
+        { ...drafted, phase: startRoom(drafted, phase.nextIndex) },
+        watts,
+        dtSec - step,
+      );
     }
 
     case "cooldown":
