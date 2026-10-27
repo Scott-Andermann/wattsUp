@@ -47,6 +47,19 @@ export function trainerCommand(state: RunState): TrainerCommand {
   }
 }
 
+/** Seconds left in the current phase; null in the cooldown, which runs until Done. */
+export function phaseRemainingSec(state: RunState): number | null {
+  const { phase } = state;
+  switch (phase.kind) {
+    case "warmup":
+      return WARMUP_SEC - phase.elapsedSec;
+    case "room":
+      return roomDurationSec(phase.roomKind) - phase.elapsedSec;
+    case "cooldown":
+      return null;
+  }
+}
+
 function startRoom(index: number): RunPhase {
   return { kind: "room", index, roomKind: "hold", elapsedSec: 0, basePoints: 0 };
 }

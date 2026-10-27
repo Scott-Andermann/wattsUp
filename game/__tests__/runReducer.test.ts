@@ -1,6 +1,11 @@
 import { COOLDOWN_GRADE_PCT, WARMUP_GRADE_PCT, WARMUP_SEC } from "@/game/runFormat";
 import { HOLD_BAND_PCT, HOLD_GRADE_PCT, HOLD_SEC } from "@/game/runRooms";
-import { initRunState, runReducer, trainerCommand } from "@/game/runReducer";
+import {
+  initRunState,
+  phaseRemainingSec,
+  runReducer,
+  trainerCommand,
+} from "@/game/runReducer";
 import { FTP, makeRunState, rideRun } from "@/game/testing/helpers";
 import type { RunState } from "@/utilities/types";
 
@@ -174,6 +179,22 @@ describe("purity", () => {
       return state;
     };
     expect(play()).toEqual(play());
+  });
+});
+
+describe("phaseRemainingSec", () => {
+  it("counts the warmup down from WARMUP_SEC", () => {
+    expect(phaseRemainingSec(makeRunState())).toBe(WARMUP_SEC);
+    expect(phaseRemainingSec(rideRun(makeRunState(), 0, 30))).toBe(150);
+  });
+
+  it("counts the room down from its duration", () => {
+    expect(phaseRemainingSec(atRoomStart())).toBe(HOLD_SEC);
+    expect(phaseRemainingSec(rideRun(atRoomStart(), 0, 40))).toBe(200);
+  });
+
+  it("is null in the cooldown, which lasts until Done", () => {
+    expect(phaseRemainingSec(rideRun(atRoomStart(), 0, HOLD_SEC))).toBeNull();
   });
 });
 
