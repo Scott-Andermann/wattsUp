@@ -2,6 +2,7 @@ import type { Device } from 'react-native-ble-plx';
 
 import {
   CONTROL_POINT_INDICATION_TIMEOUT_MS,
+  SupersededError,
   TrainerDevice,
 } from '../TrainerDevice';
 import { FTMS_OP } from '../ftmsControl';
@@ -141,6 +142,93 @@ describe('TrainerDevice desired simulation state', () => {
     await flush();
 
     expect(gradesWritten()).toEqual([0]);
+  });
+});
+
+/** Fire the manager's disconnect callback, as an unexpected link drop would. */
+function dropLink(): void {
+  const calls = mockManager.onDeviceDisconnected.mock.calls;
+  const listener = calls[calls.length - 1]?.[1] as (error: unknown) => void;
+  listener(null);
+}
+
+describe('TrainerDevice entering ERG', () => {
+  it('does not reassert the last grade when the link drops during ERG', async () => {
+    const trainer = new TrainerDevice();
+    await trainer.connect('trainer-1');
+    await trainer.setSimGrade(5);
+    expect(trainer.currentSimGradePct).toBe(5);
+
+    await trainer.setErgEnabled(true);
+    dropLink();
+    device.writes = [];
+    await trainer.connect('trainer-1');
+    await flush();
+
+    expect(gradesWritten()).toEqual([]);
+  });
+
+  it('supersedes a grade publish still waiting to be applied', async () => {
+    const trainer = new TrainerDevice();
+    await trainer.connect('trainer-1');
+    // Control is granted; the grade write is left unanswered.
+    device.onWrite = async (bytes) => {
+      if (bytes[0] !== FTMS_OP.setSimulationParameters) {
+        device.indicate(bytes[0] ?? 0, FTMS_RESULT.success);
+      }
+    };
+    const grade = trainer.setSimGrade(5);
+    const superseded = expect(grade).rejects.toBeInstanceOf(SupersededError);
+    await flush();
+
+    const erg = trainer.setErgEnabled(true);
+    await superseded;
+
+    await jest.advanceTimersByTimeAsync(CONTROL_POINT_INDICATION_TIMEOUT_MS);
+    await erg;
+  });
+
+  it('no longer reports a grade once ERG is holding', async () => {
+    const trainer = new TrainerDevice();
+    await trainer.connect('trainer-1');
+    await trainer.setSimGrade(5);
+
+    await trainer.setErgEnabled(true);
+
+    expect(trainer.currentSimGradePct).toBeNull();
+  });
+
+  it('keeps control: enabling ERG sends no stop/reset', async () => {
+    const trainer = new TrainerDevice();
+    await trainer.connect('trainer-1');
+    await trainer.setSimGrade(5);
+    device.writes = [];
+
+    await trainer.setErgEnabled(true);
+
+    const opCodes = device.writes.map((bytes) => bytes[0]);
+    expect(opCodes).not.toContain(FTMS_OP.reset);
+    expect(opCodes).toContain(FTMS_OP.setTargetPower);
+    for (const op of opCodes) {
+      expect([FTMS_OP.requestControl, FTMS_OP.setTargetPower]).toContain(op);
+    }
+  });
+
+  it('still releases ERG before applying a grade published after it', async () => {
+    const trainer = new TrainerDevice();
+    await trainer.connect('trainer-1');
+    await trainer.setErgEnabled(true);
+    device.writes = [];
+
+    await trainer.setSimGrade(3);
+
+    expect(trainer.isErgEnabled).toBe(false);
+    expect(device.writes.map((bytes) => bytes[0])).toEqual([
+      FTMS_OP.reset,
+      FTMS_OP.requestControl,
+      FTMS_OP.setSimulationParameters,
+    ]);
+    expect(trainer.currentSimGradePct).toBe(3);
   });
 });
 

@@ -244,8 +244,16 @@ export class TrainerDevice implements Trainer {
     }
 
     if (enabled) {
+      // ERG and simulation are mutually exclusive on the machine. Stop wanting
+      // a grade, or a reconnect mid-ERG would converge back onto it.
+      this.sim = setDesired(this.sim, null).state;
+      this.rejectSimWaiters(new SupersededError());
       await this.ensureControl();
       await this.writeTargetPower(this.targetWatts);
+      // Cleared after the ERG write lands, like `releaseSim`, so a sim write
+      // already in flight cannot re-record itself as held. No stopControl:
+      // that would drop the control ERG just took.
+      this.sim = simOnDisconnect(this.sim);
       this.ergEnabled = true;
       return;
     }
