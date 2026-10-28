@@ -1,13 +1,16 @@
 import { DEFAULT_CRACK_CONFIG } from "@/game/crackDetector";
 import {
+  ALL_IN_SCORE_MULT,
   CARD_POOL,
   CARD_TEXT,
   crackConfigFor,
   GLASS_LEGS_MULT,
+  isOneShot,
   KICK_SPRINT_XMULT,
   METRONOME_HOLD_MULT,
   MOUNTAIN_GOAT_CLIMB_MULT,
   offerCards,
+  ONE_SHOT_CARDS,
   PYRO_MULT_PER_MATCH,
   roomMult,
   type RoomCardsInput,
@@ -82,6 +85,7 @@ const room = (overrides: Partial<RoomCardsInput> = {}): RoomCardsInput => ({
   shortfallSec: 0,
   roomsClearedBefore: 0,
   matchesBurned: 0,
+  allIn: false,
   ...overrides,
 });
 
@@ -159,6 +163,15 @@ describe("roomScore", () => {
     const inert = owned("secondWind", "tailwind", "deepBreath", "allIn");
     expect(roomScore({ ...room({ cards: inert, shortfallSec: 2 }), basePoints: 240 })).toBe(240);
   });
+
+  it("doubles an All In room after every other mult", () => {
+    expect(ALL_IN_SCORE_MULT).toBe(2);
+    // Metronome + Steady on a clean Hold: (1 + 2) × 1.5 × 2.
+    const allIn = room({ cards: owned("metronome", "steady"), allIn: true });
+    expect(roomMult(allIn)).toBe(9);
+    expect(roomScore({ ...allIn, basePoints: 100 })).toBe(900);
+    expect(roomScore({ ...room({ allIn: true }), basePoints: 240 })).toBe(480);
+  });
 });
 
 describe("crackConfigFor", () => {
@@ -190,5 +203,12 @@ describe("roomMult", () => {
 
   it("is the whole mult, multiplicative cards included", () => {
     expect(roomMult(room({ kind: "sprint", cards: owned("kick", "steady") }))).toBe(2.25);
+  });
+});
+
+describe("ONE_SHOT_CARDS", () => {
+  it("is Tailwind, Deep Breath and All In", () => {
+    expect(ONE_SHOT_CARDS).toEqual(["tailwind", "deepBreath", "allIn"]);
+    expect(CARD_POOL.filter(isOneShot)).toEqual(["tailwind", "deepBreath", "allIn"]);
   });
 });

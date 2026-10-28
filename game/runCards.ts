@@ -6,8 +6,8 @@ import type { CrackConfig, RunCardId, RunRoomKind, RunState } from "@/utilities/
 /**
  * Cards: what a draft can offer, how drafted cards change a room's score, and
  * how they change the crack detector. Every copy applies: additive mults add,
- * multiplicative ones compound. Tailwind, Deep Breath and All In are offered
- * but inert until their rules land.
+ * multiplicative ones compound. One-shots never sit in `cards`; All In reaches
+ * the mult through the room it was drafted for.
  */
 
 /** Every card, in a fixed order the offer draw shuffles from. */
@@ -24,6 +24,22 @@ export const CARD_POOL: readonly RunCardId[] = [
   "allIn",
   "glassLegs",
 ];
+
+/**
+ * Cards that act once, on the next room or draft window, and are never held:
+ * a pick sets the run's pending flag instead of joining `cards`.
+ */
+export const ONE_SHOT_CARDS: readonly RunCardId[] = ["tailwind", "deepBreath", "allIn"];
+
+export function isOneShot(id: RunCardId): boolean {
+  return ONE_SHOT_CARDS.includes(id);
+}
+
+/** Seconds Deep Breath adds to the next draft window. */
+export const DEEP_BREATH_SEC = 30;
+
+/** All In: the room's score × this, after every other mult. */
+export const ALL_IN_SCORE_MULT = 2;
 
 /** Cards in one draft window's offer. */
 export const OFFER_SIZE = 3;
@@ -106,11 +122,14 @@ export interface RoomCardsInput {
   roomsClearedBefore: number;
   /** Whole matches of the run's peak burn. */
   matchesBurned: number;
+  /** The room took All In from the draft before it. */
+  allIn: boolean;
 }
 
 /**
  * The mult drafted cards give a room: (1 + every copy's additive mult) times
- * every copy's multiplicative mult, the latter in drafted order.
+ * every copy's multiplicative mult, the latter in drafted order, then
+ * ALL_IN_SCORE_MULT for an All In room.
  */
 export function roomMult(input: RoomCardsInput): number {
   const { kind, cards, shortfallSec } = input;
@@ -127,7 +146,7 @@ export function roomMult(input: RoomCardsInput): number {
     if (card.id === "kick" && kind === "sprint") mult *= KICK_SPRINT_XMULT;
     if (card.id === "steady" && shortfallSec === 0) mult *= STEADY_XMULT;
   }
-  return mult;
+  return input.allIn ? mult * ALL_IN_SCORE_MULT : mult;
 }
 
 /** A closed room's score: its base points times the cards' mult, rounded. */

@@ -13,6 +13,8 @@ import {
 } from "@/game/runFormat";
 import {
   crackConfigFor,
+  DEEP_BREATH_SEC,
+  isOneShot,
   offerCards,
   type RoomCardsInput,
   roomMult,
@@ -20,7 +22,7 @@ import {
 } from "@/game/runCards";
 import {
   accruePoints,
-  CLIMB_GRADE_PCT,
+  climbGradePct,
   climbParSpeedMps,
   crackFloorWatts,
   roomCommand,
@@ -54,6 +56,7 @@ export function initRunState(input: { seed: number; ftp: number; massKg: number 
     elapsedSec: 0,
     pausedSec: 0,
     cards: [],
+    pending: { tailwind: false, allIn: false, deepBreath: false },
     rooms: [],
     score: 0,
     scoreAtFinish: null,
@@ -86,7 +89,8 @@ export function runReducer(state: RunState, action: RunAction): RunState {
 /**
  * What the trainer should hold right now. In the last DRAFT_SKIP_LEAD_SEC of a
  * draft window it is already the next room's opening command, so the control
- * write leads the room rather than trailing it.
+ * write leads the room rather than trailing it. The lead counts the window's
+ * choice as taken, so a Tailwind or All In shows in it before the room opens.
  */
 export function trainerCommand(state: RunState): TrainerCommand {
   const { phase } = state;
@@ -95,10 +99,11 @@ export function trainerCommand(state: RunState): TrainerCommand {
       return { mode: "sim", gradePct: WARMUP_GRADE_PCT };
     case "room":
       return roomCommand(phase.roomKind, phase.elapsedSec, roomContext(state));
-    case "draft":
-      return phase.remainingSec <= DRAFT_SKIP_LEAD_SEC
-        ? roomCommand(roomKindAt(state.seed, phase.nextIndex), 0, roomContext(state))
-        : { mode: "sim", gradePct: DRAFT_GRADE_PCT };
+    case "draft": {
+      if (phase.remainingSec > DRAFT_SKIP_LEAD_SEC) return { mode: "sim", gradePct: DRAFT_GRADE_PCT };
+      const drafted = phase.locked ? state : takeCard(state, phase.picked ?? phase.offer[0]);
+      return roomCommand(roomKindAt(state.seed, phase.nextIndex), 0, nextRoomContext(drafted));
+    }
     case "cooldown":
       return { mode: "sim", gradePct: COOLDOWN_GRADE_PCT };
   }
@@ -119,8 +124,22 @@ export function phaseRemainingSec(state: RunState): number | null {
   }
 }
 
-function roomContext(state: RunState): RoomContext {
-  return { ftp: state.ftp, massKg: state.massKg };
+/** The current room's targets: its one-shots in a room, none outside one. */
+export function roomContext(state: RunState): RoomContext {
+  const { phase } = state;
+  const inRoom = phase.kind === "room";
+  return {
+    ftp: state.ftp,
+    massKg: state.massKg,
+    tailwind: inRoom && phase.tailwind,
+    allIn: inRoom && phase.allIn,
+  };
+}
+
+/** The next room's targets: the pending one-shots it will take. */
+function nextRoomContext(state: RunState): RoomContext {
+  const { tailwind, allIn } = state.pending;
+  return { ftp: state.ftp, massKg: state.massKg, tailwind, allIn };
 }
 
 /** What the drafted cards score `room` against, as the run stands. */
@@ -131,6 +150,7 @@ function cardsInput(state: RunState, room: RoomPhase): RoomCardsInput {
     shortfallSec: room.shortfallTotalSec,
     roomsClearedBefore: state.rooms.filter((r) => r.cleared).length,
     matchesBurned: toMatches(state.effort.peakBurnedJ, defaultBudgetConfig(state.ftp)),
+    allIn: room.allIn,
   };
 }
 
@@ -145,21 +165,29 @@ function burn(state: RunState, watts: number, dtSec: number): RunState {
 }
 
 /**
- * Room `index`, of the kind the seed draws for it. A Climb opens at par, as if
+ * Enters room `index`, of the kind the seed draws for it. It takes the pending
+ * Tailwind and All In, which last this room only. A Climb opens at par, as if
  * the rider rolled into it at a steady effort.
  */
-function startRoom(state: RunState, index: number): RunPhase {
+function enterRoom(state: RunState, index: number): RunState {
   const roomKind = roomKindAt(state.seed, index);
+  const ctx = nextRoomContext(state);
   return {
-    kind: "room",
-    index,
-    roomKind,
-    elapsedSec: 0,
-    basePoints: 0,
-    speedMps: roomKind === "climb" ? climbParSpeedMps(roomContext(state)) : 0,
-    shortfallSec: 0,
-    shortfallTotalSec: 0,
-    recent: [],
+    ...state,
+    pending: { ...state.pending, tailwind: false, allIn: false },
+    phase: {
+      kind: "room",
+      index,
+      roomKind,
+      elapsedSec: 0,
+      basePoints: 0,
+      speedMps: roomKind === "climb" ? climbParSpeedMps(ctx) : 0,
+      shortfallSec: 0,
+      shortfallTotalSec: 0,
+      recent: [],
+      tailwind: ctx.tailwind,
+      allIn: ctx.allIn,
+    },
   };
 }
 
@@ -176,22 +204,29 @@ function nextSpeedMps(state: RunState, room: RoomPhase, watts: number, dtSec: nu
   if (room.roomKind !== "climb") return room.speedMps;
   return advanceVirtualSpeed({
     watts,
-    gradePct: CLIMB_GRADE_PCT,
+    gradePct: climbGradePct(room),
     massKg: state.massKg,
     speedMps: room.speedMps,
     dt: dtSec,
   });
 }
 
-/** The window before room `nextIndex`; the first one, before room 2, is draft 0. */
-function startDraft(state: RunState, nextIndex: number): RunPhase {
+/**
+ * Enters the window before room `nextIndex`; the first one, before room 2, is
+ * draft 0. A pending Deep Breath lengthens it and is spent.
+ */
+function enterDraft(state: RunState, nextIndex: number): RunState {
   return {
-    kind: "draft",
-    nextIndex,
-    offer: offerCards(state.seed, nextIndex - 2, unusedSecondWindAt(state) !== -1),
-    picked: null,
-    locked: false,
-    remainingSec: DRAFT_WINDOW_SEC,
+    ...state,
+    pending: { ...state.pending, deepBreath: false },
+    phase: {
+      kind: "draft",
+      nextIndex,
+      offer: offerCards(state.seed, nextIndex - 2, unusedSecondWindAt(state) !== -1),
+      picked: null,
+      locked: false,
+      remainingSec: DRAFT_WINDOW_SEC + (state.pending.deepBreath ? DEEP_BREATH_SEC : 0),
+    },
   };
 }
 
@@ -208,7 +243,9 @@ function consumeSecondWind(state: RunState, at: number): RunState {
   };
 }
 
-function addCard(state: RunState, id: RunCardId): RunState {
+/** A drafted card: a one-shot goes pending, any other joins the held cards. */
+function takeCard(state: RunState, id: RunCardId): RunState {
+  if (isOneShot(id)) return { ...state, pending: { ...state.pending, [id]: true } };
   return { ...state, cards: [...state.cards, { id, consumed: false }] };
 }
 
@@ -228,7 +265,7 @@ function ready(state: RunState): RunState {
     return state;
   }
   return {
-    ...addCard(state, phase.picked),
+    ...takeCard(state, phase.picked),
     phase: { ...phase, locked: true, remainingSec: Math.min(phase.remainingSec, DRAFT_SKIP_LEAD_SEC) },
   };
 }
@@ -267,7 +304,7 @@ function end(state: RunState): RunState {
 /** After a room closes: a draft window, or past the finish into cooldown. */
 function afterRoom(state: RunState, closedIndex: number): RunState {
   if (closedIndex < MAIN_ROOM_COUNT) {
-    return { ...state, phase: startDraft(state, closedIndex + 1) };
+    return enterDraft(state, closedIndex + 1);
   }
   return { ...state, scoreAtFinish: state.score, phase: { kind: "cooldown" } };
 }
@@ -289,7 +326,7 @@ function tick(state: RunState, watts: number, dtSec: number): RunState {
       if (step < remaining) {
         return { ...advanced, phase: { ...phase, elapsedSec: phase.elapsedSec + step } };
       }
-      return tick({ ...advanced, phase: startRoom(advanced, 1) }, watts, dtSec - step);
+      return tick(enterRoom(advanced, 1), watts, dtSec - step);
     }
 
     case "room": {
@@ -338,12 +375,8 @@ function tick(state: RunState, watts: number, dtSec: number): RunState {
         return { ...advanced, phase: { ...phase, remainingSec: phase.remainingSec - step } };
       }
       // Ready already committed; otherwise commit the latest choice, defaulting to the first offer.
-      const drafted = phase.locked ? advanced : addCard(advanced, phase.picked ?? phase.offer[0]);
-      return tick(
-        { ...drafted, phase: startRoom(drafted, phase.nextIndex) },
-        watts,
-        dtSec - step,
-      );
+      const drafted = phase.locked ? advanced : takeCard(advanced, phase.picked ?? phase.offer[0]);
+      return tick(enterRoom(drafted, phase.nextIndex), watts, dtSec - step);
     }
 
     case "cooldown":

@@ -5,7 +5,7 @@ import { Alert, type AlertButton } from "react-native";
 
 import RunRideScreen from "@/app/runRide";
 import { DEFAULT_CRACK_CONFIG } from "@/game/crackDetector";
-import { CARD_TEXT, offerCards } from "@/game/runCards";
+import { CARD_TEXT, isOneShot, offerCards } from "@/game/runCards";
 import {
   COOLDOWN_GRADE_PCT,
   DRAFT_GRADE_PCT,
@@ -21,6 +21,7 @@ import { RUN_NAME, RUN_SIGNATURE } from "@/game/runCommit";
 import type {
   ConnectionStatus,
   RideCommit,
+  RunCardId,
   SensorTick,
   StoredRideOutcome,
 } from "@/utilities/types";
@@ -171,19 +172,24 @@ const runOutcome = (score: number): StoredRideOutcome => ({
 /**
  * The session seeds off the wall clock. Start at a time whose seed draws Hold,
  * Climb, Hold, ... and whose untapped drafts never auto-pick a card that
- * changes crack timing, so at 0 W every room cracks out LATCHED_ROOM_SEC after
- * it opens, nor Mountain Goat, the one score card a 0 W Climb would feel.
+ * changes crack timing or a room's or window's shape, so at 0 W every room
+ * cracks out LATCHED_ROOM_SEC after it opens, nor Mountain Goat, the one score
+ * card a 0 W Climb would feel. The first window's second card is one the hand
+ * keeps, not a one-shot.
  */
 const HOLD_FIRST_PLAIN_CRACK_MS = (() => {
-  const changesZeroWattRun = (id: string) =>
-    id === "secondWind" || id === "glassLegs" || id === "mountainGoat";
+  const changesZeroWattRun = (id: RunCardId) =>
+    id === "secondWind" || id === "glassLegs" || id === "mountainGoat" || isOneShot(id);
   const autoPicks = (seed: number) =>
     Array.from({ length: MAIN_ROOM_COUNT - 1 }, (_, i) => offerCards(seed, i, false)[0]);
   const holdClimb = (seed: number) =>
     Array.from({ length: MAIN_ROOM_COUNT }, (_, i) => roomKindAt(seed, i + 1)).every(
       (kind, i) => kind === (i % 2 === 0 ? "hold" : "climb"),
     );
-  const fits = (seed: number) => holdClimb(seed) && !autoPicks(seed).some(changesZeroWattRun);
+  const fits = (seed: number) =>
+    holdClimb(seed) &&
+    !autoPicks(seed).some(changesZeroWattRun) &&
+    !isOneShot(offerCards(seed, 0, false)[1]);
   let now = 0;
   while (!fits(now % 2 ** 31)) now++;
   return now;
@@ -191,13 +197,14 @@ const HOLD_FIRST_PLAIN_CRACK_MS = (() => {
 
 /**
  * A time whose seed draws a Hold, then a Grind, and whose first untapped draft
- * auto-picks a card that leaves crack timing alone.
+ * auto-picks a card that leaves crack timing and the Grind alone.
  */
 const GRIND_SECOND_MS = (() => {
   const fits = (seed: number) =>
     roomKindAt(seed, 1) === "hold" &&
     roomKindAt(seed, 2) === "grind" &&
-    !["secondWind", "glassLegs"].includes(offerCards(seed, 0, false)[0]);
+    !["secondWind", "glassLegs"].includes(offerCards(seed, 0, false)[0]) &&
+    !isOneShot(offerCards(seed, 0, false)[0]);
   let now = 0;
   while (!fits(now % 2 ** 31)) now++;
   return now;

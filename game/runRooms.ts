@@ -33,10 +33,30 @@ export const SPRINT_GRADE_PCT = 1;
 /** A Sprint scores its best average over this many seconds. */
 export const SPRINT_PEAK_WINDOW_SEC = 5;
 
+/** All In: every target, floor, band and ERG watt value, and the Climb grade, × this. */
+export const ALL_IN_TARGET_SCALE = 1.1;
+/** Tailwind: every sim grade drops by this many percent. */
+export const TAILWIND_GRADE_DROP_PCT = 1;
+/** Tailwind: an ERG target × this. */
+export const TAILWIND_ERG_SCALE = 0.95;
+
 export interface RoomContext {
   ftp: number;
   /** Rider plus bike. */
   massKg: number;
+  /** One-shots this room took from the draft before it. */
+  tailwind: boolean;
+  allIn: boolean;
+}
+
+/** What All In does to a room's targets: × ALL_IN_TARGET_SCALE, else × 1. */
+function targetScale(ctx: Pick<RoomContext, "allIn">): number {
+  return ctx.allIn ? ALL_IN_TARGET_SCALE : 1;
+}
+
+/** A sim grade as the rider rides it: Tailwind takes TAILWIND_GRADE_DROP_PCT off. */
+function riddenGrade(gradePct: number, ctx: Pick<RoomContext, "tailwind">): number {
+  return ctx.tailwind ? gradePct - TAILWIND_GRADE_DROP_PCT : gradePct;
 }
 
 export function roomDurationSec(kind: RunRoomKind): number {
@@ -59,29 +79,43 @@ export function roomCommand(
 ): TrainerCommand {
   switch (kind) {
     case "hold":
-      return { mode: "sim", gradePct: HOLD_GRADE_PCT };
+      return { mode: "sim", gradePct: riddenGrade(HOLD_GRADE_PCT, ctx) };
     case "climb":
-      return { mode: "sim", gradePct: CLIMB_GRADE_PCT };
+      return { mode: "sim", gradePct: climbGradePct(ctx) };
     case "grind":
       return { mode: "erg", watts: grindWatts(ctx) };
     case "sprint":
-      return { mode: "sim", gradePct: SPRINT_GRADE_PCT };
+      return { mode: "sim", gradePct: riddenGrade(SPRINT_GRADE_PCT, ctx) };
   }
 }
 
 /** [low, high] watts of the Hold band. */
-export function holdBandWatts(ctx: Pick<RoomContext, "ftp">): [number, number] {
-  return [ctx.ftp * HOLD_BAND_PCT[0], ctx.ftp * HOLD_BAND_PCT[1]];
+export function holdBandWatts(ctx: Pick<RoomContext, "ftp" | "allIn">): [number, number] {
+  const scale = targetScale(ctx);
+  return [ctx.ftp * HOLD_BAND_PCT[0] * scale, ctx.ftp * HOLD_BAND_PCT[1] * scale];
 }
 
 /** The ERG target a Grind holds. */
-export function grindWatts(ctx: Pick<RoomContext, "ftp">): number {
-  return ctx.ftp * GRIND_PCT;
+export function grindWatts(ctx: Pick<RoomContext, "ftp" | "allIn" | "tailwind">): number {
+  return ctx.ftp * GRIND_PCT * targetScale(ctx) * (ctx.tailwind ? TAILWIND_ERG_SCALE : 1);
 }
 
-/** The speed CLIMB_PAR_PCT of FTP holds up the climb, for this rider's mass. */
-export function climbParSpeedMps(ctx: RoomContext): number {
-  return steadySpeedMps(ctx.ftp * CLIMB_PAR_PCT, CLIMB_GRADE_PCT, ctx.massKg);
+/** The grade a Climb's road is ridden at: scaled by All In, lowered by Tailwind. */
+export function climbGradePct(ctx: Pick<RoomContext, "allIn" | "tailwind">): number {
+  return riddenGrade(CLIMB_GRADE_PCT * targetScale(ctx), ctx);
+}
+
+/** Watts that hold par up a Climb: CLIMB_PAR_PCT of FTP, scaled by All In. */
+export function climbParWatts(ctx: Pick<RoomContext, "ftp" | "allIn">): number {
+  return ctx.ftp * CLIMB_PAR_PCT * targetScale(ctx);
+}
+
+/**
+ * The speed par watts hold up the climb, for this rider's mass. Taken on the
+ * grade before Tailwind lowers it, so a Tailwind climb beats par and pays out.
+ */
+export function climbParSpeedMps(ctx: Pick<RoomContext, "ftp" | "massKg" | "allIn">): number {
+  return steadySpeedMps(climbParWatts(ctx), CLIMB_GRADE_PCT * targetScale(ctx), ctx.massKg);
 }
 
 /**
@@ -99,7 +133,7 @@ export function crackFloorWatts(
     case "hold":
       return holdBandWatts(ctx)[0];
     case "climb":
-      return ctx.ftp * CLIMB_FLOOR_PCT;
+      return ctx.ftp * CLIMB_FLOOR_PCT * targetScale(ctx);
     case "grind":
       return elapsedSec < ERG_SETTLE_SEC ? null : grindWatts(ctx);
     case "sprint":
