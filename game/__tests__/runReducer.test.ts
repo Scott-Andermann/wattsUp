@@ -228,10 +228,11 @@ describe("score cards in the fold", () => {
       ...rideRun(makeRunState({ seed }), IN_BAND, WARMUP_SEC + CLIMB_SEC),
       cards: [{ id: "metronome" as const, consumed: false }],
     };
-    const picked = runReducer(start, { type: "pick", card: "metronome" });
+    const picked = runReducer(runReducer(start, { type: "pick", card: "metronome" }), { type: "ready" });
     expect(picked.cards.map((c) => c.id)).toEqual(["metronome", "metronome"]);
 
-    const state = rideRun(picked, IN_BAND, DRAFT_WINDOW_SEC + HOLD_SEC);
+    const left = phaseRemainingSec(picked)!;
+    const state = rideRun(picked, IN_BAND, left + HOLD_SEC);
     expect(state.rooms[1]).toMatchObject({ kind: "hold", basePoints: 240, score: 1200 });
   });
 });
@@ -707,8 +708,10 @@ describe("main run", () => {
       state = rideRun(state, IN_BAND, HOLD_SEC - 40 * i);
       state = rideRun(state, BELOW_BAND, 40 * i);
       if (state.phase.kind === "draft") {
-        // Pass on Metronome and Glass Legs, the cards that score.
-        const inert = state.phase.offer.find((id) => id !== "metronome" && id !== "glassLegs")!;
+        // Pass on the cards that would score these Holds. Steady counts: 200 W is
+        // under the band but over the crack floor, so the Holds have no shortfall.
+        const scoresHere: RunCardId[] = ["metronome", "glassLegs", "snowball", "steady"];
+        const inert = state.phase.offer.find((id) => !scoresHere.includes(id))!;
         state = rideRun(runReducer(state, { type: "pick", card: inert }), 0, DRAFT_WINDOW_SEC);
       }
     }
