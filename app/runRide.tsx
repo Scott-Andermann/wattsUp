@@ -174,10 +174,15 @@ export default function RunRideScreen() {
   // target first, since enabling it writes whatever target the trainer holds,
   // and is enabled only on the way in: a grade releases it, as a dropped link does.
   // The run's targets are not the rider's, so they are not remembered for workouts.
+  // ERG counts as on only once the trainer takes it, so a rejection is retried
+  // with the next target. Every pass bumps `writeSeq`; an enable whose target
+  // resolves after a newer pass is dropped, so ERG never lands after a later grade.
   const { mode } = command;
   const value = command.mode === "erg" ? command.watts : command.gradePct;
   const ergOn = useRef(false);
+  const writeSeq = useRef(0);
   useEffect(() => {
+    const seq = ++writeSeq.current;
     if (!connected) {
       ergOn.current = false;
       return;
@@ -189,10 +194,11 @@ export default function RunRideScreen() {
       return;
     }
     const enable = !ergOn.current;
-    ergOn.current = true;
     void (async () => {
       await setTargetWatts(value, { persist: false });
-      if (enable) await setErgEnabled(true);
+      if (!enable || seq !== writeSeq.current) return;
+      const accepted = await setErgEnabled(true);
+      if (accepted && seq === writeSeq.current) ergOn.current = true;
     })();
   }, [connected, ended, mode, value, setSimGrade, setTargetWatts, setErgEnabled]);
 

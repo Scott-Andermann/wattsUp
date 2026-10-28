@@ -75,8 +75,10 @@ const mockSetSimGrade = jest.fn(async (gradePct: number) => {
 const mockSetTargetWatts = jest.fn(async (watts: number, _opts?: { persist?: boolean }) => {
   mockWrites.push(`target ${watts}`);
 });
+/** Resolves whether the trainer took it, as useTrainer's does. */
 const mockSetErgEnabled = jest.fn(async (enabled: boolean) => {
   mockWrites.push(`erg ${enabled}`);
+  return true;
 });
 const mockReleaseSim = jest.fn().mockResolvedValue(undefined);
 const mockReleaseErg = jest.fn().mockResolvedValue(undefined);
@@ -359,6 +361,55 @@ describe("run ride screen", () => {
     await advance(1);
     expect(screen.getByText("Draft")).toBeTruthy();
     expect(mockWrites).toEqual(["target 250", "erg true", `grade ${DRAFT_GRADE_PCT}`]);
+  });
+
+  it("never enables ERG after a grade written while its target was still in flight", async () => {
+    jest.setSystemTime(GRIND_SECOND_MS);
+    const alert = jest.spyOn(Alert, "alert");
+    const { view } = renderScreen();
+    await view;
+    await advance(TO_GRIND_SEC - DRAFT_SKIP_LEAD_SEC - 1);
+    mockWrites.length = 0;
+    let landTarget!: () => void;
+    mockSetTargetWatts.mockImplementationOnce(async (watts: number) => {
+      mockWrites.push(`target ${watts}`);
+      await new Promise<void>((resolve) => {
+        landTarget = resolve;
+      });
+    });
+
+    // The Grind's lead writes its target; End goes to cooldown before it lands.
+    await advance(1);
+    await fireEvent.press(screen.getByLabelText("End run"));
+    const buttons = alert.mock.calls[0][2] as AlertButton[];
+    await act(async () => {
+      buttons.find((b) => b.text === "End run")?.onPress?.();
+    });
+    await act(async () => {
+      landTarget();
+    });
+
+    expect(mockWrites).toEqual(["target 250", `grade ${COOLDOWN_GRADE_PCT}`]);
+    alert.mockRestore();
+  });
+
+  it("retries ERG on the next target when the trainer rejected it", async () => {
+    const { view } = renderScreen();
+    await view;
+    await advance(WARMUP_SEC + TO_RAMP_SEC - DRAFT_SKIP_LEAD_SEC - 1);
+    mockSetErgEnabled.mockImplementationOnce(async (enabled: boolean) => {
+      mockWrites.push(`erg ${enabled}`);
+      return false;
+    });
+    mockWrites.length = 0;
+    await advance(1);
+    expect(mockWrites).toEqual(["target 225", "erg true"]);
+
+    await advance(DRAFT_SKIP_LEAD_SEC + RAMP_STEP_SEC - 1);
+    mockWrites.length = 0;
+    await advance(1);
+
+    expect(mockWrites).toEqual(["target 237.5", "erg true"]);
   });
 
   it("reasserts ERG after a reconnect mid-Grind", async () => {

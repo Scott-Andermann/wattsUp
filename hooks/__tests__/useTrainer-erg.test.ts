@@ -63,4 +63,21 @@ describe('useTrainer ERG control', () => {
     expect(trainer.setTargetWatts).toHaveBeenLastCalledWith(640);
     expect(await loadLastErgTarget()).toBe(210);
   });
+
+  it('reports whether the trainer took ERG', async () => {
+    const { result } = await renderHook(() => useTrainer());
+
+    let accepted: boolean | undefined;
+    await act(async () => {
+      accepted = await result.current.setErgEnabled(true);
+    });
+    expect(accepted).toBe(true);
+
+    (trainer.setErgEnabled as jest.Mock).mockRejectedValueOnce(new Error('rejected'));
+    await act(async () => {
+      accepted = await result.current.setErgEnabled(true);
+    });
+    expect(accepted).toBe(false);
+    expect(result.current.ergError).toBe('rejected');
+  });
 });

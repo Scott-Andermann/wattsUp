@@ -128,17 +128,20 @@ export function useTrainer() {
     }
   }, []);
 
+  /** Resolves true when the trainer took the change. */
   const setErgEnabled = useCallback(
-    async (enabled: boolean) => {
+    async (enabled: boolean): Promise<boolean> => {
       try {
         await SensorRegistry.getTrainer().setErgEnabled(enabled);
         setErgEnabledState(enabled);
         setErgError(null);
+        return true;
       } catch (e) {
         setErgEnabledState(false);
         setErgError(
           e instanceof Error ? e.message : 'ERG control rejected by trainer',
         );
+        return false;
       }
     },
     [],
