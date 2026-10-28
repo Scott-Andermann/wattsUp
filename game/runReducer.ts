@@ -49,8 +49,18 @@ type RoomPhase = Extract<RunPhase, { kind: "room" }>;
  * End, then a cooldown that lasts until the rider taps Done. Pure and seeded,
  * so a seed and a tick stream replay the same run.
  */
-export function initRunState(input: { seed: number; ftp: number; massKg: number }): RunState {
-  return {
+export function initRunState(input: {
+  seed: number;
+  ftp: number;
+  massKg: number;
+  /**
+   * Dev harness only. Each is taken as a drafted card is: duplicates are kept,
+   * a one-shot goes pending for the first room or window, and any Second Wind
+   * beyond the first is dropped.
+   */
+  startingCards?: RunCardId[];
+}): RunState {
+  const fresh: RunState = {
     seed: input.seed,
     ftp: input.ftp,
     massKg: input.massKg,
@@ -67,6 +77,10 @@ export function initRunState(input: { seed: number; ftp: number; massKg: number 
     endCause: null,
     effort: initBudget(),
   };
+  return (input.startingCards ?? []).reduce(
+    (state, id) => (id === "secondWind" && unusedSecondWindAt(state) !== -1 ? state : takeCard(state, id)),
+    fresh,
+  );
 }
 
 export function runReducer(state: RunState, action: RunAction): RunState {

@@ -168,6 +168,33 @@ describe("initRunState", () => {
       effort: { burnedJ: 0, peakBurnedJ: 0 },
     });
   });
+
+  it("holds starting cards, duplicates kept, and drops any Second Wind beyond the first", () => {
+    const state = initRunState({
+      seed: 7,
+      ftp: FTP,
+      massKg: MASS_KG,
+      startingCards: ["metronome", "secondWind", "metronome", "secondWind"],
+    });
+
+    expect(state.cards).toEqual([
+      { id: "metronome", consumed: false },
+      { id: "secondWind", consumed: false },
+      { id: "metronome", consumed: false },
+    ]);
+  });
+
+  it("sets starting one-shots pending, as a drafted one-shot is, for the first room and window", () => {
+    const state = initRunState({
+      seed: 7,
+      ftp: FTP,
+      massKg: MASS_KG,
+      startingCards: ["tailwind", "deepBreath", "allIn"],
+    });
+
+    expect(state.cards).toEqual([]);
+    expect(state.pending).toEqual({ tailwind: true, allIn: true, deepBreath: true });
+  });
 });
 
 describe("burn", () => {
