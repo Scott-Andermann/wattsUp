@@ -1,4 +1,4 @@
-import { CLIMB_PAR_PCT, grindWatts, holdBandWatts } from "@/game/runRooms";
+import { CLIMB_PAR_PCT, grindWatts, holdBandWatts, rampWatts } from "@/game/runRooms";
 import { initRunState, runReducer } from "@/game/runReducer";
 import type { RunState } from "@/utilities/types";
 
@@ -25,6 +25,8 @@ export function competentRunWatts(state: RunState): number {
         return state.ftp * CLIMB_PAR_PCT;
       case "grind":
         return grindWatts({ ftp: state.ftp });
+      case "ramp":
+        return rampWatts(phase.elapsedSec, { ftp: state.ftp });
       case "sprint":
         return state.ftp * SPRINT_FTP_MULT;
     }

@@ -82,6 +82,10 @@ describe("useRunSession", () => {
   });
 
   it("picks a card from the draft window's offer, then Ready cuts the window to its lead", async () => {
+    // A clock whose seed opens on a Hold, which cracks out on the default latch.
+    let now = 1_000_000;
+    while (roomKindAt(now % 2 ** 31, 1) !== "hold") now++;
+    jest.setSystemTime(now);
     const { result } = await renderHook(() => useRunSession(tick(150), OPTS));
     // The sample goes stale to 0 W, so room 1 cracks out into the first window.
     for (let s = 0; s < WARMUP_SEC + DEFAULT_CRACK_CONFIG.sustainedSec; s += 30) {

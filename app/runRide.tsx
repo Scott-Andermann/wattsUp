@@ -37,6 +37,8 @@ function roomName(kind: RunRoomKind): string {
       return "Sprint";
     case "grind":
       return "Grind";
+    case "ramp":
+      return "Ramp";
   }
 }
 

@@ -1,6 +1,7 @@
 import { estimateCapacity } from "@/game/capacity";
 import { offerCards } from "@/game/runCards";
 import { DRAFT_WINDOW_SEC, MAIN_ROOM_COUNT, roomBlock, WARMUP_SEC } from "@/game/runFormat";
+import { simulateRun } from "@/game/runHarness";
 import { HOLD_SEC } from "@/game/runRooms";
 import { runReducer } from "@/game/runReducer";
 import {
@@ -11,7 +12,7 @@ import {
   buildRunCommit,
   isNewBest,
 } from "@/game/runCommit";
-import { makeRunState, rideRun, seedWhere } from "@/game/testing/helpers";
+import { FTP, MASS_KG, makeRunState, rideRun, seedWhere } from "@/game/testing/helpers";
 import type { RideOutcome, RunResult, RunState, StoredRideOutcome } from "@/utilities/types";
 
 const options = { rideId: "run-1", endedAtMs: 600_000, ftpAtRide: 250, distanceM: 9000 };
@@ -19,19 +20,22 @@ const options = { rideId: "run-1", endedAtMs: 600_000, ftpAtRide: 250, distanceM
 /** Inside the Hold band at FTP 250. */
 const IN_BAND = 230;
 
-/** The whole main run ridden in band, every draft window left to auto-pick, then Done. */
+/** The whole main run ridden by the harness's competent rider, every draft window left to auto-pick, then Done. */
 function completedRun(): RunState {
-  const mainRunSec = MAIN_ROOM_COUNT * HOLD_SEC + (MAIN_ROOM_COUNT - 1) * DRAFT_WINDOW_SEC;
-  const atFinish = rideRun(makeRunState({ seed: 77 }), IN_BAND, WARMUP_SEC + mainRunSec);
+  const atFinish = simulateRun({ seed: 77, ftp: FTP, massKg: MASS_KG });
   return runReducer(atFinish, { type: "done" });
 }
 
-/** A main run of 240 s rooms only, no Sprint. */
-const NO_SPRINT_SEED = seedWhere((s) => !roomBlock(s, 0).includes("sprint"));
+/** A main run that opens on three 240 s sim rooms, Holds and Climbs, which 230 W clears. */
+const LONG_OPENING_SEED = seedWhere((s) =>
+  roomBlock(s, 0)
+    .slice(0, 3)
+    .every((kind) => kind === "hold" || kind === "climb"),
+);
 
 /** Two rooms and their draft windows ridden, End mid-room 3, then Done. */
 function endedEarly(): RunState {
-  const mid = rideRun(makeRunState({ seed: NO_SPRINT_SEED }), IN_BAND, WARMUP_SEC + 2 * (HOLD_SEC + DRAFT_WINDOW_SEC) + 60);
+  const mid = rideRun(makeRunState({ seed: LONG_OPENING_SEED }), IN_BAND, WARMUP_SEC + 2 * (HOLD_SEC + DRAFT_WINDOW_SEC) + 60);
   return runReducer(runReducer(mid, { type: "end" }), { type: "done" });
 }
 
@@ -58,14 +62,14 @@ describe("buildRunCommit", () => {
     const state = endedEarly();
     const result = buildRunCommit(state, options).runResult;
     expect(result).toEqual<RunResult>({
-      seed: NO_SPRINT_SEED,
+      seed: LONG_OPENING_SEED,
       score: state.score,
       scoreAtFinish: null,
       roomsRidden: 3,
       roomsCleared: 2,
       endCause: "rider-ended",
       // Both windows ran out untapped, so each took its first offered card.
-      cards: [offerCards(NO_SPRINT_SEED, 0, false)[0], offerCards(NO_SPRINT_SEED, 1, false)[0]],
+      cards: [offerCards(LONG_OPENING_SEED, 0, false)[0], offerCards(LONG_OPENING_SEED, 1, false)[0]],
       rooms: state.rooms,
     });
     expect(result?.rooms.map((r) => r.score)).toEqual(state.rooms.map((r) => r.score));

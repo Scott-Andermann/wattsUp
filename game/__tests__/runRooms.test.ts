@@ -14,6 +14,12 @@ import {
   HOLD_GRADE_PCT,
   HOLD_SEC,
   holdBandWatts,
+  RAMP_CAP_PCT,
+  RAMP_POINTS_PER_STEP,
+  RAMP_START_PCT,
+  RAMP_STEP_PCT,
+  RAMP_STEP_SEC,
+  rampStepsSurvived,
   roomCommand,
   roomDurationSec,
   SPRINT_GRADE_PCT,
@@ -207,5 +213,57 @@ describe("Grind room", () => {
 
   it("pays only the settled part of a sample that straddles the settle", () => {
     expect(accruePoints("grind", 2.5, 250, 1, SPEED, ctx)).toBe(0.5);
+  });
+});
+describe("Ramp room", () => {
+  it("pins the tuning constants", () => {
+    expect(RAMP_START_PCT).toBe(0.9);
+    expect(RAMP_STEP_PCT).toBe(0.05);
+    expect(RAMP_CAP_PCT).toBe(1.2);
+    expect(RAMP_STEP_SEC).toBe(30);
+    expect(RAMP_POINTS_PER_STEP).toBe(30);
+  });
+
+  it("lasts seven steps, 0.90 to 1.20 of FTP, 210 s", () => {
+    expect(roomDurationSec("ramp")).toBe(210);
+    expect(roomDurationSec("ramp")).toBe(7 * RAMP_STEP_SEC);
+  });
+
+  it("holds ERG from 90 % FTP, rising 5 % each step to 120 %", () => {
+    expect(roomCommand("ramp", 0, ctx)).toEqual({ mode: "erg", watts: 225 });
+    expect(roomCommand("ramp", 29, ctx)).toEqual({ mode: "erg", watts: 225 });
+    expect(roomCommand("ramp", 30, ctx)).toEqual({ mode: "erg", watts: 237.5 });
+    expect(roomCommand("ramp", 180, ctx)).toEqual({ mode: "erg", watts: FTP * RAMP_CAP_PCT });
+    expect(roomCommand("ramp", 209, ctx)).toEqual({ mode: "erg", watts: 300 });
+  });
+
+  it("counts a step survived each time one is completed", () => {
+    expect(rampStepsSurvived(0)).toBe(0);
+    expect(rampStepsSurvived(29)).toBe(0);
+    expect(rampStepsSurvived(30)).toBe(1);
+    expect(rampStepsSurvived(59)).toBe(1);
+    expect(rampStepsSurvived(60)).toBe(2);
+    expect(rampStepsSurvived(210)).toBe(7);
+  });
+
+  it("has no crack floor while the trainer settles, then floors at the current step", () => {
+    expect(crackFloorWatts("ramp", 0, ctx)).toBeNull();
+    expect(crackFloorWatts("ramp", 2.9, ctx)).toBeNull();
+    expect(crackFloorWatts("ramp", ERG_SETTLE_SEC, ctx)).toBe(225);
+    expect(crackFloorWatts("ramp", 30, ctx)).toBe(237.5);
+    expect(crackFloorWatts("ramp", 185, ctx)).toBe(300);
+  });
+
+  it("pays RAMP_POINTS_PER_STEP as each step is completed, and nothing between", () => {
+    expect(accruePoints("ramp", 0, 225, 1, SPEED, ctx)).toBe(0);
+    expect(accruePoints("ramp", 29, 225, 1, SPEED, ctx)).toBe(30);
+    expect(accruePoints("ramp", 30, 237.5, 1, SPEED, ctx)).toBe(0);
+    expect(accruePoints("ramp", 29.5, 225, 1, SPEED, ctx)).toBe(RAMP_POINTS_PER_STEP);
+  });
+
+  it("pays 210 for the whole ramp, ridden second by second", () => {
+    let points = 0;
+    for (let t = 0; t < 210; t++) points += accruePoints("ramp", t, 300, 1, SPEED, ctx);
+    expect(points).toBe(7 * RAMP_POINTS_PER_STEP);
   });
 });
