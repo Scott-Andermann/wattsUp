@@ -53,6 +53,26 @@ function foldUntilPhaseChanges(state: RunState, watts: (s: RunState) => number):
   return next;
 }
 
+/** The harness's start-room choices: the first room, the boss, the first past the finish, the second endless boss. */
+export const DEV_START_ROOMS = [1, 6, 7, 13] as const;
+
+/**
+ * Fold competent-rider ticks, every draft window run out to its auto-pick,
+ * until room `roomIndex` has just started. Each phase is a skip, at most one
+ * per room and window on the way, so a run that cannot get there (an endless
+ * crack) stops where it ended up.
+ */
+export function fastForwardToRoom(state: RunState, roomIndex: number): RunState {
+  let next = state;
+  for (let i = 0; i < 2 * roomIndex; i++) {
+    if (next.phase.kind === "room" && next.phase.index === roomIndex) break;
+    const skipped = skipPhase(next);
+    if (skipped === next) break;
+    next = skipped;
+  }
+  return next;
+}
+
 /** Fold competent-rider ticks until the phase kind or room index changes. */
 export function skipPhase(state: RunState): RunState {
   return foldUntilPhaseChanges(state, competentRunWatts);

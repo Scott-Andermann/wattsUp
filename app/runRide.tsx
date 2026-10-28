@@ -13,7 +13,7 @@ import { RunResults } from "@/components/run/RunResults";
 import { HUD, HUD_MONO } from "@/constants/hud";
 import { totalMassKg } from "@/game/coursePhysics";
 import { DEFAULT_FTP } from "@/game/defaultWorkout";
-import { crackConfigFor } from "@/game/runCards";
+import { CARD_POOL, crackConfigFor } from "@/game/runCards";
 import { bestRunScore, buildRunCommit, toRunResult } from "@/game/runCommit";
 import { roomKindAt } from "@/game/runFormat";
 import { holdBandWatts } from "@/game/runRooms";
@@ -30,7 +30,7 @@ import { type RunDevOptions, useRunSession } from "@/hooks/useRunSession";
 import { useTrainer } from "@/hooks/useTrainer";
 import { commitRideOutcome, loadRideOutcomes } from "@/services/effortRecords";
 import { getUserProfile } from "@/services/firestore";
-import type { RunPhase, RunRoomKind } from "@/utilities/types";
+import type { RunCardId, RunPhase, RunRoomKind } from "@/utilities/types";
 
 function roomName(kind: RunRoomKind): string {
   switch (kind) {
@@ -48,29 +48,36 @@ function roomName(kind: RunRoomKind): string {
 }
 
 /** The run harness's route params, from `app/dev/runSetup.tsx`. */
-type HarnessParams = { seed?: string; warp?: string };
+type HarnessParams = { seed?: string; warp?: string; startRoom?: string; cards?: string };
 
 /**
  * Reads the harness params into session options. Development builds only:
  * elsewhere they are ignored and the run is an ordinary, saved one. Trainer
  * actuation is not warped, so a warp above ×1 needs the simulated trainer;
- * on a real one the run falls back to ×1 and says so.
+ * on a real one the run falls back to ×1 and says so. `cards` is a comma
+ * list of card ids; anything else in it is dropped.
  */
 function harnessOptions(
   params: HarnessParams,
   simulated: boolean,
 ): { dev?: RunDevOptions; warpRefused: boolean } {
-  if (!__DEV__ || (params.seed === undefined && params.warp === undefined)) {
+  const { seed: seedParam, warp: warpParam, startRoom: roomParam, cards: cardsParam } = params;
+  if (!__DEV__ || [seedParam, warpParam, roomParam, cardsParam].every((p) => p === undefined)) {
     return { warpRefused: false };
   }
-  const seed = Number(params.seed);
-  const warp = Number(params.warp);
+  const seed = Number(seedParam);
+  const warp = Number(warpParam);
+  const startRoom = Number(roomParam);
   const requested = Number.isFinite(warp) && warp > 1 ? warp : 1;
   const warpRefused = requested > 1 && !simulated;
   return {
     dev: {
-      seed: params.seed !== undefined && Number.isInteger(seed) ? seed : undefined,
+      seed: seedParam !== undefined && Number.isInteger(seed) ? seed : undefined,
       timeWarp: warpRefused ? 1 : requested,
+      startRoom: roomParam !== undefined && Number.isInteger(startRoom) && startRoom >= 1 ? startRoom : undefined,
+      startingCards: (cardsParam ?? "")
+        .split(",")
+        .filter((id): id is RunCardId => (CARD_POOL as readonly string[]).includes(id)),
     },
     warpRefused,
   };
@@ -96,7 +103,8 @@ function phaseTitle(phase: RunPhase): string {
  * cards, under the finish banner on the window after the finish. End sends the
  * run to cooldown, as an endless crack does. The cooldown shows the results against the personal best;
  * Done saves the run and returns to the hub. In development builds the run
- * harness's `seed` and `warp` params make a run that is never saved.
+ * harness's `seed`, `warp`, `startRoom` and `cards` params make a run that is
+ * never saved.
  */
 export default function RunRideScreen() {
   const insets = useSafeAreaInsets();
@@ -263,7 +271,7 @@ export default function RunRideScreen() {
       <View style={styles.header}>
         <TrainerStatus status={status} label={deviceLabel} />
         <MockTrainerOverlay />
-        <RunDevBar onSkip={devSkip} onCrack={devCrack} />
+        <RunDevBar warp={harness.dev?.timeWarp ?? 1} onSkip={devSkip} onCrack={devCrack} />
         {harness.warpRefused ? (
           <Text style={styles.notice}>
             Time warp needs the simulated trainer. Running at ×1.
