@@ -172,6 +172,13 @@ describe("DraftPanel", () => {
     expect(view.queryByLabelText("Metronome, 3 copies")).toBeNull();
   });
 
+  it("does not preview a picked one-shot as held: it never joins the hand", async () => {
+    const view = await render(<DraftPanel {...props({ picked: "deepBreath" })} />);
+    const hand = within(view.getByLabelText("Current hand"));
+    expect(hand.queryByLabelText(/Deep Breath/)).toBeNull();
+    expect(hand.getByText("No cards yet")).toBeTruthy();
+  });
+
   it("shows the finish banner with the score at finish, and that endless is next", async () => {
     const view = await render(<DraftPanel {...props({ finishScore: 812, nextRoom: "Room 7 · Grind" })} />);
     expect(view.getByText("Finish")).toBeTruthy();

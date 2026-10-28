@@ -4,7 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } fr
 
 import { formatTime } from "@/components/ride/formatTime";
 import { DRAFT_CARD_MIN_HEIGHT, HUD, HUD_MONO } from "@/constants/hud";
-import { CARD_TEXT } from "@/game/runCards";
+import { CARD_TEXT, isOneShot } from "@/game/runCards";
 import type { RunCardId, RunState } from "@/utilities/types";
 
 // Metro needs literal asset paths so every offered card can render offline.
@@ -57,7 +57,10 @@ export function DraftPanel({
     if (!card.consumed) hand.set(card.id, (hand.get(card.id) ?? 0) + 1);
   }
   // Preview the pending card; Ready has already added a locked choice to `cards`.
-  if (!locked && picked !== null) hand.set(picked, (hand.get(picked) ?? 0) + 1);
+  // A one-shot never joins `cards`, so it is never previewed as held.
+  if (!locked && picked !== null && !isOneShot(picked)) {
+    hand.set(picked, (hand.get(picked) ?? 0) + 1);
+  }
 
   return (
     <ScrollView
