@@ -1,11 +1,14 @@
 import { DEFAULT_CRACK_CONFIG } from "@/game/crackDetector";
 import {
+  ALL_IN_SCORE_MULT,
   CARD_POOL,
   CARD_TEXT,
   crackConfigFor,
   GLASS_LEGS_MULT,
+  isOneShot,
   METRONOME_HOLD_MULT,
   offerCards,
+  ONE_SHOT_CARDS,
   roomMult,
   roomScore,
 } from "@/game/runCards";
@@ -87,6 +90,14 @@ describe("roomScore", () => {
     expect(roomScore({ basePoints: 240, kind: "climb", cards: owned("metronome") })).toBe(240);
   });
 
+  it("doubles an All In room after the mults: 240 → 720 → 1440", () => {
+    expect(ALL_IN_SCORE_MULT).toBe(2);
+    expect(roomScore({ basePoints: 240, kind: "hold", cards: owned("metronome"), allIn: true })).toBe(
+      1440,
+    );
+    expect(roomScore({ basePoints: 240, kind: "hold", cards: [], allIn: false })).toBe(240);
+  });
+
   it("leaves a room alone for cards that have no effect yet", () => {
     const inert = CARD_POOL.filter((id) => id !== "metronome" && id !== "glassLegs");
     expect(roomScore({ basePoints: 240, kind: "hold", cards: owned(...inert) })).toBe(240);
@@ -118,5 +129,12 @@ describe("roomMult", () => {
     expect(roomMult({ kind: "hold", cards: owned("glassLegs") })).toBe(2.5);
     expect(roomMult({ kind: "hold", cards: owned("glassLegs", "glassLegs") })).toBe(4);
     expect(roomMult({ kind: "hold", cards: owned("metronome", "glassLegs") })).toBe(4.5);
+  });
+});
+
+describe("ONE_SHOT_CARDS", () => {
+  it("is Tailwind, Deep Breath and All In", () => {
+    expect(ONE_SHOT_CARDS).toEqual(["tailwind", "deepBreath", "allIn"]);
+    expect(CARD_POOL.filter(isOneShot)).toEqual(["tailwind", "deepBreath", "allIn"]);
   });
 });

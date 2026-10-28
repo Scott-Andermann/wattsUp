@@ -1,5 +1,5 @@
 import { DEFAULT_CRACK_CONFIG } from "@/game/crackDetector";
-import { offerCards } from "@/game/runCards";
+import { DEEP_BREATH_SEC, isOneShot, offerCards } from "@/game/runCards";
 import {
   COOLDOWN_GRADE_PCT,
   DRAFT_GRADE_PCT,
@@ -21,6 +21,7 @@ import {
   HOLD_BAND_PCT,
   HOLD_GRADE_PCT,
   HOLD_SEC,
+  roomCommand,
   roomDurationSec,
   SPRINT_GRADE_PCT,
   SPRINT_PEAK_WINDOW_SEC,
@@ -40,7 +41,7 @@ import {
   rideRun,
   seedWhere,
 } from "@/game/testing/helpers";
-import type { RunState } from "@/utilities/types";
+import type { RunCardId, RunState } from "@/utilities/types";
 
 /** Inside the Hold band at FTP 250: 220–235 W. */
 const IN_BAND = 230;
@@ -49,17 +50,22 @@ const BELOW_BAND = 200;
 
 /**
  * Draws Hold, Climb, Hold, Climb, Hold, Climb, and offers Metronome before room 3.
- * Left untapped, the window before room 2 takes a card that changes no score.
+ * Left untapped, the window before room 2 takes a card that changes no score, and no
+ * window takes a one-shot or a Second Wind (which would filter later offers).
  */
 const SEED = seedWhere(
   (s) =>
     drawsRooms(s, ["hold", "climb", "hold", "climb", "hold", "climb"]) &&
     offerCards(s, 1, false).includes("metronome") &&
-    !["metronome", "glassLegs"].includes(offerCards(s, 0, false)[0]),
+    !["metronome", "glassLegs"].includes(offerCards(s, 0, false)[0]) &&
+    [0, 1, 2, 3, 4].every((draft) => {
+      const untapped = offerCards(s, draft, false)[0];
+      return !isOneShot(untapped) && untapped !== "secondWind";
+    }),
 );
 /** Opens on a Climb, a 240 s room like SEED's Hold. */
 const CLIMB_FIRST_SEED = seedWhere((s) => roomKindAt(s, 1) === "climb");
-const ctx = { ftp: FTP, massKg: MASS_KG };
+const ctx = { ftp: FTP, massKg: MASS_KG, tailwind: false, allIn: false };
 const par = climbParSpeedMps(ctx);
 
 /** A fresh run on SEED. */
@@ -126,6 +132,7 @@ describe("initRunState", () => {
       elapsedSec: 0,
       pausedSec: 0,
       cards: [],
+      pending: { tailwind: false, allIn: false, deepBreath: false },
       rooms: [],
       score: 0,
       scoreAtFinish: null,
@@ -150,6 +157,8 @@ describe("warmup", () => {
       shortfallSec: 0,
       shortfallTotalSec: 0,
       recent: [],
+      tailwind: false,
+      allIn: false,
     });
     expect(done.elapsedSec).toBe(WARMUP_SEC);
   });
@@ -175,6 +184,8 @@ describe("warmup", () => {
       shortfallSec: 0,
       shortfallTotalSec: 0,
       recent: [],
+      tailwind: false,
+      allIn: false,
     });
   });
 });
@@ -268,6 +279,8 @@ describe("Climb room", () => {
         shortfallSec: 0,
         shortfallTotalSec: 0,
         recent: [],
+        tailwind: false,
+        allIn: false,
       },
     });
   }
@@ -324,6 +337,8 @@ describe("Sprint room", () => {
         shortfallSec: 0,
         shortfallTotalSec: 0,
         recent: [],
+        tailwind: false,
+        allIn: false,
       },
     });
   }
@@ -383,6 +398,8 @@ describe("Grind room", () => {
         shortfallSec: 0,
         shortfallTotalSec: 0,
         recent: [],
+        tailwind: false,
+        allIn: false,
       },
     });
   }
@@ -592,8 +609,10 @@ describe("main run", () => {
       state = rideRun(state, IN_BAND, HOLD_SEC - 40 * i);
       state = rideRun(state, BELOW_BAND, 40 * i);
       if (state.phase.kind === "draft") {
-        // Pass on Metronome and Glass Legs, the cards that score.
-        const inert = state.phase.offer.find((id) => id !== "metronome" && id !== "glassLegs")!;
+        // Pass on the cards that change a room: Metronome, Glass Legs and the one-shots.
+        const inert = state.phase.offer.find(
+          (id) => id !== "metronome" && id !== "glassLegs" && !isOneShot(id),
+        )!;
         state = rideRun(runReducer(state, { type: "pick", card: inert }), 0, DRAFT_WINDOW_SEC);
       }
     }
@@ -652,6 +671,8 @@ describe("draft window", () => {
       shortfallSec: 0,
       shortfallTotalSec: 0,
       recent: [],
+      tailwind: false,
+      allIn: false,
     });
   });
 
@@ -776,6 +797,234 @@ describe("draft window", () => {
     expect(state.phase).toEqual({ kind: "cooldown" });
     expect(state.cards).toHaveLength(MAIN_ROOM_COUNT - 1);
     expect(state.elapsedSec).toBe(WARMUP_SEC + MAIN_ROOM_COUNT * HOLD_SEC + 5 * DRAFT_WINDOW_SEC);
+  });
+});
+
+type RoomPhase = Extract<RunState["phase"], { kind: "room" }>;
+type DraftPhase = Extract<RunState["phase"], { kind: "draft" }>;
+
+describe("one-shot cards", () => {
+  /** Rides warmup and room 1 at `watts`: the first draft window opens. */
+  const toFirstDraft = (seed: number, watts = IN_BAND) =>
+    rideRun(
+      rideRun(makeRunState({ seed }), watts, WARMUP_SEC),
+      watts,
+      roomDurationSec(roomKindAt(seed, 1)),
+    );
+  /** Picks `card` and taps Ready, then rides the 5 s lead into the next room. */
+  const takeAndGo = (state: RunState, card: RunCardId) =>
+    rideRun(
+      runReducer(runReducer(state, { type: "pick", card }), { type: "ready" }),
+      0,
+      DRAFT_SKIP_LEAD_SEC,
+    );
+  /** Folds 1 s ticks at `watts` until the phase kind changes. */
+  const rideOut = (state: RunState, watts: number) => {
+    let next = state;
+    while (next.phase.kind === state.phase.kind) next = rideRun(next, watts, 1);
+    return next;
+  };
+  const noOneShots = { tailwind: false, allIn: false, deepBreath: false };
+
+  it("start with nothing pending", () => {
+    expect(freshRun().pending).toEqual(noOneShots);
+  });
+
+  it("are pending once Ready commits one, and never held", () => {
+    const seed = seedWhere(
+      (s) => roomKindAt(s, 1) === "hold" && offerCards(s, 0, false).includes("tailwind"),
+    );
+    const picked = runReducer(toFirstDraft(seed), { type: "pick", card: "tailwind" });
+    expect(picked.pending).toEqual(noOneShots);
+    const ready = runReducer(picked, { type: "ready" });
+    expect(ready.cards).toEqual([]);
+    expect(ready.pending).toEqual({ ...noOneShots, tailwind: true });
+  });
+
+  it("are pending when the window runs out and takes one untapped", () => {
+    const seed = seedWhere(
+      (s) => roomKindAt(s, 1) === "hold" && isOneShot(offerCards(s, 0, false)[0]),
+    );
+    const card = offerCards(seed, 0, false)[0];
+    const state = rideRun(toFirstDraft(seed), 0, DRAFT_WINDOW_SEC);
+    const room = state.phase as RoomPhase;
+    expect(room.kind).toBe("room");
+    expect(state.cards).toEqual([]);
+    expect({ tailwind: room.tailwind, allIn: room.allIn, deepBreath: state.pending.deepBreath }).toEqual(
+      { ...noOneShots, [card]: true },
+    );
+  });
+
+  describe("Tailwind", () => {
+    /** Hold, Climb, Grind; Tailwind on offer before the Climb; the next window takes a held card. */
+    const seed = seedWhere(
+      (s) =>
+        roomKindAt(s, 1) === "hold" &&
+        roomKindAt(s, 2) === "climb" &&
+        roomKindAt(s, 3) === "grind" &&
+        offerCards(s, 0, false).includes("tailwind") &&
+        !isOneShot(offerCards(s, 1, false)[0]),
+    );
+    const inClimb = () => takeAndGo(toFirstDraft(seed), "tailwind");
+
+    it("lowers the next room's Climb grade by 1 and clears the pending flag", () => {
+      const state = inClimb();
+      expect(state.phase).toMatchObject({
+        kind: "room",
+        index: 2,
+        roomKind: "climb",
+        tailwind: true,
+        allIn: false,
+      });
+      expect(state.pending).toEqual(noOneShots);
+      expect(trainerCommand(state)).toEqual({ mode: "sim", gradePct: CLIMB_GRADE_PCT - 1 });
+    });
+
+    it("pays out on the Climb: par watts up the gentler road beat par", () => {
+      const state = rideRun(inClimb(), FTP * CLIMB_PAR_PCT, CLIMB_SEC);
+      expect(state.rooms[1]).toMatchObject({ index: 2, kind: "climb", cleared: true });
+      expect(state.rooms[1].basePoints).toBeGreaterThan(CLIMB_SEC);
+    });
+
+    it("affects only that room", () => {
+      const climbed = rideRun(inClimb(), FTP * CLIMB_PAR_PCT, CLIMB_SEC);
+      const state = rideRun(climbed, 0, DRAFT_WINDOW_SEC);
+      expect(state.phase).toMatchObject({ kind: "room", index: 3, roomKind: "grind", tailwind: false });
+      expect(trainerCommand(state)).toEqual({ mode: "erg", watts: 250 });
+    });
+
+    it("lowers the next room's Grind target by 5 %", () => {
+      const grindSeed = seedWhere(
+        (s) =>
+          roomKindAt(s, 1) === "hold" &&
+          roomKindAt(s, 2) === "grind" &&
+          offerCards(s, 0, false).includes("tailwind"),
+      );
+      const state = takeAndGo(toFirstDraft(grindSeed), "tailwind");
+      expect(trainerCommand(state)).toEqual({ mode: "erg", watts: 237.5 });
+    });
+  });
+
+  describe("All In", () => {
+    /** Hold, Climb, Hold; All In on offer before the second Hold; the first window takes an inert card. */
+    const seed = seedWhere(
+      (s) =>
+        roomKindAt(s, 1) === "hold" &&
+        roomKindAt(s, 2) === "climb" &&
+        roomKindAt(s, 3) === "hold" &&
+        offerCards(s, 1, false).includes("allIn") &&
+        !["tailwind", "deepBreath", "allIn", "metronome", "glassLegs"].includes(
+          offerCards(s, 0, false)[0],
+        ),
+    );
+    const inSecondHold = () => {
+      const drafted = rideRun(toFirstDraft(seed), 0, DRAFT_WINDOW_SEC);
+      return takeAndGo(rideRun(drafted, FTP * CLIMB_PAR_PCT, CLIMB_SEC), "allIn");
+    };
+
+    it("goes onto the next room and clears the pending flag", () => {
+      const state = inSecondHold();
+      expect(state.phase).toMatchObject({
+        kind: "room",
+        index: 3,
+        roomKind: "hold",
+        allIn: true,
+        tailwind: false,
+      });
+      expect(state.pending).toEqual(noOneShots);
+    });
+
+    it("scales the room's band and crack floor by 1.10", () => {
+      // The band is 242–258.5 W: the plain band's 230 W earns nothing.
+      expect(rideRun(inSecondHold(), IN_BAND, HOLD_SEC).rooms[2]).toMatchObject({
+        index: 3,
+        cleared: true,
+        basePoints: 0,
+      });
+      // 210 W sits within 10 % of the plain floor (220 W) but not of 242 W, so it latches.
+      expect(rideOut(inSecondHold(), 210).rooms[2]).toMatchObject({ index: 3, cleared: false });
+    });
+
+    it("doubles the room's score", () => {
+      const state = rideRun(inSecondHold(), 250, HOLD_SEC);
+      expect(state.rooms[2]).toMatchObject({
+        index: 3,
+        kind: "hold",
+        cleared: true,
+        basePoints: 240,
+        score: 480,
+      });
+    });
+
+    it("affects only that room", () => {
+      const state = rideRun(rideRun(inSecondHold(), 250, HOLD_SEC), 0, DRAFT_WINDOW_SEC);
+      expect(state.phase).toMatchObject({ kind: "room", index: 4, allIn: false });
+      const room = state.phase as RoomPhase;
+      expect(trainerCommand(state)).toEqual(
+        roomCommand(room.roomKind, 0, { ...ctx, tailwind: false, allIn: false }),
+      );
+    });
+  });
+
+  describe("Deep Breath", () => {
+    const seed = seedWhere(
+      (s) => roomKindAt(s, 1) === "hold" && offerCards(s, 0, false).includes("deepBreath"),
+    );
+    const nextDraft = () => rideOut(takeAndGo(toFirstDraft(seed), "deepBreath"), 0);
+
+    it("pins the extra time", () => {
+      expect(DEEP_BREATH_SEC).toBe(30);
+    });
+
+    it("makes the next window 120 s and clears the pending flag", () => {
+      const state = nextDraft();
+      expect(state.phase).toMatchObject({ kind: "draft", nextIndex: 3, remainingSec: 120 });
+      expect(state.pending).toEqual(noOneShots);
+    });
+
+    it("lasts one window: the one after is 90 s again", () => {
+      const state = rideOut(rideOut(nextDraft(), 0), 0);
+      expect(state.phase).toMatchObject({
+        kind: "draft",
+        nextIndex: 4,
+        remainingSec: DRAFT_WINDOW_SEC,
+      });
+    });
+
+    it("is forfeited by Ready", () => {
+      const draft = nextDraft();
+      const card = (draft.phase as DraftPhase).offer[0];
+      const ready = runReducer(runReducer(draft, { type: "pick", card }), { type: "ready" });
+      expect(ready.phase).toMatchObject({ kind: "draft", remainingSec: DRAFT_SKIP_LEAD_SEC });
+    });
+  });
+
+  describe("the trainer lead into the next room", () => {
+    const grindAfter = (card: RunCardId) =>
+      seedWhere(
+        (s) =>
+          roomKindAt(s, 1) === "hold" &&
+          roomKindAt(s, 2) === "grind" &&
+          offerCards(s, 0, false).includes(card),
+      );
+
+    it("reflects a Tailwind chosen but not locked, in the last 5 s", () => {
+      const draft = runReducer(toFirstDraft(grindAfter("tailwind")), {
+        type: "pick",
+        card: "tailwind",
+      });
+      const lead = rideRun(draft, 0, DRAFT_WINDOW_SEC - DRAFT_SKIP_LEAD_SEC);
+      expect(lead.phase).toMatchObject({ kind: "draft", remainingSec: 5 });
+      expect(trainerCommand(lead)).toEqual({ mode: "erg", watts: 237.5 });
+    });
+
+    it("reflects an All In locked by Ready", () => {
+      const draft = runReducer(toFirstDraft(grindAfter("allIn")), { type: "pick", card: "allIn" });
+      expect(trainerCommand(runReducer(draft, { type: "ready" }))).toEqual({
+        mode: "erg",
+        watts: 275,
+      });
+    });
   });
 });
 

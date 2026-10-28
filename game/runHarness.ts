@@ -1,5 +1,5 @@
-import { CLIMB_PAR_PCT, grindWatts, holdBandWatts } from "@/game/runRooms";
-import { initRunState, runReducer } from "@/game/runReducer";
+import { climbParWatts, grindWatts, holdBandWatts } from "@/game/runRooms";
+import { initRunState, roomContext, runReducer } from "@/game/runReducer";
 import type { RunState } from "@/utilities/types";
 
 /** Share of FTP the competent rider spins at outside a room. */
@@ -16,15 +16,16 @@ const MAX_TICKS = 4 * 3600;
 export function competentRunWatts(state: RunState): number {
   const { phase } = state;
   if (phase.kind === "room") {
+    const ctx = roomContext(state);
     switch (phase.roomKind) {
       case "hold": {
-        const [low, high] = holdBandWatts({ ftp: state.ftp });
+        const [low, high] = holdBandWatts(ctx);
         return (low + high) / 2;
       }
       case "climb":
-        return state.ftp * CLIMB_PAR_PCT;
+        return climbParWatts(ctx);
       case "grind":
-        return grindWatts({ ftp: state.ftp });
+        return grindWatts(ctx);
       case "sprint":
         return state.ftp * SPRINT_FTP_MULT;
     }

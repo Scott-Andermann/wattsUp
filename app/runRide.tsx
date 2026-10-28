@@ -17,7 +17,7 @@ import { crackConfigFor, roomMult } from "@/game/runCards";
 import { bestRunScore, buildRunCommit, toRunResult } from "@/game/runCommit";
 import { roomKindAt } from "@/game/runFormat";
 import { holdBandWatts } from "@/game/runRooms";
-import { phaseRemainingSec } from "@/game/runReducer";
+import { phaseRemainingSec, roomContext } from "@/game/runReducer";
 import { useFreshTick } from "@/hooks/useFreshTick";
 import { useRideKeepAwake } from "@/hooks/useRideKeepAwake";
 import { saveSamplesQuietly } from "@/hooks/useRideRecorder";
@@ -286,7 +286,7 @@ export default function RunRideScreen() {
             title={phaseTitle(phase)}
             remainingSec={phaseRemainingSec(state)}
             watts={fresh.watts}
-            band={inHold ? holdBandWatts({ ftp: state.ftp }) : null}
+            band={inHold ? holdBandWatts(roomContext(state)) : null}
             roomPoints={inRoom ? phase.basePoints : null}
             mult={inRoom ? roomMult({ kind: phase.roomKind, cards: state.cards }) : null}
             score={state.score}

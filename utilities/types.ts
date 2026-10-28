@@ -779,6 +779,9 @@ export type RunPhase =
       shortfallTotalSec: number;
       /** The last SPRINT_PEAK_WINDOW_SEC of samples, kept only in a Sprint. Empty elsewhere. */
       recent: { watts: number; dtSec: number }[];
+      /** One-shots taken from the draft before this room; they last this room only. */
+      tailwind: boolean;
+      allIn: boolean;
     }
   | {
       kind: "draft";
@@ -807,6 +810,11 @@ export interface RunState {
   pausedSec: number;
   /** Drafted cards in drafted order, duplicates included. */
   cards: { id: RunCardId; consumed: boolean }[];
+  /**
+   * One-shots drafted but not yet used: Tailwind and All In go onto the next
+   * room, Deep Breath onto the next draft window. One-shots never join `cards`.
+   */
+  pending: { tailwind: boolean; allIn: boolean; deepBreath: boolean };
   /** Every closed room, in order. */
   rooms: RunRoomResult[];
   /** Sum of the closed rooms' scores. */

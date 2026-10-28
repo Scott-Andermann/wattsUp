@@ -5,8 +5,9 @@ import type { CrackConfig, RunCardId, RunRoomKind, RunState } from "@/utilities/
 
 /**
  * Cards: what a draft can offer, how drafted cards change a room's score, and
- * how they change the crack detector. Metronome, Second Wind and Glass Legs
- * have effects so far; the rest are offered but inert until their rules land.
+ * how they change the crack detector. Metronome, Second Wind, Glass Legs and
+ * the one-shots have effects so far; the rest are offered but inert until
+ * their rules land.
  */
 
 /** Every card, in a fixed order the offer draw shuffles from. */
@@ -23,6 +24,22 @@ export const CARD_POOL: readonly RunCardId[] = [
   "allIn",
   "glassLegs",
 ];
+
+/**
+ * Cards that act once, on the next room or draft window, and are never held:
+ * a pick sets the run's pending flag instead of joining `cards`.
+ */
+export const ONE_SHOT_CARDS: readonly RunCardId[] = ["tailwind", "deepBreath", "allIn"];
+
+export function isOneShot(id: RunCardId): boolean {
+  return ONE_SHOT_CARDS.includes(id);
+}
+
+/** Seconds Deep Breath adds to the next draft window. */
+export const DEEP_BREATH_SEC = 30;
+
+/** All In: the room's score × this, after every other mult. */
+export const ALL_IN_SCORE_MULT = 2;
 
 /** Cards in one draft window's offer. */
 export const OFFER_SIZE = 3;
@@ -96,7 +113,13 @@ export function roomMult({ kind, cards }: RoomCardsInput): number {
   return 1 + add;
 }
 
-/** A closed room's score: its base points times the cards' mult, rounded. */
-export function roomScore(input: RoomCardsInput & { basePoints: number }): number {
-  return Math.round(input.basePoints * roomMult(input));
+/**
+ * A closed room's score: its base points times the cards' mult, doubled for an
+ * All In room, rounded.
+ */
+export function roomScore(
+  input: RoomCardsInput & { basePoints: number; allIn?: boolean },
+): number {
+  const allIn = input.allIn ? ALL_IN_SCORE_MULT : 1;
+  return Math.round(input.basePoints * roomMult(input) * allIn);
 }

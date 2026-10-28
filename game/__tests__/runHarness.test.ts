@@ -1,5 +1,5 @@
 import { DEFAULT_CRACK_CONFIG } from "@/game/crackDetector";
-import { offerCards } from "@/game/runCards";
+import { isOneShot, offerCards } from "@/game/runCards";
 import {
   DRAFT_WINDOW_SEC,
   MAIN_ROOM_COUNT,
@@ -48,10 +48,12 @@ describe("competentRunWatts", () => {
         roomKind: "climb",
         elapsedSec: 0,
         basePoints: 0,
-        speedMps: climbParSpeedMps({ ftp: FTP, massKg: MASS_KG }),
+        speedMps: climbParSpeedMps({ ftp: FTP, massKg: MASS_KG, allIn: false }),
         shortfallSec: 0,
         shortfallTotalSec: 0,
         recent: [],
+        tailwind: false,
+        allIn: false,
       },
     });
     // FTP 250 at 90 %.
@@ -71,6 +73,8 @@ describe("competentRunWatts", () => {
         shortfallSec: 0,
         shortfallTotalSec: 0,
         recent: [],
+        tailwind: false,
+        allIn: false,
       },
     });
     expect(SPRINT_FTP_MULT).toBe(2);
@@ -89,11 +93,37 @@ describe("competentRunWatts", () => {
         shortfallSec: 0,
         shortfallTotalSec: 0,
         recent: [],
+        tailwind: false,
+        allIn: false,
       },
     });
     // FTP 250 at 100 %.
     expect(competentRunWatts(inGrind)).toBe(250);
     expect(competentRunWatts(inGrind)).toBe(FTP * GRIND_PCT);
+  });
+
+  it("rides to the room's targets as All In and Tailwind move them", () => {
+    const inRoom = (roomKind: "hold" | "climb" | "grind", mods: { tailwind: boolean; allIn: boolean }) =>
+      makeRunState({
+        phase: {
+          kind: "room",
+          index: 1,
+          roomKind,
+          elapsedSec: 0,
+          basePoints: 0,
+          speedMps: 0,
+          shortfallSec: 0,
+          shortfallTotalSec: 0,
+          recent: [],
+          ...mods,
+        },
+      });
+    // × 1.10: the band's middle 227.5 → 250.25, par 225 → 247.5, the Grind 250 → 275.
+    expect(competentRunWatts(inRoom("hold", { tailwind: false, allIn: true }))).toBeCloseTo(250.25, 9);
+    expect(competentRunWatts(inRoom("climb", { tailwind: false, allIn: true }))).toBeCloseTo(247.5, 9);
+    expect(competentRunWatts(inRoom("grind", { tailwind: false, allIn: true }))).toBeCloseTo(275, 9);
+    // Tailwind moves only the ERG target.
+    expect(competentRunWatts(inRoom("grind", { tailwind: true, allIn: false }))).toBe(237.5);
   });
 
   it("spins easy outside a room", () => {
@@ -103,10 +133,10 @@ describe("competentRunWatts", () => {
 });
 
 describe("simulateRun", () => {
-  /** Untapped drafts never auto-pick a card that changes a score or a crack. */
+  /** Untapped drafts never auto-pick a card that changes a score, a crack or a window. */
   const plainPicks = (seed: number) =>
     !Array.from({ length: MAIN_ROOM_COUNT - 1 }, (_, i) => offerCards(seed, i, false)[0]).some(
-      (id) => id === "metronome" || id === "secondWind" || id === "glassLegs",
+      (id) => id === "metronome" || id === "secondWind" || id === "glassLegs" || isOneShot(id),
     );
   /** Climb, Hold, alternating, with plain picks. */
   const PLAIN_SEED = seedWhere(

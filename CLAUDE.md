@@ -159,6 +159,8 @@ fails if a citation stops resolving, so update this block in the same commit as 
   `game/runCards.ts#CARD_POOL`
 - **draft window** — the soft-pedal spell between two rooms in which one of three offered
   cards is picked; untapped, the first is taken. `game/runFormat.ts#DRAFT_WINDOW_SEC`
+- **one-shot** — a card that is never held: drafting it changes only the next room (Tailwind,
+  All In) or the next draft window (Deep Breath). `game/runCards.ts#ONE_SHOT_CARDS`
 - **capacity bracket** — the rider's match ceiling bracketed between the most burn survived
   and the least that cracked them, over a rolling window. `game/capacity.ts#estimateCapacity`
 - **course** — a distance-and-grade route ridden instead of a power workout, optionally
