@@ -33,8 +33,8 @@ import {
 import { FTP, MASS_KG } from "@/game/testing/helpers";
 
 const ctx = { ftp: FTP, massKg: MASS_KG, intensity: 1, tailwind: false, allIn: false };
-/** Hold ignores speed. */
-const SPEED = 0;
+/** Every room but a Climb ignores speed. */
+const SPEED = { speedMps: 0, parSpeedMps: 0 };
 
 describe("Hold room", () => {
   it("pins the tuning constants", () => {
@@ -115,13 +115,13 @@ describe("Climb room", () => {
   });
 
   it("earns exactly 1 for a second at par and 2 at twice par", () => {
-    expect(accruePoints("climb", 0, 0, 1, par, ctx)).toBe(1);
-    expect(accruePoints("climb", 0, 0, 1, 2 * par, ctx)).toBe(2);
+    expect(accruePoints("climb", 0, 0, 1, { speedMps: par, parSpeedMps: par }, ctx)).toBe(1);
+    expect(accruePoints("climb", 0, 0, 1, { speedMps: 2 * par, parSpeedMps: par }, ctx)).toBe(2);
   });
 
   it("pays for speed, not watts, and scales with the sample length", () => {
-    expect(accruePoints("climb", 0, 1000, 0.5, par, ctx)).toBe(0.5);
-    expect(accruePoints("climb", 0, 1000, 1, 0, ctx)).toBe(0);
+    expect(accruePoints("climb", 0, 1000, 0.5, { speedMps: par, parSpeedMps: par }, ctx)).toBe(0.5);
+    expect(accruePoints("climb", 0, 1000, 1, { speedMps: 0, parSpeedMps: par }, ctx)).toBe(0);
   });
 
   it("puts the crack floor at CLIMB_FLOOR_PCT of FTP, all room long", () => {
@@ -303,7 +303,7 @@ describe("Tailwind", () => {
     const parWatts = FTP * CLIMB_PAR_PCT;
     const par = climbParSpeedMps(ctx);
     const next = advanceVirtualSpeed({ watts: parWatts, gradePct: 4, massKg: MASS_KG, speedMps: par, dt: 1 });
-    expect(accruePoints("climb", 0, parWatts, 1, next, tailwind)).toBeGreaterThan(1);
+    expect(accruePoints("climb", 0, parWatts, 1, { speedMps: next, parSpeedMps: par }, tailwind)).toBeGreaterThan(1);
   });
 
   it("leaves the Hold band and the Climb floor alone", () => {

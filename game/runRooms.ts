@@ -188,7 +188,7 @@ export function crackFloorWatts(
 /**
  * Base points earned by one sample starting `elapsedSec` into the room. A
  * Climb is time-boxed, so it pays for speed: each second earns virtual speed
- * over par. A Sprint earns nothing per sample; sprintPoints scores it. A Grind
+ * over the par the room fixed when it opened. A Sprint earns nothing per sample; sprintPoints scores it. A Grind
  * pays each second survived past the settle; its crack floor is what holds the
  * rider to the target. A Ramp pays RAMP_POINTS_PER_STEP as each step completes.
  */
@@ -197,7 +197,7 @@ export function accruePoints(
   elapsedSec: number,
   watts: number,
   dtSec: number,
-  speedMps: number,
+  speed: { speedMps: number; parSpeedMps: number },
   ctx: RoomContext,
 ): number {
   switch (kind) {
@@ -206,7 +206,7 @@ export function accruePoints(
       return watts >= low && watts <= high ? dtSec : 0;
     }
     case "climb":
-      return dtSec * (speedMps / climbParSpeedMps(ctx));
+      return dtSec * (speed.speedMps / speed.parSpeedMps);
     case "grind":
       return Math.max(0, elapsedSec + dtSec - Math.max(elapsedSec, ERG_SETTLE_SEC));
     case "ramp":
