@@ -3,14 +3,16 @@ import { isOneShot, offerCards } from "@/game/runCards";
 import { DRAFT_WINDOW_SEC, MAIN_ROOM_COUNT, roomKindAt, WARMUP_SEC } from "@/game/runFormat";
 import {
   DEV_MAX_STEP_SEC,
+  DEV_START_ROOMS,
   DEV_TIME_WARPS,
+  fastForwardToRoom,
   forceCrack,
   skipPhase,
   warpTicks,
 } from "@/game/runDev";
-import { runReducer } from "@/game/runReducer";
+import { initRunState, roomContext, runReducer } from "@/game/runReducer";
 import { HOLD_SEC } from "@/game/runRooms";
-import { makeRunState, rideRun, seedWhere } from "@/game/testing/helpers";
+import { FTP, MASS_KG, makeRunState, rideRun, seedWhere } from "@/game/testing/helpers";
 import type { RunAction, RunState } from "@/utilities/types";
 
 /** A fresh run whose room 1 is a Hold: 240 s, with a crack floor. */
@@ -130,6 +132,53 @@ describe("skipPhase", () => {
     expect(skipPhase(cooldown)).toBe(cooldown);
     expect(skipPhase(paused)).toBe(paused);
     expect(skipPhase(ended)).toBe(ended);
+  });
+});
+
+describe("fastForwardToRoom", () => {
+  it("pins the start-room choices", () => {
+    expect(DEV_START_ROOMS).toEqual([1, 6, 7, 13]);
+  });
+
+  it("lands at the start of room 1 from a fresh run", () => {
+    const state = fastForwardToRoom(holdFirstRun(), 1);
+
+    expect(state.phase).toMatchObject({ kind: "room", index: 1, elapsedSec: 0 });
+    expect(state.elapsedSec).toBe(WARMUP_SEC);
+    expect(state.rooms).toEqual([]);
+  });
+
+  it("lands at the start of room 7 with the finish passed, at intensity 1.04", () => {
+    const state = fastForwardToRoom(makeRunState(), 7);
+
+    expect(state.phase).toMatchObject({ kind: "room", index: 7, elapsedSec: 0 });
+    expect(state.rooms).toHaveLength(MAIN_ROOM_COUNT);
+    expect(state.rooms.every((r) => r.cleared)).toBe(true);
+    expect(state.scoreAtFinish).toBe(state.score);
+    expect(roomContext(state).intensity).toBe(1.04);
+    expect(state.status).toBe("running");
+  });
+
+  it.each(DEV_START_ROOMS)("reaches start room %i on the competent rider", (startRoom) => {
+    const state = fastForwardToRoom(makeRunState(), startRoom);
+
+    expect(state.phase).toMatchObject({ kind: "room", index: startRoom, elapsedSec: 0 });
+  });
+
+  it("keeps the starting cards ahead of those auto-picked on the way", () => {
+    const start = initRunState({
+      seed: 1,
+      ftp: FTP,
+      massKg: MASS_KG,
+      startingCards: ["metronome", "metronome"],
+    });
+
+    const state = fastForwardToRoom(start, 7);
+
+    expect(state.cards.slice(0, 2)).toEqual([
+      { id: "metronome", consumed: false },
+      { id: "metronome", consumed: false },
+    ]);
   });
 });
 
