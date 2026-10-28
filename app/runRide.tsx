@@ -173,6 +173,7 @@ export default function RunRideScreen() {
   // nothing; and on `connected`, so a reconnect reasserts it. ERG takes the
   // target first, since enabling it writes whatever target the trainer holds,
   // and is enabled only on the way in: a grade releases it, as a dropped link does.
+  // The run's targets are not the rider's, so they are not remembered for workouts.
   const { mode } = command;
   const value = command.mode === "erg" ? command.watts : command.gradePct;
   const ergOn = useRef(false);
@@ -190,7 +191,7 @@ export default function RunRideScreen() {
     const enable = !ergOn.current;
     ergOn.current = true;
     void (async () => {
-      await setTargetWatts(value);
+      await setTargetWatts(value, { persist: false });
       if (enable) await setErgEnabled(true);
     })();
   }, [connected, ended, mode, value, setSimGrade, setTargetWatts, setErgEnabled]);

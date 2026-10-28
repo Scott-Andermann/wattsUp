@@ -72,7 +72,7 @@ const mockWrites: string[] = [];
 const mockSetSimGrade = jest.fn(async (gradePct: number) => {
   mockWrites.push(`grade ${gradePct}`);
 });
-const mockSetTargetWatts = jest.fn(async (watts: number) => {
+const mockSetTargetWatts = jest.fn(async (watts: number, _opts?: { persist?: boolean }) => {
   mockWrites.push(`target ${watts}`);
 });
 const mockSetErgEnabled = jest.fn(async (enabled: boolean) => {
@@ -348,6 +348,8 @@ describe("run ride screen", () => {
 
     await advance(1);
     expect(mockWrites).toEqual(["target 250", "erg true"]);
+    // A run's target is the game's, not the rider's: it is not remembered for workouts.
+    expect(mockSetTargetWatts).toHaveBeenCalledWith(250, { persist: false });
 
     // Steady through the room: nothing more until it cracks out.
     await advance(DRAFT_SKIP_LEAD_SEC + LATCHED_GRIND_SEC - 1);
