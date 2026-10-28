@@ -6,6 +6,7 @@ import {
   DRAFT_GRADE_PCT,
   DRAFT_SKIP_LEAD_SEC,
   DRAFT_WINDOW_SEC,
+  isEndless,
   MAIN_ROOM_COUNT,
   roomIntensity,
   roomKindAt,
@@ -43,8 +44,10 @@ import type {
 type RoomPhase = Extract<RunPhase, { kind: "room" }>;
 
 /**
- * A run: warmup, then MAIN_ROOM_COUNT seeded rooms to the finish with a draft window
- * between each, then a cooldown that lasts until the rider taps Done. Pure and seeded, so a seed and a tick stream replay the same run.
+ * A run: warmup, then MAIN_ROOM_COUNT seeded rooms to the finish with a draft
+ * window between each, then endless rooms until the first unforgiven latch or
+ * End, then a cooldown that lasts until the rider taps Done. Pure and seeded,
+ * so a seed and a tick stream replay the same run.
  */
 export function initRunState(input: { seed: number; ftp: number; massKg: number }): RunState {
   return {
@@ -112,6 +115,17 @@ export function trainerCommand(state: RunState): TrainerCommand {
     case "cooldown":
       return { mode: "sim", gradePct: COOLDOWN_GRADE_PCT };
   }
+}
+
+/**
+ * The score at finish while the draft window after room MAIN_ROOM_COUNT is
+ * open, for the finish banner over it; null anywhere else.
+ */
+export function finishBannerScore(state: RunState): number | null {
+  const { phase } = state;
+  return phase.kind === "draft" && phase.nextIndex === MAIN_ROOM_COUNT + 1
+    ? state.scoreAtFinish
+    : null;
 }
 
 /** Seconds left in the current phase; null in the cooldown, which runs until Done. */
@@ -289,6 +303,7 @@ function bankRoom(state: RunState, room: RoomPhase, cleared: boolean): RunState 
       {
         index: room.index,
         kind: room.roomKind,
+        intensity: roomIntensity(room.index),
         basePoints: room.basePoints,
         score,
         cleared,
@@ -310,12 +325,17 @@ function end(state: RunState): RunState {
   return { ...banked, phase: { kind: "cooldown" }, endCause: "rider-ended" };
 }
 
-/** After a room closes: a draft window, or past the finish into cooldown. */
-function afterRoom(state: RunState, closedIndex: number): RunState {
-  if (closedIndex < MAIN_ROOM_COUNT) {
-    return enterDraft(state, closedIndex + 1);
+/**
+ * After a room closes, the draft window before the next; closing room
+ * MAIN_ROOM_COUNT is the finish, which banks the score at finish and rides on
+ * into endless. An unforgiven latch in endless ends the run instead.
+ */
+function afterRoom(state: RunState, closedIndex: number, latched: boolean): RunState {
+  if (latched && isEndless(closedIndex)) {
+    return { ...state, phase: { kind: "cooldown" }, endCause: "endless-crack" };
   }
-  return { ...state, scoreAtFinish: state.score, phase: { kind: "cooldown" } };
+  const finished = closedIndex === MAIN_ROOM_COUNT ? { ...state, scoreAtFinish: state.score } : state;
+  return enterDraft(finished, closedIndex + 1);
 }
 
 /**
@@ -374,7 +394,7 @@ function tick(state: RunState, watts: number, dtSec: number): RunState {
       }
       if (step < remaining && !latched) return { ...advanced, phase: room };
       const closed = bankRoom(advanced, room, !latched);
-      return tick(afterRoom(closed, phase.index), watts, dtSec - step);
+      return tick(afterRoom(closed, phase.index, latched), watts, dtSec - step);
     }
 
     case "draft": {

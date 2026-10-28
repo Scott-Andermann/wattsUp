@@ -180,9 +180,11 @@ describe("simulateRun", () => {
   const PLAIN_SEED = seedWhere((s) => drawsRooms(s, [...ROOMS]) && plainPicks(s));
 
   it("takes a competent rider to the finish, every room cleared, in about 30 minutes", () => {
-    const state = simulateRun({ seed: PLAIN_SEED, ftp: FTP, massKg: MASS_KG });
+    const state = simulateRun({ seed: PLAIN_SEED, ftp: FTP, massKg: MASS_KG, maxRooms: MAIN_ROOM_COUNT });
 
+    // Ended by the harness, at maxRooms, in the window after the finish.
     expect(state.phase).toEqual({ kind: "cooldown" });
+    expect(state.endCause).toBe("rider-ended");
     expect(state.rooms.map((r) => r.kind)).toEqual(ROOMS);
     expect(state.rooms.every((r) => r.cleared)).toBe(true);
     // Hold 240, Climb 240, Sprint 200, Grind 177, Hold 240, Ramp 210.
@@ -199,7 +201,7 @@ describe("simulateRun", () => {
 
   it("finishes every main run, all rooms cleared, in 27 to 31 minutes, over 50 seeds", () => {
     for (let seed = 1; seed <= 50; seed++) {
-      const state = simulateRun({ seed, ftp: FTP, massKg: MASS_KG });
+      const state = simulateRun({ seed, ftp: FTP, massKg: MASS_KG, maxRooms: MAIN_ROOM_COUNT });
       expect(state.phase).toEqual({ kind: "cooldown" });
       expect(state.rooms).toHaveLength(MAIN_ROOM_COUNT);
       expect(state.rooms.every((r) => r.cleared)).toBe(true);
@@ -210,7 +212,7 @@ describe("simulateRun", () => {
   });
 
   it("survives every Ramp step, paying RAMP_POINTS_PER_STEP for each of the seven", () => {
-    const state = simulateRun({ seed: PLAIN_SEED, ftp: FTP, massKg: MASS_KG });
+    const state = simulateRun({ seed: PLAIN_SEED, ftp: FTP, massKg: MASS_KG, maxRooms: MAIN_ROOM_COUNT });
     const ramp = state.rooms[MAIN_ROOM_COUNT - 1];
 
     expect(ramp).toMatchObject({ kind: "ramp", cleared: true, shortfallSec: 0 });
@@ -220,7 +222,7 @@ describe("simulateRun", () => {
 
   it("sprints at twice FTP, so every Sprint clears and pays 200", () => {
     const seed = seedWhere((s) => roomBlock(s, 0).includes("sprint") && plainPicks(s));
-    const state = simulateRun({ seed, ftp: FTP, massKg: MASS_KG });
+    const state = simulateRun({ seed, ftp: FTP, massKg: MASS_KG, maxRooms: MAIN_ROOM_COUNT });
     const sprints = state.rooms.filter((r) => r.kind === "sprint");
 
     expect(sprints.length).toBeGreaterThan(0);
@@ -231,7 +233,7 @@ describe("simulateRun", () => {
 
   it("holds every Grind's ERG target to the end, scoring each second after the settle", () => {
     const seed = seedWhere((s) => roomBlock(s, 0).includes("grind") && plainPicks(s));
-    const state = simulateRun({ seed, ftp: FTP, massKg: MASS_KG });
+    const state = simulateRun({ seed, ftp: FTP, massKg: MASS_KG, maxRooms: MAIN_ROOM_COUNT });
     const grinds = state.rooms.filter((r) => r.kind === "grind");
 
     expect(grinds.length).toBeGreaterThan(0);
@@ -245,7 +247,7 @@ describe("simulateRun", () => {
     const seed = seedWhere(
       (s) => roomBlock(s, 0).filter((k) => k === "climb").length === 2 && plainPicks(s),
     );
-    const state = simulateRun({ seed, ftp: FTP, massKg: MASS_KG });
+    const state = simulateRun({ seed, ftp: FTP, massKg: MASS_KG, maxRooms: MAIN_ROOM_COUNT });
     const climbs = state.rooms.filter((r) => r.kind === "climb");
 
     expect(climbs.map(base)).toEqual([CLIMB_SEC, CLIMB_SEC]);
@@ -257,6 +259,7 @@ describe("simulateRun", () => {
       seed: PLAIN_SEED,
       ftp: FTP,
       massKg: MASS_KG,
+      maxRooms: MAIN_ROOM_COUNT,
       watts: (s) => s.ftp * 0.5,
     });
     const [hold1, climb, sprint, grind, hold2, ramp] = state.rooms;
@@ -275,12 +278,41 @@ describe("simulateRun", () => {
     expect([hold1, hold2].map(base)).toEqual([0, 0]);
     expect(base(ramp)).toBe(RAMP_POINTS_PER_STEP);
     expect(state.scoreAtFinish).toBe(state.rooms.reduce((a, r) => a + r.score, 0));
-    expect(state.endCause).toBeNull();
+    // No crack ended it: only the harness's End at maxRooms.
+    expect(state.endCause).toBe("rider-ended");
     expect(state.status).toBe("running");
   });
 
+  it("stops the competent rider with End at maxRooms, in endless too", () => {
+    const state = simulateRun({ seed: PLAIN_SEED, ftp: FTP, massKg: MASS_KG, maxRooms: 8 });
+    expect(state.rooms.map((r) => r.index)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(state.rooms.every((r) => r.cleared)).toBe(true);
+    expect(state.phase).toEqual({ kind: "cooldown" });
+    expect(state.endCause).toBe("rider-ended");
+  });
+
+  it("cracks a rider holding 85 % FTP out of endless before room 20, over 50 seeds", () => {
+    for (let seed = 1; seed <= 50; seed++) {
+      const state = simulateRun({
+        seed,
+        ftp: FTP,
+        massKg: MASS_KG,
+        maxRooms: 20,
+        watts: (s) => s.ftp * 0.85,
+      });
+      const last = state.rooms[state.rooms.length - 1];
+
+      expect(state.endCause).toBe("endless-crack");
+      expect(state.phase).toEqual({ kind: "cooldown" });
+      expect(last.index).toBeGreaterThan(MAIN_ROOM_COUNT);
+      expect(last.index).toBeLessThan(20);
+      expect(last.cleared).toBe(false);
+      expect(state.scoreAtFinish).not.toBeNull();
+    }
+  });
+
   it("rides whatever watts it is given", () => {
-    const state = simulateRun({ seed: PLAIN_SEED, ftp: FTP, massKg: MASS_KG, watts: () => 0 });
+    const state = simulateRun({ seed: PLAIN_SEED, ftp: FTP, massKg: MASS_KG, maxRooms: MAIN_ROOM_COUNT, watts: () => 0 });
 
     // Nothing in a Hold or Sprint; in a Climb only the coast from par to a stall.
     // The ERG rooms latch 30 s after their settle: the Grind pays those 30 s,

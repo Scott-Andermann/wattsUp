@@ -45,6 +45,8 @@ const LATCHED_GRIND_SEC = ERG_SETTLE_SEC + LATCHED_ROOM_SEC;
 const TO_RAMP_SEC =
   3 * LATCHED_ROOM_SEC + SPRINT_SEC + LATCHED_GRIND_SEC + (MAIN_ROOM_COUNT - 1) * DRAFT_WINDOW_SEC;
 const LATCHED_MAIN_RUN_SEC = TO_RAMP_SEC + LATCHED_GRIND_SEC;
+/** On through the window after the finish into room 7, a Hold, whose latch ends the run. */
+const LATCHED_RUN_SEC = LATCHED_MAIN_RUN_SEC + DRAFT_WINDOW_SEC + LATCHED_ROOM_SEC;
 
 // Synchronous React Query notifications, as in raceRide.test.tsx.
 notifyManager.setNotifyFunction((fn) => fn());
@@ -187,8 +189,9 @@ const runOutcome = (score: number): StoredRideOutcome => ({
  * auto-pick a card that changes crack timing or a room's or window's shape, so
  * at 0 W every room but the Sprint cracks out on the default latch; nor
  * Mountain Goat or Snowball, the score cards a 0 W run would feel (the Sprint
- * clears, so Snowball would lift the Grind and the Ramp). The first window's
- * second card is one the hand keeps, not a one-shot.
+ * clears, so Snowball would lift the Grind and the Ramp). Endless opens on a
+ * Hold, which cracks out too and ends the run. The first window's second card
+ * is one the hand keeps, not a one-shot.
  */
 const HOLD_FIRST_PLAIN_CRACK_MS = (() => {
   const changesZeroWattRun = (id: RunCardId) =>
@@ -197,12 +200,13 @@ const HOLD_FIRST_PLAIN_CRACK_MS = (() => {
     id === "mountainGoat" ||
     id === "snowball" ||
     isOneShot(id);
+  // Every window up to room 7's, the one after the finish included.
   const autoPicks = (seed: number) =>
-    Array.from({ length: MAIN_ROOM_COUNT - 1 }, (_, i) => offerCards(seed, i, false)[0]);
+    Array.from({ length: MAIN_ROOM_COUNT }, (_, i) => offerCards(seed, i, false)[0]);
   const rooms = (seed: number) =>
-    Array.from({ length: MAIN_ROOM_COUNT }, (_, i) => roomKindAt(seed, i + 1)).join();
+    Array.from({ length: MAIN_ROOM_COUNT + 1 }, (_, i) => roomKindAt(seed, i + 1)).join();
   const fits = (seed: number) =>
-    rooms(seed) === "hold,climb,hold,sprint,grind,ramp" &&
+    rooms(seed) === "hold,climb,hold,sprint,grind,ramp,hold" &&
     !autoPicks(seed).some(changesZeroWattRun) &&
     !isOneShot(offerCards(seed, 0, false)[1]);
   let now = 0;
@@ -281,8 +285,10 @@ describe("run ride screen", () => {
     await advance(1);
     expect(gradesWritten()).toEqual([WARMUP_GRADE_PCT, HOLD_GRADE_PCT, DRAFT_GRADE_PCT]);
 
-    await advance(LATCHED_MAIN_RUN_SEC - LATCHED_ROOM_SEC);
-    // Hold, Climb, Hold, Sprint, then the Grind and the Ramp, which write ERG, not a grade.
+    await advance(LATCHED_RUN_SEC - LATCHED_ROOM_SEC);
+    // Hold, Climb, Hold, Sprint, then the Grind and the Ramp, which write ERG,
+    // not a grade, then room 7's Hold, whose crack ends the run.
+    expect(screen.getByText("Cooldown")).toBeTruthy();
     expect(gradesWritten()).toEqual([
       WARMUP_GRADE_PCT,
       ...[HOLD_GRADE_PCT, CLIMB_GRADE_PCT, HOLD_GRADE_PCT, SPRINT_GRADE_PCT].flatMap((grade) => [
@@ -290,6 +296,8 @@ describe("run ride screen", () => {
         DRAFT_GRADE_PCT,
       ]),
       DRAFT_GRADE_PCT,
+      DRAFT_GRADE_PCT,
+      HOLD_GRADE_PCT,
       COOLDOWN_GRADE_PCT,
     ]);
   });
@@ -381,10 +389,10 @@ describe("run ride screen", () => {
     await advance(1);
     expect(mockWrites).toEqual(["target 237.5"]);
 
-    // At 0 W it cracks out after its settle, into the cooldown.
+    // At 0 W it cracks out after its settle, past the finish into a draft window.
     await advance(LATCHED_GRIND_SEC - RAMP_STEP_SEC);
-    expect(screen.getByText("Cooldown")).toBeTruthy();
-    expect(mockWrites).toEqual(["target 237.5", `grade ${COOLDOWN_GRADE_PCT}`]);
+    expect(screen.getByText("Draft")).toBeTruthy();
+    expect(mockWrites).toEqual(["target 237.5", `grade ${DRAFT_GRADE_PCT}`]);
   });
 
   it("releases the trainer on exit", async () => {
@@ -437,7 +445,7 @@ describe("run ride screen", () => {
     await view;
     expect(screen.queryByLabelText("Done")).toBeNull();
 
-    await advance(WARMUP_SEC + LATCHED_MAIN_RUN_SEC);
+    await advance(WARMUP_SEC + LATCHED_RUN_SEC);
     expect(screen.getByText("Cooldown")).toBeTruthy();
 
     await fireEvent.press(screen.getByLabelText("Done"));
@@ -453,10 +461,13 @@ describe("run ride screen", () => {
     // At 0 W every room but the Sprint cracked out, yet the finish was reached.
     // The Climb scored 3, coasting from par to a stall; the Grind 30, a point a
     // second from its settle to the crack; the Ramp 30, for the step it survived.
+    // Room 7's Hold, the first of endless, cracked out too and ended the run.
     expect(commit.runResult).toMatchObject({
-      roomsRidden: MAIN_ROOM_COUNT,
+      roomsRidden: MAIN_ROOM_COUNT + 1,
       roomsCleared: 1,
       scoreAtFinish: 63,
+      score: 63,
+      endCause: "endless-crack",
     });
     // Samples go quietly, after the outcome.
     expect(mockSaves).toEqual(["outcome", "samples"]);

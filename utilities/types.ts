@@ -752,6 +752,8 @@ export interface RunRoomResult {
   /** 1-based. */
   index: number;
   kind: RunRoomKind;
+  /** The room's `roomIntensity`: 1 in the main run, rising in endless. */
+  intensity: number;
   /** Unrounded, as the room accrued them. */
   basePoints: number;
   score: number;
@@ -821,8 +823,11 @@ export interface RunState {
   score: number;
   /** Score when room MAIN_ROOM_COUNT closed; null until the finish. */
   scoreAtFinish: number | null;
-  /** Why the run stopped short of its own end; null otherwise. */
-  endCause: "rider-ended" | null;
+  /**
+   * What sent the run to cooldown: the rider's End, or the first unforgiven
+   * latch in endless. Null until then.
+   */
+  endCause: "rider-ended" | "endless-crack" | null;
   /** Burn off FTP over every phase but the warmup. Pyro reads its peak. */
   effort: EffortBudgetState;
 }
@@ -844,7 +849,7 @@ export interface RunResult {
   scoreAtFinish: number | null;
   roomsRidden: number;
   roomsCleared: number;
-  /** As on the run state: null when the run rode out on its own. */
+  /** As on the run state. */
   endCause: RunState["endCause"];
   /** Cards drafted, in pick order. Empty until the draft window exists. */
   cards: string[];
