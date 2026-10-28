@@ -823,6 +823,8 @@ export interface RunState {
   scoreAtFinish: number | null;
   /** Why the run stopped short of its own end; null otherwise. */
   endCause: "rider-ended" | null;
+  /** Burn off FTP over every phase but the warmup. Pyro reads its peak. */
+  effort: EffortBudgetState;
 }
 
 export type RunAction =

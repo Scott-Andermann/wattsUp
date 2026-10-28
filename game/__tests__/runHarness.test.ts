@@ -1,5 +1,5 @@
 import { DEFAULT_CRACK_CONFIG } from "@/game/crackDetector";
-import { isOneShot, offerCards } from "@/game/runCards";
+import { offerCards, ONE_SHOT_CARDS } from "@/game/runCards";
 import {
   DRAFT_WINDOW_SEC,
   MAIN_ROOM_COUNT,
@@ -30,6 +30,7 @@ import {
   rideRun,
   seedWhere,
 } from "@/game/testing/helpers";
+import type { RunCardId, RunRoomResult } from "@/utilities/types";
 
 describe("competentRunWatts", () => {
   it("rides a Hold room at the middle of its band", () => {
@@ -133,10 +134,19 @@ describe("competentRunWatts", () => {
 });
 
 describe("simulateRun", () => {
-  /** Untapped drafts never auto-pick a card that changes a score, a crack or a window. */
+  /** A room's base points, rounded as its score rounds them. */
+  const base = (room: RunRoomResult) => Math.round(room.basePoints);
+  const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+  /**
+   * Cards that change how a room plays, how long a window lasts or when a room
+   * cracks. Untapped drafts never auto-pick one, so a seed's rooms play out
+   * plainly; the score cards they may take change only `score`, so these tests
+   * read base points.
+   */
+  const CHANGES_PLAY: readonly RunCardId[] = ["secondWind", "glassLegs", ...ONE_SHOT_CARDS];
   const plainPicks = (seed: number) =>
     !Array.from({ length: MAIN_ROOM_COUNT - 1 }, (_, i) => offerCards(seed, i, false)[0]).some(
-      (id) => id === "metronome" || id === "secondWind" || id === "glassLegs" || isOneShot(id),
+      (id) => CHANGES_PLAY.includes(id),
     );
   /** Climb, Hold, alternating, with plain picks. */
   const PLAIN_SEED = seedWhere(
@@ -149,8 +159,8 @@ describe("simulateRun", () => {
     expect(state.phase).toEqual({ kind: "cooldown" });
     expect(state.rooms).toHaveLength(MAIN_ROOM_COUNT);
     expect(state.rooms.every((r) => r.cleared)).toBe(true);
-    expect(state.scoreAtFinish).toBe(1440);
-    expect(state.score).toBe(MAIN_ROOM_COUNT * HOLD_SEC);
+    expect(sum(state.rooms.map(base))).toBe(MAIN_ROOM_COUNT * HOLD_SEC);
+    expect(state.scoreAtFinish).toBe(sum(state.rooms.map((r) => r.score)));
     expect(state.elapsedSec).toBe(
       WARMUP_SEC + MAIN_ROOM_COUNT * HOLD_SEC + (MAIN_ROOM_COUNT - 1) * DRAFT_WINDOW_SEC,
     );
@@ -163,7 +173,7 @@ describe("simulateRun", () => {
 
     expect(sprints.length).toBeGreaterThan(0);
     // 100 × 500 / 250.
-    expect(sprints.every((r) => r.cleared && r.score === 200)).toBe(true);
+    expect(sprints.every((r) => r.cleared && base(r) === 200)).toBe(true);
     expect(state.rooms.every((r) => r.cleared)).toBe(true);
   });
 
@@ -174,7 +184,7 @@ describe("simulateRun", () => {
 
     expect(grinds.length).toBeGreaterThan(0);
     // 180 s less the 3 s settle.
-    expect(grinds.every((r) => r.cleared && r.score === 177 && r.shortfallSec === 0)).toBe(true);
+    expect(grinds.every((r) => r.cleared && base(r) === 177 && r.shortfallSec === 0)).toBe(true);
     expect(GRIND_SEC - ERG_SETTLE_SEC).toBe(177);
     expect(state.rooms.every((r) => r.cleared)).toBe(true);
   });
@@ -184,7 +194,7 @@ describe("simulateRun", () => {
     const climbs = state.rooms.filter((r) => r.kind === "climb");
 
     expect(climbs).toHaveLength(3);
-    expect(climbs.map((r) => r.score)).toEqual([CLIMB_SEC, CLIMB_SEC, CLIMB_SEC]);
+    expect(climbs.map(base)).toEqual([CLIMB_SEC, CLIMB_SEC, CLIMB_SEC]);
   });
 
   it("takes a rider at 50 % FTP to the finish, though every room cracks", () => {
@@ -202,7 +212,7 @@ describe("simulateRun", () => {
       true,
     );
     // Holds pay nothing out of band; a Climb pays its fading speed until the crack.
-    expect(state.rooms.filter((r) => r.kind === "hold").map((r) => r.score)).toEqual([0, 0, 0]);
+    expect(state.rooms.filter((r) => r.kind === "hold").map(base)).toEqual([0, 0, 0]);
     expect(state.scoreAtFinish).toBe(state.rooms.reduce((a, r) => a + r.score, 0));
     expect(state.endCause).toBeNull();
     expect(state.status).toBe("running");
@@ -212,6 +222,6 @@ describe("simulateRun", () => {
     const state = simulateRun({ seed: PLAIN_SEED, ftp: FTP, massKg: MASS_KG, watts: () => 0 });
 
     // Nothing in a Hold; in a Climb only the coast from par to a stall.
-    expect(state.rooms.map((r) => r.score)).toEqual([3, 0, 3, 0, 3, 0]);
+    expect(state.rooms.map(base)).toEqual([3, 0, 3, 0, 3, 0]);
   });
 });

@@ -6,11 +6,17 @@ import {
   crackConfigFor,
   GLASS_LEGS_MULT,
   isOneShot,
+  KICK_SPRINT_XMULT,
   METRONOME_HOLD_MULT,
+  MOUNTAIN_GOAT_CLIMB_MULT,
   offerCards,
   ONE_SHOT_CARDS,
+  PYRO_MULT_PER_MATCH,
   roomMult,
+  type RoomCardsInput,
   roomScore,
+  SNOWBALL_MULT_PER_ROOM,
+  STEADY_XMULT,
 } from "@/game/runCards";
 import type { RunCardId, RunState } from "@/utilities/types";
 
@@ -72,35 +78,99 @@ describe("offerCards", () => {
   });
 });
 
+/** A room with no shortfall, first of the run, nothing burned; override what the case needs. */
+const room = (overrides: Partial<RoomCardsInput> = {}): RoomCardsInput => ({
+  kind: "hold",
+  cards: [],
+  shortfallSec: 0,
+  roomsClearedBefore: 0,
+  matchesBurned: 0,
+  allIn: false,
+  ...overrides,
+});
+
 describe("roomScore", () => {
-  it("pins Metronome's mult", () => {
+  it("pins every score card's number", () => {
     expect(METRONOME_HOLD_MULT).toBe(2);
+    expect(MOUNTAIN_GOAT_CLIMB_MULT).toBe(2);
+    expect(SNOWBALL_MULT_PER_ROOM).toBe(0.25);
+    expect(PYRO_MULT_PER_MATCH).toBe(0.5);
+    expect(KICK_SPRINT_XMULT).toBe(1.5);
+    expect(STEADY_XMULT).toBe(1.5);
   });
 
   it("is the rounded base with no cards", () => {
-    expect(roomScore({ basePoints: 240, kind: "hold", cards: [] })).toBe(240);
-    expect(roomScore({ basePoints: 239.5, kind: "hold", cards: [] })).toBe(240);
+    expect(roomScore({ ...room(), basePoints: 240 })).toBe(240);
+    expect(roomScore({ ...room(), basePoints: 239.5 })).toBe(240);
   });
 
   it("triples a Hold room with Metronome: 240 → 720", () => {
-    expect(roomScore({ basePoints: 240, kind: "hold", cards: owned("metronome") })).toBe(720);
+    expect(roomScore({ ...room({ cards: owned("metronome") }), basePoints: 240 })).toBe(720);
   });
 
   it("gives Metronome no effect on a Climb room: 240 → 240", () => {
-    expect(roomScore({ basePoints: 240, kind: "climb", cards: owned("metronome") })).toBe(240);
+    const climb = room({ kind: "climb", cards: owned("metronome") });
+    expect(roomScore({ ...climb, basePoints: 240 })).toBe(240);
   });
 
-  it("doubles an All In room after the mults: 240 → 720 → 1440", () => {
+  it("triples a Climb room with Mountain Goat, and leaves a Hold alone", () => {
+    const goat = owned("mountainGoat");
+    expect(roomScore({ ...room({ kind: "climb", cards: goat }), basePoints: 240 })).toBe(720);
+    expect(roomScore({ ...room({ kind: "hold", cards: goat }), basePoints: 240 })).toBe(240);
+  });
+
+  it("adds Snowball's mult per room cleared before: Metronome + Snowball, 4 cleared, on Hold: 240 → 960", () => {
+    const input = room({ cards: owned("metronome", "snowball"), roomsClearedBefore: 4 });
+    expect(roomScore({ ...input, basePoints: 240 })).toBe(960);
+  });
+
+  it("stacks additive copies: two Metronomes on Hold: 240 → 1200", () => {
+    expect(roomScore({ ...room({ cards: owned("metronome", "metronome") }), basePoints: 240 })).toBe(1200);
+  });
+
+  it("compounds multiplicative copies: two Kicks on a Sprint scoring 200 → 450", () => {
+    // Shortfall present so Steady could not be what is multiplying.
+    const sprint = room({ kind: "sprint", cards: owned("kick", "kick"), shortfallSec: 3 });
+    expect(roomScore({ ...sprint, basePoints: 200 })).toBe(450);
+  });
+
+  it("gives Kick no effect off a Sprint", () => {
+    expect(roomScore({ ...room({ cards: owned("kick"), shortfallSec: 3 }), basePoints: 200 })).toBe(200);
+  });
+
+  it("compounds Steady with Kick on a clean Sprint: 200 → 450", () => {
+    const sprint = room({ kind: "sprint", cards: owned("steady", "kick") });
+    expect(roomScore({ ...sprint, basePoints: 200 })).toBe(450);
+  });
+
+  it("gives Steady nothing once the room has any shortfall seconds", () => {
+    expect(roomScore({ ...room({ cards: owned("steady"), shortfallSec: 1 }), basePoints: 200 })).toBe(200);
+    expect(roomScore({ ...room({ cards: owned("steady") }), basePoints: 200 })).toBe(300);
+  });
+
+  it("adds Pyro's mult per match burned: 3 matches on 100 base → 250", () => {
+    expect(roomScore({ ...room({ cards: owned("pyro"), matchesBurned: 3 }), basePoints: 100 })).toBe(250);
+  });
+
+  it("applies multiplicative cards to the summed additive mult", () => {
+    // Kick is off-room, so only the additive term applies.
+    expect(roomScore({ ...room({ cards: owned("metronome", "kick") }), basePoints: 100 })).toBe(300);
+    // Metronome + Steady on a clean Hold: (1 + 2) × 1.5.
+    expect(roomScore({ ...room({ cards: owned("metronome", "steady") }), basePoints: 100 })).toBe(450);
+  });
+
+  it("leaves a room alone for cards that do not score", () => {
+    const inert = owned("secondWind", "tailwind", "deepBreath", "allIn");
+    expect(roomScore({ ...room({ cards: inert, shortfallSec: 2 }), basePoints: 240 })).toBe(240);
+  });
+
+  it("doubles an All In room after every other mult", () => {
     expect(ALL_IN_SCORE_MULT).toBe(2);
-    expect(roomScore({ basePoints: 240, kind: "hold", cards: owned("metronome"), allIn: true })).toBe(
-      1440,
-    );
-    expect(roomScore({ basePoints: 240, kind: "hold", cards: [], allIn: false })).toBe(240);
-  });
-
-  it("leaves a room alone for cards that have no effect yet", () => {
-    const inert = CARD_POOL.filter((id) => id !== "metronome" && id !== "glassLegs");
-    expect(roomScore({ basePoints: 240, kind: "hold", cards: owned(...inert) })).toBe(240);
+    // Metronome + Steady on a clean Hold: (1 + 2) × 1.5 × 2.
+    const allIn = room({ cards: owned("metronome", "steady"), allIn: true });
+    expect(roomMult(allIn)).toBe(9);
+    expect(roomScore({ ...allIn, basePoints: 100 })).toBe(900);
+    expect(roomScore({ ...room({ allIn: true }), basePoints: 240 })).toBe(480);
   });
 });
 
@@ -120,15 +190,19 @@ describe("crackConfigFor", () => {
 
 describe("roomMult", () => {
   it("is 1 with no cards and 1 + METRONOME_HOLD_MULT with Metronome on Hold", () => {
-    expect(roomMult({ kind: "hold", cards: [] })).toBe(1);
-    expect(roomMult({ kind: "hold", cards: owned("metronome") })).toBe(1 + METRONOME_HOLD_MULT);
+    expect(roomMult(room())).toBe(1);
+    expect(roomMult(room({ cards: owned("metronome") }))).toBe(1 + METRONOME_HOLD_MULT);
   });
 
   it("adds GLASS_LEGS_MULT per Glass Legs copy, on every room", () => {
     expect(GLASS_LEGS_MULT).toBe(1.5);
-    expect(roomMult({ kind: "hold", cards: owned("glassLegs") })).toBe(2.5);
-    expect(roomMult({ kind: "hold", cards: owned("glassLegs", "glassLegs") })).toBe(4);
-    expect(roomMult({ kind: "hold", cards: owned("metronome", "glassLegs") })).toBe(4.5);
+    expect(roomMult(room({ cards: owned("glassLegs") }))).toBe(2.5);
+    expect(roomMult(room({ cards: owned("glassLegs", "glassLegs") }))).toBe(4);
+    expect(roomMult(room({ cards: owned("metronome", "glassLegs") }))).toBe(4.5);
+  });
+
+  it("is the whole mult, multiplicative cards included", () => {
+    expect(roomMult(room({ kind: "sprint", cards: owned("kick", "steady") }))).toBe(2.25);
   });
 });
 

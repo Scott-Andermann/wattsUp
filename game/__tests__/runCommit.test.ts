@@ -105,6 +105,13 @@ describe("buildRunCommit", () => {
     expect(commit.pausedSec).toBe(56);
   });
 
+  it("saves the run's burn: the running total and its peak", () => {
+    const state = makeRunState({ status: "ended", effort: { burnedJ: 1200, peakBurnedJ: 8000 } });
+    const commit = buildRunCommit(state, options);
+    expect(commit.totalBurnJ).toBe(1200);
+    expect(commit.peakBurnJ).toBe(8000);
+  });
+
   it("records no crack, however the rooms went", () => {
     const commit = buildRunCommit(endedEarly(), options);
     expect(commit.cracked).toBe(false);

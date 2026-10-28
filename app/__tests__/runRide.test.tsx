@@ -173,12 +173,13 @@ const runOutcome = (score: number): StoredRideOutcome => ({
  * The session seeds off the wall clock. Start at a time whose seed draws Hold,
  * Climb, Hold, ... and whose untapped drafts never auto-pick a card that
  * changes crack timing or a room's or window's shape, so at 0 W every room
- * cracks out LATCHED_ROOM_SEC after it opens. The first window's second card is
- * one the hand keeps, not a one-shot.
+ * cracks out LATCHED_ROOM_SEC after it opens, nor Mountain Goat, the one score
+ * card a 0 W Climb would feel. The first window's second card is one the hand
+ * keeps, not a one-shot.
  */
 const HOLD_FIRST_PLAIN_CRACK_MS = (() => {
-  const changesCracks = (id: RunCardId) =>
-    id === "secondWind" || id === "glassLegs" || isOneShot(id);
+  const changesZeroWattRun = (id: RunCardId) =>
+    id === "secondWind" || id === "glassLegs" || id === "mountainGoat" || isOneShot(id);
   const autoPicks = (seed: number) =>
     Array.from({ length: MAIN_ROOM_COUNT - 1 }, (_, i) => offerCards(seed, i, false)[0]);
   const holdClimb = (seed: number) =>
@@ -186,7 +187,9 @@ const HOLD_FIRST_PLAIN_CRACK_MS = (() => {
       (kind, i) => kind === (i % 2 === 0 ? "hold" : "climb"),
     );
   const fits = (seed: number) =>
-    holdClimb(seed) && !autoPicks(seed).some(changesCracks) && !isOneShot(offerCards(seed, 0, false)[1]);
+    holdClimb(seed) &&
+    !autoPicks(seed).some(changesZeroWattRun) &&
+    !isOneShot(offerCards(seed, 0, false)[1]);
   let now = 0;
   while (!fits(now % 2 ** 31)) now++;
   return now;
