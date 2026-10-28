@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useReducer, useRef, useState } from "react";
 
-import { forceCrack, skipPhase, warpTicks } from "@/game/runDev";
+import { fastForwardToRoom, forceCrack, skipPhase, warpTicks } from "@/game/runDev";
 import { initRunState, runReducer, trainerCommand } from "@/game/runReducer";
 import { useRideClock } from "@/hooks/useRideClock";
 import { useRideRecorder } from "@/hooks/useRideRecorder";
@@ -19,6 +19,10 @@ export interface RunDevOptions {
   seed?: number;
   /** Each clock tick rides this many times its length, in 1 s steps. */
   timeWarp: number;
+  /** The run opens at this room's start, fast-forwarded by the competent rider; absent, at the warmup. */
+  startRoom?: number;
+  /** Taken before the warmup, as drafted cards are. */
+  startingCards?: RunCardId[];
 }
 
 export interface UseRunSessionOptions {
@@ -64,9 +68,15 @@ export function useRunSession(
   opts: UseRunSessionOptions,
 ): RunSession {
   const [dev] = useState(opts.dev);
-  const [state, dispatch] = useReducer(sessionReducer, opts, ({ ftp, massKg }) =>
-    initRunState({ seed: dev?.seed ?? Date.now() % 2 ** 31, ftp, massKg }),
-  );
+  const [state, dispatch] = useReducer(sessionReducer, opts, ({ ftp, massKg }) => {
+    const fresh = initRunState({
+      seed: dev?.seed ?? Date.now() % 2 ** 31,
+      ftp,
+      massKg,
+      startingCards: dev?.startingCards,
+    });
+    return dev?.startRoom === undefined ? fresh : fastForwardToRoom(fresh, dev.startRoom);
+  });
   const [devUsed, setDevUsed] = useState(false);
   const timeWarp = dev?.timeWarp ?? 1;
 

@@ -196,6 +196,22 @@ describe("useRunSession", () => {
     expect(result.current.snapshotRecording().samples).toHaveLength(1);
   });
 
+  it("a start room is already reached at the first render, holding the starting cards", async () => {
+    const { result } = await renderHook(() =>
+      useRunSession(tick(150), {
+        ...OPTS,
+        dev: { seed: 42, timeWarp: 1, startRoom: 7, startingCards: ["metronome", "metronome"] },
+      }),
+    );
+
+    expect(result.current.state.phase).toMatchObject({ kind: "room", index: 7, elapsedSec: 0 });
+    expect(result.current.state.scoreAtFinish).not.toBeNull();
+    expect(result.current.state.cards.slice(0, 2)).toEqual([
+      { id: "metronome", consumed: false },
+      { id: "metronome", consumed: false },
+    ]);
+  });
+
   it("a harness run is a dev run from the start", async () => {
     const { result } = await renderHook(() =>
       useRunSession(tick(150), { ...OPTS, dev: { timeWarp: 1 } }),
