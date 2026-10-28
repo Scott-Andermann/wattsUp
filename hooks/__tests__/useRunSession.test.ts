@@ -242,6 +242,20 @@ describe("useRunSession", () => {
     expect(second).toEqual(first);
   });
 
+  it("a dev press folds the state after actions dispatched since the last render", async () => {
+    const { result } = await renderHook(() => useRunSession(tick(150), OPTS));
+
+    await act(async () => {
+      result.current.pause();
+      // Same render: a paused run has no phase to fold out of.
+      result.current.devSkip();
+    });
+
+    expect(result.current.state.paused).toBe(true);
+    expect(result.current.state.phase).toEqual({ kind: "warmup", elapsedSec: 0 });
+    expect(result.current.isDevRun).toBe(false);
+  });
+
   it("a dev button that changes nothing does not mark a dev run", async () => {
     const { result } = await renderHook(() => useRunSession(tick(150), OPTS));
 

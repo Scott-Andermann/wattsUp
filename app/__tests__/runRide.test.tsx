@@ -72,11 +72,13 @@ const mockWrites: string[] = [];
 const mockSetSimGrade = jest.fn(async (gradePct: number) => {
   mockWrites.push(`grade ${gradePct}`);
 });
-const mockSetTargetWatts = jest.fn(async (watts: number) => {
+const mockSetTargetWatts = jest.fn(async (watts: number, _opts?: { persist?: boolean }) => {
   mockWrites.push(`target ${watts}`);
 });
+/** Resolves whether the trainer took it, as useTrainer's does. */
 const mockSetErgEnabled = jest.fn(async (enabled: boolean) => {
   mockWrites.push(`erg ${enabled}`);
+  return true;
 });
 const mockReleaseSim = jest.fn().mockResolvedValue(undefined);
 const mockReleaseErg = jest.fn().mockResolvedValue(undefined);
@@ -116,6 +118,9 @@ const mockSaves: string[] = [];
 const mockCommitOutcome = jest.fn(async (_commit: RideCommit) => {
   mockSaves.push("outcome");
 });
+const mockCommitRecords = jest.fn(async (_commit: RideCommit) => {
+  mockSaves.push("records");
+});
 const mockSaveSamples = jest.fn(async () => {
   mockSaves.push("samples");
 });
@@ -123,6 +128,7 @@ let mockOutcomes: StoredRideOutcome[] = [];
 
 jest.mock("@/services/effortRecords", () => ({
   commitRideOutcome: (commit: RideCommit) => mockCommitOutcome(commit),
+  commitRideRecords: (commit: RideCommit) => mockCommitRecords(commit),
   loadRideOutcomes: () => Promise.resolve(mockOutcomes),
 }));
 
@@ -254,6 +260,7 @@ beforeEach(() => {
   mockWrites.length = 0;
   mockReconnect.mockClear();
   mockCommitOutcome.mockClear();
+  mockCommitRecords.mockClear();
   mockSaveSamples.mockClear();
   mockSaves.length = 0;
   mockOutcomes = [];
@@ -343,6 +350,8 @@ describe("run ride screen", () => {
 
     await advance(1);
     expect(mockWrites).toEqual(["target 250", "erg true"]);
+    // A run's target is the game's, not the rider's: it is not remembered for workouts.
+    expect(mockSetTargetWatts).toHaveBeenCalledWith(250, { persist: false });
 
     // Steady through the room: nothing more until it cracks out.
     await advance(DRAFT_SKIP_LEAD_SEC + LATCHED_GRIND_SEC - 1);
@@ -352,6 +361,55 @@ describe("run ride screen", () => {
     await advance(1);
     expect(screen.getByText("Draft")).toBeTruthy();
     expect(mockWrites).toEqual(["target 250", "erg true", `grade ${DRAFT_GRADE_PCT}`]);
+  });
+
+  it("never enables ERG after a grade written while its target was still in flight", async () => {
+    jest.setSystemTime(GRIND_SECOND_MS);
+    const alert = jest.spyOn(Alert, "alert");
+    const { view } = renderScreen();
+    await view;
+    await advance(TO_GRIND_SEC - DRAFT_SKIP_LEAD_SEC - 1);
+    mockWrites.length = 0;
+    let landTarget!: () => void;
+    mockSetTargetWatts.mockImplementationOnce(async (watts: number) => {
+      mockWrites.push(`target ${watts}`);
+      await new Promise<void>((resolve) => {
+        landTarget = resolve;
+      });
+    });
+
+    // The Grind's lead writes its target; End goes to cooldown before it lands.
+    await advance(1);
+    await fireEvent.press(screen.getByLabelText("End run"));
+    const buttons = alert.mock.calls[0][2] as AlertButton[];
+    await act(async () => {
+      buttons.find((b) => b.text === "End run")?.onPress?.();
+    });
+    await act(async () => {
+      landTarget();
+    });
+
+    expect(mockWrites).toEqual(["target 250", `grade ${COOLDOWN_GRADE_PCT}`]);
+    alert.mockRestore();
+  });
+
+  it("retries ERG on the next target when the trainer rejected it", async () => {
+    const { view } = renderScreen();
+    await view;
+    await advance(WARMUP_SEC + TO_RAMP_SEC - DRAFT_SKIP_LEAD_SEC - 1);
+    mockSetErgEnabled.mockImplementationOnce(async (enabled: boolean) => {
+      mockWrites.push(`erg ${enabled}`);
+      return false;
+    });
+    mockWrites.length = 0;
+    await advance(1);
+    expect(mockWrites).toEqual(["target 225", "erg true"]);
+
+    await advance(DRAFT_SKIP_LEAD_SEC + RAMP_STEP_SEC - 1);
+    mockWrites.length = 0;
+    await advance(1);
+
+    expect(mockWrites).toEqual(["target 237.5", "erg true"]);
   });
 
   it("reasserts ERG after a reconnect mid-Grind", async () => {
@@ -474,8 +532,11 @@ describe("run ride screen", () => {
       score: 63,
       endCause: "endless-crack",
     });
-    // Samples go quietly, after the outcome.
-    expect(mockSaves).toEqual(["outcome", "samples"]);
+    // The same commit bumps the ride tally, since it counts as a completed ride.
+    expect(commit.countsAsCompletedRide).toBe(true);
+    expect(mockCommitRecords).toHaveBeenCalledWith(commit);
+    // Samples go quietly, after the outcome and the tally.
+    expect(mockSaves).toEqual(["outcome", "records", "samples"]);
   });
 
   it("shows the results against the personal best, flagging a new best", async () => {
@@ -529,9 +590,13 @@ describe("run ride screen", () => {
 
   it("offers the draft as tiles, and a picked Metronome triples the next Hold's mult", async () => {
     // The session seeds off the wall clock: start at a time whose first offer
-    // includes Metronome, after a room that cracks out plainly and before a Hold.
+    // includes Metronome and a card the hand keeps besides, after a room that
+    // cracks out plainly and before a Hold.
+    const keptOther = (seed: number) =>
+      offerCards(seed, 0, false).find((id) => id !== "metronome" && !isOneShot(id));
     const fits = (seed: number) =>
       offerCards(seed, 0, false).includes("metronome") &&
+      keptOther(seed) !== undefined &&
       cracksPlainly(seed, 1) &&
       roomKindAt(seed, 2) === "hold";
     let now = 0;
@@ -551,7 +616,7 @@ describe("run ride screen", () => {
       expect(screen.getByLabelText(CARD_TEXT[id].name)).toBeTruthy();
     }
 
-    const other = offerCards(now % 2 ** 31, 0, false).find((id) => id !== "metronome")!;
+    const other = keptOther(now % 2 ** 31)!;
     await fireEvent.press(screen.getByLabelText(CARD_TEXT[other].name));
     expect(screen.getByLabelText(`${CARD_TEXT[other].name}, 1 copy`)).toBeTruthy();
     await fireEvent.press(screen.getByLabelText("Metronome"));
@@ -690,6 +755,7 @@ describe("run ride screen", () => {
 
       await waitFor(() => expect(mockBack).toHaveBeenCalledTimes(1));
       expect(mockCommitOutcome).not.toHaveBeenCalled();
+      expect(mockCommitRecords).not.toHaveBeenCalled();
       expect(mockSaveSamples).not.toHaveBeenCalled();
       alert.mockRestore();
     });

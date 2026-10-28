@@ -324,6 +324,7 @@ describe("warmup", () => {
       elapsedSec: 0,
       basePoints: 0,
       speedMps: 0,
+      parSpeedMps: 0,
       shortfallSec: 0,
       shortfallTotalSec: 0,
       recent: [],
@@ -351,6 +352,7 @@ describe("warmup", () => {
       elapsedSec: 0.5,
       basePoints: 0.5,
       speedMps: 0,
+      parSpeedMps: 0,
       shortfallSec: 0,
       shortfallTotalSec: 0,
       recent: [],
@@ -447,6 +449,7 @@ describe("Climb room", () => {
         elapsedSec: 0,
         basePoints: 0,
         speedMps: par,
+        parSpeedMps: par,
         shortfallSec: 0,
         shortfallTotalSec: 0,
         recent: [],
@@ -477,6 +480,18 @@ describe("Climb room", () => {
     expect(state.rooms[0].score).toBeGreaterThan(CLIMB_SEC);
   });
 
+  it("pays speed over the par the room fixed when it opened", () => {
+    const start = atClimbStart();
+    if (start.phase.kind !== "room") throw new Error("expected a room");
+    const halfPar = { ...start, phase: { ...start.phase, parSpeedMps: par / 2 } };
+
+    const state = rideRun(halfPar, PAR_WATTS, 1);
+
+    if (state.phase.kind !== "room") throw new Error("expected a room");
+    expect(state.phase.parSpeedMps).toBe(par / 2);
+    expect(state.phase.basePoints).toBeCloseTo(2, 6);
+  });
+
   it("carries virtual speed through the room off the rider's watts", () => {
     const state = rideRun(atClimbStart(), 0, 5);
     if (state.phase.kind !== "room") throw new Error("expected a room");
@@ -505,6 +520,7 @@ describe("Sprint room", () => {
         elapsedSec: 0,
         basePoints: 0,
         speedMps: 0,
+        parSpeedMps: 0,
         shortfallSec: 0,
         shortfallTotalSec: 0,
         recent: [],
@@ -566,6 +582,7 @@ describe("Grind room", () => {
         elapsedSec: 0,
         basePoints: 0,
         speedMps: 0,
+        parSpeedMps: 0,
         shortfallSec: 0,
         shortfallTotalSec: 0,
         recent: [],
@@ -966,6 +983,7 @@ describe("draft window", () => {
       elapsedSec: 0,
       basePoints: 0,
       speedMps: par,
+      parSpeedMps: par,
       shortfallSec: 0,
       shortfallTotalSec: 0,
       recent: [],

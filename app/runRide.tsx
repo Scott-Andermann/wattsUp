@@ -28,7 +28,7 @@ import { useRideKeepAwake } from "@/hooks/useRideKeepAwake";
 import { saveSamplesQuietly } from "@/hooks/useRideRecorder";
 import { type RunDevOptions, useRunSession } from "@/hooks/useRunSession";
 import { useTrainer } from "@/hooks/useTrainer";
-import { commitRideOutcome, loadRideOutcomes } from "@/services/effortRecords";
+import { commitRideOutcome, commitRideRecords, loadRideOutcomes } from "@/services/effortRecords";
 import { getUserProfile } from "@/services/firestore";
 import type { RunCardId, RunPhase, RunRoomKind } from "@/utilities/types";
 
@@ -173,10 +173,16 @@ export default function RunRideScreen() {
   // nothing; and on `connected`, so a reconnect reasserts it. ERG takes the
   // target first, since enabling it writes whatever target the trainer holds,
   // and is enabled only on the way in: a grade releases it, as a dropped link does.
+  // The run's targets are not the rider's, so they are not remembered for workouts.
+  // ERG counts as on only once the trainer takes it, so a rejection is retried
+  // with the next target. Every pass bumps `writeSeq`; an enable whose target
+  // resolves after a newer pass is dropped, so ERG never lands after a later grade.
   const { mode } = command;
   const value = command.mode === "erg" ? command.watts : command.gradePct;
   const ergOn = useRef(false);
+  const writeSeq = useRef(0);
   useEffect(() => {
+    const seq = ++writeSeq.current;
     if (!connected) {
       ergOn.current = false;
       return;
@@ -188,10 +194,11 @@ export default function RunRideScreen() {
       return;
     }
     const enable = !ergOn.current;
-    ergOn.current = true;
     void (async () => {
-      await setTargetWatts(value);
-      if (enable) await setErgEnabled(true);
+      await setTargetWatts(value, { persist: false });
+      if (!enable || seq !== writeSeq.current) return;
+      const accepted = await setErgEnabled(true);
+      if (accepted && seq === writeSeq.current) ergOn.current = true;
     })();
   }, [connected, ended, mode, value, setSimGrade, setTargetWatts, setErgEnabled]);
 
@@ -204,7 +211,7 @@ export default function RunRideScreen() {
     if (status === "connected") reconnectAttempted.current = false;
   }, [status, reconnect]);
 
-  // Commit on exit, as a race does: the outcome, then the samples quietly.
+  // Commit on exit, as a race does: the outcome, the ride tally, then the samples quietly.
   // A run the dev bar touched is synthetic, so it just exits.
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -228,6 +235,8 @@ export default function RunRideScreen() {
           distanceM: recording.distanceM,
         });
         await commitRideOutcome(commit);
+        // A run sets no effort records; this bumps the ride tally when the commit counts.
+        await commitRideRecords(commit);
         await saveSamplesQuietly(rideId, recording);
       } finally {
         router.back();

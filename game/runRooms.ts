@@ -34,6 +34,14 @@ export const RAMP_POINTS_PER_STEP = 30;
 const RAMP_STEPS = Math.round((RAMP_CAP_PCT - RAMP_START_PCT) / RAMP_STEP_PCT) + 1;
 
 /**
+ * The highest ERG target a room asks for: the trainer clamps its writes here
+ * (`clampWatts` in services/ble/TrainerDevice.ts), so a crack floor above it
+ * would latch a rider holding exactly what the trainer demands. Endless
+ * intensity is uncapped; this is what stops its ERG rooms.
+ */
+export const ERG_MAX_WATTS = 1000;
+
+/**
  * Opening seconds of an ERG room in which the trainer settles onto its target:
  * no points and no crack floor.
  */
@@ -118,7 +126,8 @@ export function rampStepsSurvived(elapsedSec: number): number {
 
 /**
  * The Ramp's ERG target at `elapsedSec`: the current step, held at the cap once
- * reached. All In and Tailwind scale it as they do a Grind's.
+ * reached. All In and Tailwind scale it as they do a Grind's. Never above
+ * ERG_MAX_WATTS.
  */
 export function rampWatts(
   elapsedSec: number,
@@ -127,7 +136,7 @@ export function rampWatts(
   const step = Math.min(RAMP_STEPS - 1, rampStepsSurvived(elapsedSec));
   // Summed rather than multiplied by (start + step × pct), which drifts off the half-watt.
   const base = ctx.ftp * RAMP_START_PCT + ctx.ftp * RAMP_STEP_PCT * step;
-  return base * targetScale(ctx) * (ctx.tailwind ? TAILWIND_ERG_SCALE : 1);
+  return Math.min(ERG_MAX_WATTS, base * targetScale(ctx) * (ctx.tailwind ? TAILWIND_ERG_SCALE : 1));
 }
 
 /** [low, high] watts of the Hold band. */
@@ -136,9 +145,12 @@ export function holdBandWatts(ctx: Pick<RoomContext, "ftp" | "intensity" | "allI
   return [ctx.ftp * HOLD_BAND_PCT[0] * scale, ctx.ftp * HOLD_BAND_PCT[1] * scale];
 }
 
-/** The ERG target a Grind holds. */
+/** The ERG target a Grind holds, never above ERG_MAX_WATTS. */
 export function grindWatts(ctx: Pick<RoomContext, "ftp" | "intensity" | "allIn" | "tailwind">): number {
-  return ctx.ftp * GRIND_PCT * targetScale(ctx) * (ctx.tailwind ? TAILWIND_ERG_SCALE : 1);
+  return Math.min(
+    ERG_MAX_WATTS,
+    ctx.ftp * GRIND_PCT * targetScale(ctx) * (ctx.tailwind ? TAILWIND_ERG_SCALE : 1),
+  );
 }
 
 /** The grade a Climb's road is ridden at: scaled by intensity and All In, lowered by Tailwind. */
@@ -188,7 +200,7 @@ export function crackFloorWatts(
 /**
  * Base points earned by one sample starting `elapsedSec` into the room. A
  * Climb is time-boxed, so it pays for speed: each second earns virtual speed
- * over par. A Sprint earns nothing per sample; sprintPoints scores it. A Grind
+ * over the par the room fixed when it opened. A Sprint earns nothing per sample; sprintPoints scores it. A Grind
  * pays each second survived past the settle; its crack floor is what holds the
  * rider to the target. A Ramp pays RAMP_POINTS_PER_STEP as each step completes.
  */
@@ -197,7 +209,7 @@ export function accruePoints(
   elapsedSec: number,
   watts: number,
   dtSec: number,
-  speedMps: number,
+  speed: { speedMps: number; parSpeedMps: number },
   ctx: RoomContext,
 ): number {
   switch (kind) {
@@ -206,7 +218,7 @@ export function accruePoints(
       return watts >= low && watts <= high ? dtSec : 0;
     }
     case "climb":
-      return dtSec * (speedMps / climbParSpeedMps(ctx));
+      return dtSec * (speed.speedMps / speed.parSpeedMps);
     case "grind":
       return Math.max(0, elapsedSec + dtSec - Math.max(elapsedSec, ERG_SETTLE_SEC));
     case "ramp":

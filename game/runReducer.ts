@@ -203,12 +203,13 @@ function burn(state: RunState, watts: number, dtSec: number): RunState {
 
 /**
  * Enters room `index`, of the kind the seed draws for it. It takes the pending
- * Tailwind and All In, which last this room only. A Climb opens at par, as if
- * the rider rolled into it at a steady effort.
+ * Tailwind and All In, which last this room only. A Climb fixes its par speed
+ * here, once, and opens at it, as if the rider rolled into it at a steady effort.
  */
 function enterRoom(state: RunState, index: number): RunState {
   const roomKind = roomKindAt(state.seed, index);
   const ctx = nextRoomContext(state, index);
+  const parSpeedMps = roomKind === "climb" ? climbParSpeedMps(ctx) : 0;
   return {
     ...state,
     pending: { ...state.pending, tailwind: false, allIn: false },
@@ -218,7 +219,8 @@ function enterRoom(state: RunState, index: number): RunState {
       roomKind,
       elapsedSec: 0,
       basePoints: 0,
-      speedMps: roomKind === "climb" ? climbParSpeedMps(ctx) : 0,
+      speedMps: parSpeedMps,
+      parSpeedMps,
       shortfallSec: 0,
       shortfallTotalSec: 0,
       recent: [],
@@ -390,7 +392,14 @@ function tick(state: RunState, watts: number, dtSec: number): RunState {
         basePoints: sprinting
           ? Math.max(phase.basePoints, sprintPoints(recent, state.ftp))
           : phase.basePoints +
-            accruePoints(phase.roomKind, phase.elapsedSec, watts, step, speedMps, ctx),
+            accruePoints(
+              phase.roomKind,
+              phase.elapsedSec,
+              watts,
+              step,
+              { speedMps, parSpeedMps: phase.parSpeedMps },
+              ctx,
+            ),
         speedMps,
         shortfallSec,
         shortfallTotalSec: phase.shortfallTotalSec + (shortfallSec > 0 ? step : 0),

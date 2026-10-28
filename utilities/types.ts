@@ -775,6 +775,8 @@ export type RunPhase =
       basePoints: number;
       /** Virtual speed; it moves only in a Climb, which opens at par. 0 elsewhere. */
       speedMps: number;
+      /** A Climb's par speed, fixed when the room opens. 0 elsewhere. */
+      parSpeedMps: number;
       /** Unbroken shortfall against the crack floor; latches at the crack config's sustainedSec. */
       shortfallSec: number;
       /** Every shortfall second this room, unbroken or not. */

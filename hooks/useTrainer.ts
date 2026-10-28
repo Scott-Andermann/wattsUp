@@ -112,10 +112,14 @@ export function useTrainer() {
     setMockEnabledState(enabled);
   }, []);
 
-  const setTargetWatts = useCallback(async (watts: number) => {
+  /**
+   * Writes an ERG target. It is remembered for the next session unless
+   * `persist` is false, as for targets a game sets rather than the rider.
+   */
+  const setTargetWatts = useCallback(async (watts: number, { persist = true } = {}) => {
     const next = clampWatts(watts);
     setTargetWattsState(next);
-    await saveLastErgTarget(next);
+    if (persist) await saveLastErgTarget(next);
     try {
       await SensorRegistry.getTrainer().setTargetWatts(next);
       setErgError(null);
@@ -124,17 +128,20 @@ export function useTrainer() {
     }
   }, []);
 
+  /** Resolves true when the trainer took the change. */
   const setErgEnabled = useCallback(
-    async (enabled: boolean) => {
+    async (enabled: boolean): Promise<boolean> => {
       try {
         await SensorRegistry.getTrainer().setErgEnabled(enabled);
         setErgEnabledState(enabled);
         setErgError(null);
+        return true;
       } catch (e) {
         setErgEnabledState(false);
         setErgError(
           e instanceof Error ? e.message : 'ERG control rejected by trainer',
         );
+        return false;
       }
     },
     [],

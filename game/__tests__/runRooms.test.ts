@@ -8,6 +8,7 @@ import {
   CLIMB_SEC,
   climbParSpeedMps,
   crackFloorWatts,
+  ERG_MAX_WATTS,
   ERG_SETTLE_SEC,
   GRIND_PCT,
   GRIND_SEC,
@@ -33,8 +34,8 @@ import {
 import { FTP, MASS_KG } from "@/game/testing/helpers";
 
 const ctx = { ftp: FTP, massKg: MASS_KG, intensity: 1, tailwind: false, allIn: false };
-/** Hold ignores speed. */
-const SPEED = 0;
+/** Every room but a Climb ignores speed. */
+const SPEED = { speedMps: 0, parSpeedMps: 0 };
 
 describe("Hold room", () => {
   it("pins the tuning constants", () => {
@@ -115,13 +116,13 @@ describe("Climb room", () => {
   });
 
   it("earns exactly 1 for a second at par and 2 at twice par", () => {
-    expect(accruePoints("climb", 0, 0, 1, par, ctx)).toBe(1);
-    expect(accruePoints("climb", 0, 0, 1, 2 * par, ctx)).toBe(2);
+    expect(accruePoints("climb", 0, 0, 1, { speedMps: par, parSpeedMps: par }, ctx)).toBe(1);
+    expect(accruePoints("climb", 0, 0, 1, { speedMps: 2 * par, parSpeedMps: par }, ctx)).toBe(2);
   });
 
   it("pays for speed, not watts, and scales with the sample length", () => {
-    expect(accruePoints("climb", 0, 1000, 0.5, par, ctx)).toBe(0.5);
-    expect(accruePoints("climb", 0, 1000, 1, 0, ctx)).toBe(0);
+    expect(accruePoints("climb", 0, 1000, 0.5, { speedMps: par, parSpeedMps: par }, ctx)).toBe(0.5);
+    expect(accruePoints("climb", 0, 1000, 1, { speedMps: 0, parSpeedMps: par }, ctx)).toBe(0);
   });
 
   it("puts the crack floor at CLIMB_FLOOR_PCT of FTP, all room long", () => {
@@ -303,7 +304,7 @@ describe("Tailwind", () => {
     const parWatts = FTP * CLIMB_PAR_PCT;
     const par = climbParSpeedMps(ctx);
     const next = advanceVirtualSpeed({ watts: parWatts, gradePct: 4, massKg: MASS_KG, speedMps: par, dt: 1 });
-    expect(accruePoints("climb", 0, parWatts, 1, next, tailwind)).toBeGreaterThan(1);
+    expect(accruePoints("climb", 0, parWatts, 1, { speedMps: next, parSpeedMps: par }, tailwind)).toBeGreaterThan(1);
   });
 
   it("leaves the Hold band and the Climb floor alone", () => {
@@ -404,6 +405,19 @@ describe("endless intensity", () => {
   it("leaves the Hold and Sprint grades alone", () => {
     expect(roomCommand("hold", 0, endless)).toEqual({ mode: "sim", gradePct: HOLD_GRADE_PCT });
     expect(roomCommand("sprint", 0, endless)).toEqual({ mode: "sim", gradePct: SPRINT_GRADE_PCT });
+  });
+
+  it("caps every ERG target and its crack floor at the trainer's ERG_MAX_WATTS", () => {
+    expect(ERG_MAX_WATTS).toBe(1000);
+    // 400 W FTP at intensity 2.6: an uncapped Grind would ask 1040 W, a Ramp's last step 1248 W.
+    const deep = { ...ctx, ftp: 400, intensity: 2.6 };
+    expect(roomCommand("grind", 0, deep)).toEqual({ mode: "erg", watts: 1000 });
+    expect(crackFloorWatts("grind", 3, deep)).toBe(1000);
+    expect(roomCommand("ramp", 185, deep)).toEqual({ mode: "erg", watts: 1000 });
+    expect(crackFloorWatts("ramp", 185, deep)).toBe(1000);
+    // Below the cap a Ramp step is untouched: 400 × 0.9 × 2.6 = 936 W.
+    const first = roomCommand("ramp", 0, deep);
+    expect(first.mode === "erg" && first.watts).toBeCloseTo(936, 9);
   });
 
   it("compounds with All In: the Grind at 1.04 × 1.10", () => {
