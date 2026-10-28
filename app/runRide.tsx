@@ -13,11 +13,11 @@ import { RunResults } from "@/components/run/RunResults";
 import { HUD, HUD_MONO } from "@/constants/hud";
 import { totalMassKg } from "@/game/coursePhysics";
 import { DEFAULT_FTP } from "@/game/defaultWorkout";
-import { crackConfigFor, roomMult } from "@/game/runCards";
+import { crackConfigFor } from "@/game/runCards";
 import { bestRunScore, buildRunCommit, toRunResult } from "@/game/runCommit";
 import { roomKindAt } from "@/game/runFormat";
 import { holdBandWatts } from "@/game/runRooms";
-import { phaseRemainingSec } from "@/game/runReducer";
+import { liveRoomMult, phaseRemainingSec, roomContext } from "@/game/runReducer";
 import { useFreshTick } from "@/hooks/useFreshTick";
 import { useRideKeepAwake } from "@/hooks/useRideKeepAwake";
 import { saveSamplesQuietly } from "@/hooks/useRideRecorder";
@@ -275,7 +275,9 @@ export default function RunRideScreen() {
         ) : phase.kind === "draft" ? (
           <DraftPanel
             offer={phase.offer}
+            cards={state.cards}
             picked={phase.picked}
+            locked={phase.locked}
             remainingSec={phase.remainingSec}
             nextRoom={`Room ${phase.nextIndex} · ${roomName(roomKindAt(state.seed, phase.nextIndex))}`}
             onPick={pick}
@@ -286,9 +288,9 @@ export default function RunRideScreen() {
             title={phaseTitle(phase)}
             remainingSec={phaseRemainingSec(state)}
             watts={fresh.watts}
-            band={inHold ? holdBandWatts({ ftp: state.ftp }) : null}
+            band={inHold ? holdBandWatts(roomContext(state)) : null}
             roomPoints={inRoom ? phase.basePoints : null}
-            mult={inRoom ? roomMult({ kind: phase.roomKind, cards: state.cards }) : null}
+            mult={liveRoomMult(state)}
             score={state.score}
             shortfall={
               inRoom && phase.shortfallSec > 0

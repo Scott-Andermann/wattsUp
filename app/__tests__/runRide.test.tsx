@@ -5,7 +5,7 @@ import { Alert, type AlertButton } from "react-native";
 
 import RunRideScreen from "@/app/runRide";
 import { DEFAULT_CRACK_CONFIG } from "@/game/crackDetector";
-import { CARD_TEXT, offerCards } from "@/game/runCards";
+import { CARD_TEXT, isOneShot, offerCards } from "@/game/runCards";
 import {
   COOLDOWN_GRADE_PCT,
   DRAFT_GRADE_PCT,
@@ -28,6 +28,7 @@ import { RUN_NAME, RUN_SIGNATURE } from "@/game/runCommit";
 import type {
   ConnectionStatus,
   RideCommit,
+  RunCardId,
   SensorTick,
   StoredRideOutcome,
 } from "@/utilities/types";
@@ -183,17 +184,27 @@ const runOutcome = (score: number): StoredRideOutcome => ({
 /**
  * The session seeds off the wall clock. Start at a time whose seed draws Hold,
  * Climb, Hold, Sprint, Grind and the Ramp, and whose untapped drafts never
- * auto-pick a card that changes crack timing, so at 0 W every room but the
- * Sprint cracks out on the default latch.
+ * auto-pick a card that changes crack timing or a room's or window's shape, so
+ * at 0 W every room but the Sprint cracks out on the default latch; nor
+ * Mountain Goat or Snowball, the score cards a 0 W run would feel (the Sprint
+ * clears, so Snowball would lift the Grind and the Ramp). The first window's
+ * second card is one the hand keeps, not a one-shot.
  */
 const HOLD_FIRST_PLAIN_CRACK_MS = (() => {
-  const changesCracks = (id: string) => id === "secondWind" || id === "glassLegs";
+  const changesZeroWattRun = (id: RunCardId) =>
+    id === "secondWind" ||
+    id === "glassLegs" ||
+    id === "mountainGoat" ||
+    id === "snowball" ||
+    isOneShot(id);
   const autoPicks = (seed: number) =>
     Array.from({ length: MAIN_ROOM_COUNT - 1 }, (_, i) => offerCards(seed, i, false)[0]);
   const rooms = (seed: number) =>
     Array.from({ length: MAIN_ROOM_COUNT }, (_, i) => roomKindAt(seed, i + 1)).join();
   const fits = (seed: number) =>
-    rooms(seed) === "hold,climb,hold,sprint,grind,ramp" && !autoPicks(seed).some(changesCracks);
+    rooms(seed) === "hold,climb,hold,sprint,grind,ramp" &&
+    !autoPicks(seed).some(changesZeroWattRun) &&
+    !isOneShot(offerCards(seed, 0, false)[1]);
   let now = 0;
   while (!fits(now % 2 ** 31)) now++;
   return now;
@@ -201,13 +212,14 @@ const HOLD_FIRST_PLAIN_CRACK_MS = (() => {
 
 /**
  * A time whose seed draws a Hold, then a Grind, and whose first untapped draft
- * auto-picks a card that leaves crack timing alone.
+ * auto-picks a card that leaves crack timing and the Grind alone.
  */
 const GRIND_SECOND_MS = (() => {
   const fits = (seed: number) =>
     roomKindAt(seed, 1) === "hold" &&
     roomKindAt(seed, 2) === "grind" &&
-    !["secondWind", "glassLegs"].includes(offerCards(seed, 0, false)[0]);
+    !["secondWind", "glassLegs"].includes(offerCards(seed, 0, false)[0]) &&
+    !isOneShot(offerCards(seed, 0, false)[0]);
   let now = 0;
   while (!fits(now % 2 ** 31)) now++;
   return now;
@@ -523,14 +535,52 @@ describe("run ride screen", () => {
       expect(screen.getByLabelText(CARD_TEXT[id].name)).toBeTruthy();
     }
 
+    const other = offerCards(now % 2 ** 31, 0, false).find((id) => id !== "metronome")!;
+    await fireEvent.press(screen.getByLabelText(CARD_TEXT[other].name));
+    expect(screen.getByLabelText(`${CARD_TEXT[other].name}, 1 copy`)).toBeTruthy();
     await fireEvent.press(screen.getByLabelText("Metronome"));
+    expect(screen.queryByLabelText(`${CARD_TEXT[other].name}, 1 copy`)).toBeNull();
     expect(screen.getByLabelText("Metronome").props.accessibilityState).toMatchObject({
       selected: true,
     });
+    expect(screen.getByLabelText("Metronome, 1 copy")).toBeTruthy();
 
     await advance(DRAFT_WINDOW_SEC);
     expect(screen.getByText("Hold")).toBeTruthy();
     expect(screen.getByLabelText("mult")).toHaveTextContent("×3");
+  });
+
+  it("allows changing the draft choice until Ready locks it for the transition", async () => {
+    const { view } = renderScreen();
+    await view;
+    await advance(WARMUP_SEC + LATCHED_ROOM_SEC);
+    const [first, second] = offerCards(HOLD_FIRST_PLAIN_CRACK_MS % 2 ** 31, 0, false);
+    const firstName = CARD_TEXT[first].name;
+    const secondName = CARD_TEXT[second].name;
+
+    await fireEvent.press(screen.getByLabelText(firstName));
+    await fireEvent.press(screen.getByLabelText(secondName));
+    expect(screen.getByLabelText(secondName).props.accessibilityState).toMatchObject({
+      selected: true,
+      disabled: false,
+    });
+    expect(screen.getByLabelText(`${secondName}, 1 copy`)).toBeTruthy();
+    expect(screen.queryByLabelText(`${firstName}, 1 copy`)).toBeNull();
+
+    await fireEvent.press(screen.getByLabelText("Ready"));
+    expect(screen.getByText("00:05")).toBeTruthy();
+    expect(screen.getByLabelText(firstName)).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Get ready" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Get ready" })).toHaveTextContent("Get ready");
+    await fireEvent.press(screen.getByLabelText(firstName));
+    expect(screen.getByLabelText(secondName).props.accessibilityState).toMatchObject({
+      selected: true,
+      disabled: true,
+    });
+    expect(screen.getByLabelText(`${secondName}, 1 copy`)).toBeTruthy();
+
+    await advance(DRAFT_SKIP_LEAD_SEC);
+    expect(screen.queryByText("Draft")).toBeNull();
   });
 
   it("counts shortfall toward Glass Legs' shorter latch", async () => {

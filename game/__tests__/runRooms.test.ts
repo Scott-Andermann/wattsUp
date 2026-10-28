@@ -1,6 +1,7 @@
 import { advanceVirtualSpeed } from "@/game/coursePhysics";
 import {
   accruePoints,
+  ALL_IN_TARGET_SCALE,
   CLIMB_FLOOR_PCT,
   CLIMB_GRADE_PCT,
   CLIMB_PAR_PCT,
@@ -26,10 +27,12 @@ import {
   SPRINT_PEAK_WINDOW_SEC,
   SPRINT_SEC,
   sprintPoints,
+  TAILWIND_ERG_SCALE,
+  TAILWIND_GRADE_DROP_PCT,
 } from "@/game/runRooms";
 import { FTP, MASS_KG } from "@/game/testing/helpers";
 
-const ctx = { ftp: FTP, massKg: MASS_KG };
+const ctx = { ftp: FTP, massKg: MASS_KG, tailwind: false, allIn: false };
 /** Hold ignores speed. */
 const SPEED = 0;
 
@@ -108,7 +111,7 @@ describe("Climb room", () => {
   });
 
   it("gives a lighter rider a faster par", () => {
-    expect(climbParSpeedMps({ ftp: FTP, massKg: MASS_KG - 15 })).toBeGreaterThan(par);
+    expect(climbParSpeedMps({ ...ctx, massKg: MASS_KG - 15 })).toBeGreaterThan(par);
   });
 
   it("earns exactly 1 for a second at par and 2 at twice par", () => {
@@ -215,6 +218,7 @@ describe("Grind room", () => {
     expect(accruePoints("grind", 2.5, 250, 1, SPEED, ctx)).toBe(0.5);
   });
 });
+
 describe("Ramp room", () => {
   it("pins the tuning constants", () => {
     expect(RAMP_START_PCT).toBe(0.9);
@@ -265,5 +269,95 @@ describe("Ramp room", () => {
     let points = 0;
     for (let t = 0; t < 210; t++) points += accruePoints("ramp", t, 300, 1, SPEED, ctx);
     expect(points).toBe(7 * RAMP_POINTS_PER_STEP);
+  });
+});
+
+describe("Tailwind", () => {
+  const tailwind = { ...ctx, tailwind: true };
+
+  it("pins the modifier constants", () => {
+    expect(TAILWIND_GRADE_DROP_PCT).toBe(1);
+    expect(TAILWIND_ERG_SCALE).toBe(0.95);
+  });
+
+  it("lowers every sim grade by 1", () => {
+    expect(roomCommand("climb", 0, tailwind)).toEqual({ mode: "sim", gradePct: 4 });
+    expect(roomCommand("hold", 0, tailwind)).toEqual({ mode: "sim", gradePct: 1 });
+    expect(roomCommand("sprint", 0, tailwind)).toEqual({ mode: "sim", gradePct: 0 });
+  });
+
+  it("lowers the Grind target and its crack floor by 5 %", () => {
+    expect(roomCommand("grind", 0, tailwind)).toEqual({ mode: "erg", watts: 237.5 });
+    expect(crackFloorWatts("grind", 3, tailwind)).toBe(237.5);
+  });
+
+  it("lowers each Ramp step and its crack floor by 5 %", () => {
+    // 225 and 300 W × 0.95.
+    expect(roomCommand("ramp", 0, tailwind)).toEqual({ mode: "erg", watts: 213.75 });
+    expect(crackFloorWatts("ramp", 185, tailwind)).toBe(285);
+  });
+
+  it("keeps Climb par on the un-modified grade, so the same watts earn more", () => {
+    expect(climbParSpeedMps(tailwind)).toBe(climbParSpeedMps(ctx));
+    // Par watts up the 4 % road settle faster than par on the 5 % one.
+    const parWatts = FTP * CLIMB_PAR_PCT;
+    const par = climbParSpeedMps(ctx);
+    const next = advanceVirtualSpeed({ watts: parWatts, gradePct: 4, massKg: MASS_KG, speedMps: par, dt: 1 });
+    expect(accruePoints("climb", 0, parWatts, 1, next, tailwind)).toBeGreaterThan(1);
+  });
+
+  it("leaves the Hold band and the Climb floor alone", () => {
+    expect(holdBandWatts(tailwind)).toEqual([220, 235]);
+    expect(crackFloorWatts("climb", 0, tailwind)).toBe(212.5);
+  });
+});
+
+describe("All In", () => {
+  const allIn = { ...ctx, allIn: true };
+
+  it("pins the target scale", () => {
+    expect(ALL_IN_TARGET_SCALE).toBe(1.1);
+  });
+
+  it("scales the Hold band and its floor by 1.10", () => {
+    expect(holdBandWatts(allIn)[0]).toBeCloseTo(242, 9);
+    expect(holdBandWatts(allIn)[1]).toBeCloseTo(258.5, 9);
+    expect(crackFloorWatts("hold", 0, allIn)).toBeCloseTo(242, 9);
+    expect(accruePoints("hold", 0, 230, 1, SPEED, allIn)).toBe(0);
+    expect(accruePoints("hold", 0, 250, 1, SPEED, allIn)).toBe(1);
+  });
+
+  it("scales the Grind target and its floor by 1.10", () => {
+    expect(roomCommand("grind", 0, allIn)).toEqual({ mode: "erg", watts: 275 });
+    expect(crackFloorWatts("grind", 3, allIn)).toBeCloseTo(275, 9);
+  });
+
+  it("scales each Ramp step and its crack floor by 1.10", () => {
+    const command = roomCommand("ramp", 0, allIn);
+    expect(command.mode).toBe("erg");
+    expect(command.mode === "erg" && command.watts).toBeCloseTo(247.5, 9);
+    expect(crackFloorWatts("ramp", 185, allIn)).toBeCloseTo(330, 9);
+  });
+
+  it("scales the Climb grade, floor and par watts by 1.10", () => {
+    const command = roomCommand("climb", 0, allIn);
+    expect(command.mode).toBe("sim");
+    expect(command.mode === "sim" && command.gradePct).toBeCloseTo(5.5, 9);
+    expect(crackFloorWatts("climb", 0, allIn)).toBeCloseTo(233.75, 9);
+    // Par is what 1.10 × 90 % FTP holds up the 5.5 % road.
+    const par = climbParSpeedMps(allIn);
+    const next = advanceVirtualSpeed({
+      watts: FTP * CLIMB_PAR_PCT * 1.1,
+      gradePct: 5.5,
+      massKg: MASS_KG,
+      speedMps: par,
+      dt: 1,
+    });
+    expect(Math.abs(next - par)).toBeLessThan(1e-6);
+  });
+
+  it("leaves the Hold and Sprint grades alone", () => {
+    expect(roomCommand("hold", 0, allIn)).toEqual({ mode: "sim", gradePct: HOLD_GRADE_PCT });
+    expect(roomCommand("sprint", 0, allIn)).toEqual({ mode: "sim", gradePct: SPRINT_GRADE_PCT });
   });
 });

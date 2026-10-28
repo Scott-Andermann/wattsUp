@@ -779,14 +779,20 @@ export type RunPhase =
       shortfallTotalSec: number;
       /** The last SPRINT_PEAK_WINDOW_SEC of samples, kept only in a Sprint. Empty elsewhere. */
       recent: { watts: number; dtSec: number }[];
+      /** One-shots taken from the draft before this room; they last this room only. */
+      tailwind: boolean;
+      allIn: boolean;
     }
   | {
       kind: "draft";
       /** 1-based index of the room the window leads into. */
       nextIndex: number;
-      /** Three distinct cards; the first is taken if the window runs out. */
+      /** Three distinct cards; the first is taken if the window runs out without a selection. */
       offer: RunCardId[];
+      /** Pending choice until Ready or expiry. */
       picked: RunCardId | null;
+      /** Ready has committed the choice; no further changes are allowed. */
+      locked: boolean;
       remainingSec: number;
     }
   | { kind: "cooldown" };
@@ -804,6 +810,11 @@ export interface RunState {
   pausedSec: number;
   /** Drafted cards in drafted order, duplicates included. */
   cards: { id: RunCardId; consumed: boolean }[];
+  /**
+   * One-shots drafted but not yet used: Tailwind and All In go onto the next
+   * room, Deep Breath onto the next draft window. One-shots never join `cards`.
+   */
+  pending: { tailwind: boolean; allIn: boolean; deepBreath: boolean };
   /** Every closed room, in order. */
   rooms: RunRoomResult[];
   /** Sum of the closed rooms' scores. */
@@ -812,6 +823,8 @@ export interface RunState {
   scoreAtFinish: number | null;
   /** Why the run stopped short of its own end; null otherwise. */
   endCause: "rider-ended" | null;
+  /** Burn off FTP over every phase but the warmup. Pyro reads its peak. */
+  effort: EffortBudgetState;
 }
 
 export type RunAction =

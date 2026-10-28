@@ -1,5 +1,5 @@
 import { estimateCapacity } from "@/game/capacity";
-import { offerCards } from "@/game/runCards";
+import { isOneShot, offerCards } from "@/game/runCards";
 import { DRAFT_WINDOW_SEC, MAIN_ROOM_COUNT, roomBlock, WARMUP_SEC } from "@/game/runFormat";
 import { simulateRun } from "@/game/runHarness";
 import { HOLD_SEC } from "@/game/runRooms";
@@ -26,11 +26,16 @@ function completedRun(): RunState {
   return runReducer(atFinish, { type: "done" });
 }
 
-/** A main run that opens on three 240 s sim rooms, Holds and Climbs, which 230 W clears. */
-const LONG_OPENING_SEED = seedWhere((s) =>
-  roomBlock(s, 0)
-    .slice(0, 3)
-    .every((kind) => kind === "hold" || kind === "climb"),
+/**
+ * A main run that opens on three 240 s sim rooms, Holds and Climbs, which 230 W
+ * clears, and whose first two windows, untapped, take cards the hand keeps.
+ */
+const LONG_OPENING_SEED = seedWhere(
+  (s) =>
+    roomBlock(s, 0)
+      .slice(0, 3)
+      .every((kind) => kind === "hold" || kind === "climb") &&
+    [0, 1].every((draft) => !isOneShot(offerCards(s, draft, false)[0])),
 );
 
 /** Two rooms and their draft windows ridden, End mid-room 3, then Done. */
@@ -107,6 +112,13 @@ describe("buildRunCommit", () => {
     const commit = buildRunCommit(state, options);
     expect(commit.elapsedSec).toBe(1234);
     expect(commit.pausedSec).toBe(56);
+  });
+
+  it("saves the run's burn: the running total and its peak", () => {
+    const state = makeRunState({ status: "ended", effort: { burnedJ: 1200, peakBurnedJ: 8000 } });
+    const commit = buildRunCommit(state, options);
+    expect(commit.totalBurnJ).toBe(1200);
+    expect(commit.peakBurnJ).toBe(8000);
   });
 
   it("records no crack, however the rooms went", () => {

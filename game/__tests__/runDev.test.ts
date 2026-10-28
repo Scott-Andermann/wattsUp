@@ -1,4 +1,5 @@
 import { DEFAULT_CRACK_CONFIG } from "@/game/crackDetector";
+import { isOneShot, offerCards } from "@/game/runCards";
 import { DRAFT_WINDOW_SEC, roomKindAt, WARMUP_SEC } from "@/game/runFormat";
 import {
   DEV_MAX_STEP_SEC,
@@ -13,7 +14,10 @@ import { makeRunState, rideRun, seedWhere } from "@/game/testing/helpers";
 import type { RunAction, RunState } from "@/utilities/types";
 
 /** A fresh run whose room 1 is a Hold: 240 s, with a crack floor. */
-const HOLD_FIRST_SEED = seedWhere((s) => roomKindAt(s, 1) === "hold");
+const HOLD_FIRST_SEED = seedWhere(
+  // Untapped, its first window takes a card the hand keeps rather than a one-shot.
+  (s) => roomKindAt(s, 1) === "hold" && !isOneShot(offerCards(s, 0, false)[0]),
+);
 const holdFirstRun = () => makeRunState({ seed: HOLD_FIRST_SEED });
 
 const stepsOf = (actions: RunAction[]) =>

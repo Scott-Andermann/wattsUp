@@ -5,6 +5,7 @@ jest.mock("@/services/rideSamples", () => ({
 import { act, renderHook } from "@testing-library/react-native";
 
 import { DEFAULT_CRACK_CONFIG } from "@/game/crackDetector";
+import { isOneShot } from "@/game/runCards";
 import { DRAFT_SKIP_LEAD_SEC, roomKindAt, WARMUP_GRADE_PCT, WARMUP_SEC } from "@/game/runFormat";
 import { useRunSession } from "@/hooks/useRunSession";
 import type { SensorTick } from "@/utilities/types";
@@ -95,14 +96,15 @@ describe("useRunSession", () => {
     }
     const { phase } = result.current.state;
     if (phase.kind !== "draft") throw new Error(`expected a draft window, got ${phase.kind}`);
-    const card = phase.offer[1];
+    // A held card: a one-shot would go pending rather than into `cards`.
+    const card = phase.offer.find((id) => !isOneShot(id))!;
 
     await act(async () => {
       result.current.pick(card);
     });
 
     expect(result.current.state.phase).toMatchObject({ kind: "draft", picked: card });
-    expect(result.current.state.cards).toEqual([{ id: card, consumed: false }]);
+    expect(result.current.state.cards).toEqual([]);
 
     await act(async () => {
       result.current.ready();
@@ -111,7 +113,9 @@ describe("useRunSession", () => {
     expect(result.current.state.phase).toMatchObject({
       kind: "draft",
       remainingSec: DRAFT_SKIP_LEAD_SEC,
+      locked: true,
     });
+    expect(result.current.state.cards).toEqual([{ id: card, consumed: false }]);
   });
 
   it("ignores Done outside the cooldown", async () => {

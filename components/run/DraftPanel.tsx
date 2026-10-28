@@ -1,39 +1,116 @@
 import React from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Image } from "expo-image";
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 
 import { formatTime } from "@/components/ride/formatTime";
 import { DRAFT_CARD_MIN_HEIGHT, HUD, HUD_MONO } from "@/constants/hud";
 import { CARD_TEXT } from "@/game/runCards";
-import type { RunCardId } from "@/utilities/types";
+import type { RunCardId, RunState } from "@/utilities/types";
+
+// Metro needs literal asset paths so every offered card can render offline.
+const CARD_IMAGES: Record<RunCardId, number> = {
+  metronome: require("@/assets/images/tarotCards/card_metronome_14.webp"),
+  mountainGoat: require("@/assets/images/tarotCards/card_mountain_goat_15.webp"),
+  kick: require("@/assets/images/tarotCards/card_kick_1.webp"),
+  snowball: require("@/assets/images/tarotCards/card_snowball_2.webp"),
+  pyro: require("@/assets/images/tarotCards/card_pyro_3.webp"),
+  steady: require("@/assets/images/tarotCards/card_steady_4.webp"),
+  secondWind: require("@/assets/images/tarotCards/card_secondwind_5.webp"),
+  tailwind: require("@/assets/images/tarotCards/card_tailwind_6.webp"),
+  deepBreath: require("@/assets/images/tarotCards/card_deepbreath_7.webp"),
+  allIn: require("@/assets/images/tarotCards/card_all_in_9.webp"),
+  glassLegs: require("@/assets/images/tarotCards/card_glass_legs_8.webp"),
+};
 
 /**
- * The draft window: three big tiles to tap once, how long is left before the
- * first is taken for the rider, and which room comes next. Once a card is
- * picked, Ready skips to the window's last few seconds.
+ * The draft window: three tarot cards to swipe through and tap, how long is left before the
+ * first is taken for the rider, and which room comes next. Choices stay editable
+ * until expiry or Ready, which locks the choice and skips to the last few seconds.
  */
 export function DraftPanel({
   offer,
+  cards,
   picked,
+  locked,
   remainingSec,
   nextRoom,
   onPick,
   onReady,
 }: {
   offer: RunCardId[];
+  cards: RunState["cards"];
   picked: RunCardId | null;
+  locked: boolean;
   remainingSec: number;
   /** e.g. "Room 2 · Hold". */
   nextRoom: string;
   onPick: (card: RunCardId) => void;
   onReady: () => void;
 }) {
+  const { width } = useWindowDimensions();
+  const cardWidth = Math.min(220, width * 0.62);
+  const hand = new Map<RunCardId, number>();
+  for (const card of cards) {
+    if (!card.consumed) hand.set(card.id, (hand.get(card.id) ?? 0) + 1);
+  }
+  // Preview the pending card; Ready has already added a locked choice to `cards`.
+  if (!locked && picked !== null) hand.set(picked, (hand.get(picked) ?? 0) + 1);
+
   return (
-    <View style={styles.panel}>
+    <ScrollView
+      style={styles.panel}
+      contentContainerStyle={styles.panelContent}
+      showsVerticalScrollIndicator={false}
+    >
       <Text style={styles.title}>Draft</Text>
       <Text style={styles.clock}>{formatTime(Math.ceil(remainingSec))}</Text>
       <Text style={styles.next}>{`Next: ${nextRoom}`}</Text>
 
-      <View style={styles.cards}>
+      <View style={styles.hand}>
+        <Text style={styles.handTitle}>Your hand</Text>
+        <ScrollView
+          horizontal
+          accessibilityLabel="Current hand"
+          style={styles.handStrip}
+          contentContainerStyle={styles.handCards}
+          showsHorizontalScrollIndicator={false}
+        >
+          {hand.size === 0 ? (
+            <Text style={styles.emptyHand}>No cards yet</Text>
+          ) : (
+            Array.from(hand, ([id, count]) => (
+              <View
+                key={id}
+                accessible
+                accessibilityRole="image"
+                accessibilityLabel={`${CARD_TEXT[id].name}, ${count} ${count === 1 ? "copy" : "copies"}`}
+                style={styles.handCard}
+              >
+                <Image
+                  testID="hand-artwork"
+                  source={CARD_IMAGES[id]}
+                  contentFit="contain"
+                  accessible={false}
+                  style={styles.handImage}
+                />
+                {count > 1 && (
+                  <View style={styles.handBadge}>
+                    <Text style={styles.handCount}>{`×${count}`}</Text>
+                  </View>
+                )}
+              </View>
+            ))
+          )}
+        </ScrollView>
+      </View>
+
+      <ScrollView
+        horizontal
+        accessibilityLabel="Draft cards"
+        style={styles.cardStrip}
+        contentContainerStyle={styles.cards}
+        showsHorizontalScrollIndicator={false}
+      >
         {offer.map((id) => {
           const { name, effect } = CARD_TEXT[id];
           const selected = picked === id;
@@ -41,40 +118,53 @@ export function DraftPanel({
             <Pressable
               key={id}
               onPress={() => onPick(id)}
-              disabled={picked !== null}
+              disabled={locked}
               accessibilityRole="button"
               accessibilityLabel={name}
               accessibilityHint={effect}
-              accessibilityState={{ selected, disabled: picked !== null }}
+              accessibilityState={{ selected, disabled: locked }}
               style={[
                 styles.card,
+                { width: cardWidth },
                 selected && styles.cardPicked,
-                picked !== null && !selected && styles.cardPassed,
+                locked && !selected && styles.cardPassed,
               ]}
             >
-              <Text style={styles.cardName}>{name}</Text>
-              <Text style={styles.cardEffect}>{effect}</Text>
+              <Image
+                testID="tarot-artwork"
+                source={CARD_IMAGES[id]}
+                contentFit="contain"
+                accessible={false}
+                style={styles.cardImage}
+              />
+              <View style={styles.cardCopy}>
+                <Text style={styles.cardName}>{name}</Text>
+                <Text style={styles.cardEffect}>{effect}</Text>
+              </View>
             </Pressable>
           );
         })}
-      </View>
+      </ScrollView>
 
       {picked !== null && (
         <Pressable
           onPress={onReady}
+          disabled={locked}
           accessibilityRole="button"
-          accessibilityLabel="Ready"
-          style={styles.ready}
+          accessibilityLabel={locked ? "Get ready" : "Ready"}
+          accessibilityState={{ disabled: locked }}
+          style={[styles.ready, locked && styles.cardPassed]}
         >
-          <Text style={styles.readyText}>Ready</Text>
+          <Text style={styles.readyText}>{locked ? "Get ready" : "Ready"}</Text>
         </Pressable>
       )}
-    </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  panel: { alignItems: "stretch", gap: 6 },
+  panel: { flexGrow: 0, flexShrink: 1 },
+  panelContent: { gap: 6, paddingVertical: 12 },
   title: {
     alignSelf: "center",
     fontFamily: HUD_MONO,
@@ -85,18 +175,39 @@ const styles = StyleSheet.create({
   },
   clock: { alignSelf: "center", fontFamily: HUD_MONO, fontSize: 44, color: HUD.text },
   next: { alignSelf: "center", fontFamily: HUD_MONO, fontSize: 14, color: HUD.muted },
-  cards: { gap: 10, marginTop: 16 },
+  hand: { marginTop: 16, gap: 4 },
+  handTitle: { fontFamily: HUD_MONO, fontSize: 12, color: HUD.muted },
+  handStrip: { flexGrow: 0 },
+  handCards: { gap: 12, padding: 6 },
+  handCard: { width: 64 },
+  handImage: { width: "100%", aspectRatio: 2 / 3, borderRadius: 6 },
+  handBadge: {
+    position: "absolute",
+    top: -4,
+    right: -4,
+    minWidth: 26,
+    height: 26,
+    paddingHorizontal: 5,
+    borderRadius: 13,
+    backgroundColor: HUD.accent,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  handCount: { fontSize: 12, fontWeight: "700", color: HUD.ink },
+  emptyHand: { fontSize: 13, color: HUD.muted },
+  cardStrip: { flexGrow: 0, marginTop: 16 },
+  cards: { gap: 12, paddingBottom: 4 },
   card: {
     minHeight: DRAFT_CARD_MIN_HEIGHT,
     borderRadius: 16,
-    borderWidth: 1,
+    borderWidth: 2,
     borderColor: HUD.hairline,
     backgroundColor: HUD.cardTop,
-    paddingHorizontal: 18,
-    paddingVertical: 14,
-    justifyContent: "center",
-    gap: 4,
+    padding: 6,
+    gap: 8,
   },
+  cardImage: { width: "100%", aspectRatio: 2 / 3, borderRadius: 10 },
+  cardCopy: { paddingHorizontal: 6, paddingBottom: 8, gap: 4 },
   cardPicked: {
     borderColor: HUD.pillAccent.border,
     backgroundColor: HUD.pillAccent.fill,

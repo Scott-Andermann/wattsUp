@@ -34,9 +34,9 @@ export interface RunSession {
   state: RunState;
   /** What the trainer should hold now. The screen writes it. */
   command: TrainerCommand;
-  /** Takes a card from the draft window's offer; once per window. */
+  /** Changes the pending choice until Ready or the draft timer expires. */
   pick: (card: RunCardId) => void;
-  /** After a pick, cuts the draft window to its last DRAFT_SKIP_LEAD_SEC. */
+  /** Commits the choice and cuts the draft window to at most DRAFT_SKIP_LEAD_SEC. */
   ready: () => void;
   /** Stops the run: the room banks what it has, uncleared, then cooldown. */
   end: () => void;

@@ -1,5 +1,5 @@
 import { DEFAULT_CRACK_CONFIG } from "@/game/crackDetector";
-import { offerCards } from "@/game/runCards";
+import { offerCards, ONE_SHOT_CARDS } from "@/game/runCards";
 import {
   DRAFT_WINDOW_SEC,
   MAIN_ROOM_COUNT,
@@ -34,7 +34,7 @@ import {
   rideRun,
   seedWhere,
 } from "@/game/testing/helpers";
-import type { RunPhase } from "@/utilities/types";
+import type { RunCardId, RunPhase, RunRoomResult } from "@/utilities/types";
 
 /** The Ramp, room MAIN_ROOM_COUNT, `elapsedSec` in. */
 const rampPhase = (elapsedSec: number): Extract<RunPhase, { kind: "room" }> => ({
@@ -47,6 +47,8 @@ const rampPhase = (elapsedSec: number): Extract<RunPhase, { kind: "room" }> => (
   shortfallSec: 0,
   shortfallTotalSec: 0,
   recent: [],
+  tailwind: false,
+  allIn: false,
 });
 
 describe("competentRunWatts", () => {
@@ -66,10 +68,12 @@ describe("competentRunWatts", () => {
         roomKind: "climb",
         elapsedSec: 0,
         basePoints: 0,
-        speedMps: climbParSpeedMps({ ftp: FTP, massKg: MASS_KG }),
+        speedMps: climbParSpeedMps({ ftp: FTP, massKg: MASS_KG, allIn: false }),
         shortfallSec: 0,
         shortfallTotalSec: 0,
         recent: [],
+        tailwind: false,
+        allIn: false,
       },
     });
     // FTP 250 at 90 %.
@@ -89,6 +93,8 @@ describe("competentRunWatts", () => {
         shortfallSec: 0,
         shortfallTotalSec: 0,
         recent: [],
+        tailwind: false,
+        allIn: false,
       },
     });
     expect(SPRINT_FTP_MULT).toBe(2);
@@ -107,11 +113,37 @@ describe("competentRunWatts", () => {
         shortfallSec: 0,
         shortfallTotalSec: 0,
         recent: [],
+        tailwind: false,
+        allIn: false,
       },
     });
     // FTP 250 at 100 %.
     expect(competentRunWatts(inGrind)).toBe(250);
     expect(competentRunWatts(inGrind)).toBe(FTP * GRIND_PCT);
+  });
+
+  it("rides to the room's targets as All In and Tailwind move them", () => {
+    const inRoom = (roomKind: "hold" | "climb" | "grind", mods: { tailwind: boolean; allIn: boolean }) =>
+      makeRunState({
+        phase: {
+          kind: "room",
+          index: 1,
+          roomKind,
+          elapsedSec: 0,
+          basePoints: 0,
+          speedMps: 0,
+          shortfallSec: 0,
+          shortfallTotalSec: 0,
+          recent: [],
+          ...mods,
+        },
+      });
+    // × 1.10: the band's middle 227.5 → 250.25, par 225 → 247.5, the Grind 250 → 275.
+    expect(competentRunWatts(inRoom("hold", { tailwind: false, allIn: true }))).toBeCloseTo(250.25, 9);
+    expect(competentRunWatts(inRoom("climb", { tailwind: false, allIn: true }))).toBeCloseTo(247.5, 9);
+    expect(competentRunWatts(inRoom("grind", { tailwind: false, allIn: true }))).toBeCloseTo(275, 9);
+    // Tailwind moves only the ERG target.
+    expect(competentRunWatts(inRoom("grind", { tailwind: true, allIn: false }))).toBe(237.5);
   });
 
   it("spins easy outside a room", () => {
@@ -129,10 +161,19 @@ describe("competentRunWatts", () => {
 });
 
 describe("simulateRun", () => {
-  /** Untapped drafts never auto-pick a card that changes a score or a crack. */
+  /** A room's base points, rounded as its score rounds them. */
+  const base = (room: RunRoomResult) => Math.round(room.basePoints);
+  const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+  /**
+   * Cards that change how a room plays, how long a window lasts or when a room
+   * cracks. Untapped drafts never auto-pick one, so a seed's rooms play out
+   * plainly; the score cards they may take change only `score`, so these tests
+   * read base points.
+   */
+  const CHANGES_PLAY: readonly RunCardId[] = ["secondWind", "glassLegs", ...ONE_SHOT_CARDS];
   const plainPicks = (seed: number) =>
     !Array.from({ length: MAIN_ROOM_COUNT - 1 }, (_, i) => offerCards(seed, i, false)[0]).some(
-      (id) => id === "metronome" || id === "secondWind" || id === "glassLegs",
+      (id) => CHANGES_PLAY.includes(id),
     );
   const ROOMS = ["hold", "climb", "sprint", "grind", "hold", "ramp"] as const;
   /** A Hold twice, every other kind once, then the Ramp, with plain picks. */
@@ -145,7 +186,8 @@ describe("simulateRun", () => {
     expect(state.rooms.map((r) => r.kind)).toEqual(ROOMS);
     expect(state.rooms.every((r) => r.cleared)).toBe(true);
     // Hold 240, Climb 240, Sprint 200, Grind 177, Hold 240, Ramp 210.
-    expect(state.scoreAtFinish).toBe(1307);
+    expect(state.rooms.map(base)).toEqual([240, 240, 200, 177, 240, 210]);
+    expect(state.scoreAtFinish).toBe(sum(state.rooms.map((r) => r.score)));
     // 180 warmup + 1130 of rooms + 5 × 90 of drafts: 29:20.
     expect(state.elapsedSec).toBe(1760);
     expect(state.elapsedSec).toBe(
@@ -171,8 +213,9 @@ describe("simulateRun", () => {
     const state = simulateRun({ seed: PLAIN_SEED, ftp: FTP, massKg: MASS_KG });
     const ramp = state.rooms[MAIN_ROOM_COUNT - 1];
 
-    expect(ramp).toMatchObject({ kind: "ramp", cleared: true, score: 210, shortfallSec: 0 });
-    expect(ramp.score).toBe(7 * RAMP_POINTS_PER_STEP);
+    expect(ramp).toMatchObject({ kind: "ramp", cleared: true, shortfallSec: 0 });
+    expect(base(ramp)).toBe(210);
+    expect(base(ramp)).toBe(7 * RAMP_POINTS_PER_STEP);
   });
 
   it("sprints at twice FTP, so every Sprint clears and pays 200", () => {
@@ -182,7 +225,7 @@ describe("simulateRun", () => {
 
     expect(sprints.length).toBeGreaterThan(0);
     // 100 × 500 / 250.
-    expect(sprints.every((r) => r.cleared && r.score === 200)).toBe(true);
+    expect(sprints.every((r) => r.cleared && base(r) === 200)).toBe(true);
     expect(state.rooms.every((r) => r.cleared)).toBe(true);
   });
 
@@ -193,7 +236,7 @@ describe("simulateRun", () => {
 
     expect(grinds.length).toBeGreaterThan(0);
     // 180 s less the 3 s settle.
-    expect(grinds.every((r) => r.cleared && r.score === 177 && r.shortfallSec === 0)).toBe(true);
+    expect(grinds.every((r) => r.cleared && base(r) === 177 && r.shortfallSec === 0)).toBe(true);
     expect(GRIND_SEC - ERG_SETTLE_SEC).toBe(177);
     expect(state.rooms.every((r) => r.cleared)).toBe(true);
   });
@@ -205,7 +248,7 @@ describe("simulateRun", () => {
     const state = simulateRun({ seed, ftp: FTP, massKg: MASS_KG });
     const climbs = state.rooms.filter((r) => r.kind === "climb");
 
-    expect(climbs.map((r) => r.score)).toEqual([CLIMB_SEC, CLIMB_SEC]);
+    expect(climbs.map(base)).toEqual([CLIMB_SEC, CLIMB_SEC]);
     expect(HOLD_SEC).toBe(CLIMB_SEC);
   });
 
@@ -226,10 +269,11 @@ describe("simulateRun", () => {
     }
     // A Sprint has no crack floor: it rides out its SPRINT_SEC and scores 100 × 125 / 250.
     expect(SPRINT_SEC).toBe(20);
-    expect(sprint).toMatchObject({ cleared: true, score: 50 });
+    expect(sprint.cleared).toBe(true);
+    expect(base(sprint)).toBe(50);
     // Holds pay nothing out of band; the Ramp latches 30 s after its settle, one step in.
-    expect([hold1.score, hold2.score]).toEqual([0, 0]);
-    expect(ramp.score).toBe(RAMP_POINTS_PER_STEP);
+    expect([hold1, hold2].map(base)).toEqual([0, 0]);
+    expect(base(ramp)).toBe(RAMP_POINTS_PER_STEP);
     expect(state.scoreAtFinish).toBe(state.rooms.reduce((a, r) => a + r.score, 0));
     expect(state.endCause).toBeNull();
     expect(state.status).toBe("running");
@@ -241,6 +285,6 @@ describe("simulateRun", () => {
     // Nothing in a Hold or Sprint; in a Climb only the coast from par to a stall.
     // The ERG rooms latch 30 s after their settle: the Grind pays those 30 s,
     // the Ramp the one step they complete.
-    expect(state.rooms.map((r) => r.score)).toEqual([0, 3, 0, 30, 0, 30]);
+    expect(state.rooms.map(base)).toEqual([0, 3, 0, 30, 0, 30]);
   });
 });

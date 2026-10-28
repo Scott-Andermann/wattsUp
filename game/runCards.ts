@@ -5,8 +5,9 @@ import type { CrackConfig, RunCardId, RunRoomKind, RunState } from "@/utilities/
 
 /**
  * Cards: what a draft can offer, how drafted cards change a room's score, and
- * how they change the crack detector. Metronome, Second Wind and Glass Legs
- * have effects so far; the rest are offered but inert until their rules land.
+ * how they change the crack detector. Every copy applies: additive mults add,
+ * multiplicative ones compound. One-shots never sit in `cards`; All In reaches
+ * the mult through the room it was drafted for.
  */
 
 /** Every card, in a fixed order the offer draw shuffles from. */
@@ -24,14 +25,45 @@ export const CARD_POOL: readonly RunCardId[] = [
   "glassLegs",
 ];
 
+/**
+ * Cards that act once, on the next room or draft window, and are never held:
+ * a pick sets the run's pending flag instead of joining `cards`.
+ */
+export const ONE_SHOT_CARDS: readonly RunCardId[] = ["tailwind", "deepBreath", "allIn"];
+
+export function isOneShot(id: RunCardId): boolean {
+  return ONE_SHOT_CARDS.includes(id);
+}
+
+/** Seconds Deep Breath adds to the next draft window. */
+export const DEEP_BREATH_SEC = 30;
+
+/** All In: the room's score × this, after every other mult. */
+export const ALL_IN_SCORE_MULT = 2;
+
 /** Cards in one draft window's offer. */
 export const OFFER_SIZE = 3;
 
 /** Additive mult Metronome adds to a Hold room, per copy. */
 export const METRONOME_HOLD_MULT = 2;
 
+/** Additive mult Mountain Goat adds to a Climb room, per copy. */
+export const MOUNTAIN_GOAT_CLIMB_MULT = 2;
+
+/** Additive mult Snowball adds per room cleared before the one scored, per copy. */
+export const SNOWBALL_MULT_PER_ROOM = 0.25;
+
+/** Additive mult Pyro adds per match of the run's peak burn, per copy. */
+export const PYRO_MULT_PER_MATCH = 0.5;
+
 /** Additive mult Glass Legs adds to every room, per copy: the pay for cracking sooner. */
 export const GLASS_LEGS_MULT = 1.5;
+
+/** Multiplicative mult Kick applies to a Sprint room, per copy. */
+export const KICK_SPRINT_XMULT = 1.5;
+
+/** Multiplicative mult Steady applies to a room with no shortfall seconds, per copy. */
+export const STEADY_XMULT = 1.5;
 
 /** Tile copy: the card's name and its effect in one line. */
 export const CARD_TEXT: Record<RunCardId, { name: string; effect: string }> = {
@@ -84,16 +116,37 @@ export function crackConfigFor(cards: RunState["cards"]): CrackConfig {
 export interface RoomCardsInput {
   kind: RunRoomKind;
   cards: RunState["cards"];
+  /** Seconds of the room spent short of its crack floor. */
+  shortfallSec: number;
+  /** Rooms of this run cleared before the one being scored. */
+  roomsClearedBefore: number;
+  /** Whole matches of the run's peak burn. */
+  matchesBurned: number;
+  /** The room took All In from the draft before it. */
+  allIn: boolean;
 }
 
-/** The mult drafted cards give a room: 1 + every copy's additive mult. */
-export function roomMult({ kind, cards }: RoomCardsInput): number {
+/**
+ * The mult drafted cards give a room: (1 + every copy's additive mult) times
+ * every copy's multiplicative mult, the latter in drafted order, then
+ * ALL_IN_SCORE_MULT for an All In room.
+ */
+export function roomMult(input: RoomCardsInput): number {
+  const { kind, cards, shortfallSec } = input;
   let add = 0;
   for (const card of cards) {
     if (card.id === "metronome" && kind === "hold") add += METRONOME_HOLD_MULT;
+    if (card.id === "mountainGoat" && kind === "climb") add += MOUNTAIN_GOAT_CLIMB_MULT;
+    if (card.id === "snowball") add += SNOWBALL_MULT_PER_ROOM * input.roomsClearedBefore;
+    if (card.id === "pyro") add += PYRO_MULT_PER_MATCH * input.matchesBurned;
     if (card.id === "glassLegs") add += GLASS_LEGS_MULT;
   }
-  return 1 + add;
+  let mult = 1 + add;
+  for (const card of cards) {
+    if (card.id === "kick" && kind === "sprint") mult *= KICK_SPRINT_XMULT;
+    if (card.id === "steady" && shortfallSec === 0) mult *= STEADY_XMULT;
+  }
+  return input.allIn ? mult * ALL_IN_SCORE_MULT : mult;
 }
 
 /** A closed room's score: its base points times the cards' mult, rounded. */
