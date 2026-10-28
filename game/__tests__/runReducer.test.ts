@@ -1,4 +1,5 @@
 import { DEFAULT_CRACK_CONFIG } from "@/game/crackDetector";
+import { DEFAULT_REGEN_FACTOR, defaultBudgetConfig } from "@/game/effortBudget";
 import { offerCards } from "@/game/runCards";
 import {
   COOLDOWN_GRADE_PCT,
@@ -26,6 +27,7 @@ import {
 } from "@/game/runRooms";
 import {
   initRunState,
+  liveRoomMult,
   phaseRemainingSec,
   runReducer,
   trainerCommand,
@@ -38,7 +40,7 @@ import {
   rideRun,
   seedWhere,
 } from "@/game/testing/helpers";
-import type { RunState } from "@/utilities/types";
+import type { RunCardId, RunRoomResult, RunState } from "@/utilities/types";
 
 /** Inside the Hold band at FTP 250: 220–235 W. */
 const IN_BAND = 230;
@@ -124,7 +126,120 @@ describe("initRunState", () => {
       score: 0,
       scoreAtFinish: null,
       endCause: null,
+      effort: { burnedJ: 0, peakBurnedJ: 0 },
     });
+  });
+});
+
+describe("burn", () => {
+  /** 50 W over FTP 250. */
+  const OVER = FTP + 50;
+
+  it("does not accrue in the warmup, however hard it is ridden", () => {
+    const state = rideRun(freshRun(), OVER, WARMUP_SEC - 1);
+    expect(state.effort).toEqual({ burnedJ: 0, peakBurnedJ: 0 });
+  });
+
+  it("accrues in a room off FTP: 50 W over for 10 s is 500 J", () => {
+    expect(defaultBudgetConfig(FTP).thresholdWatts).toBe(FTP);
+    const state = rideRun(atRoomStart(), OVER, 10);
+    expect(state.effort).toEqual({ burnedJ: 500, peakBurnedJ: 500 });
+  });
+
+  it("claws back below FTP but keeps the peak", () => {
+    const dug = rideRun(atRoomStart(), OVER, 10);
+    const eased = rideRun(dug, FTP - 100, 10);
+    expect(eased.effort).toEqual({ burnedJ: 500 - 100 * 10 * DEFAULT_REGEN_FACTOR, peakBurnedJ: 500 });
+  });
+
+  it("accrues in a draft window and in the cooldown", () => {
+    const drafting = rideRun(atFirstDraft(), OVER, 10);
+    expect(drafting.phase.kind).toBe("draft");
+    expect(drafting.effort.peakBurnedJ).toBe(500);
+
+    const cooling = rideRun(runReducer(atRoomStart(), { type: "end" }), OVER, 10);
+    expect(cooling.phase.kind).toBe("cooldown");
+    expect(cooling.effort.peakBurnedJ).toBe(500);
+  });
+
+  it("splits a tick that straddles the warmup's end, burning only the room's part", () => {
+    const state = runReducer(
+      makeRunState({ seed: SEED, phase: { kind: "warmup", elapsedSec: WARMUP_SEC - 0.5 } }),
+      { type: "tick", watts: OVER, dtSec: 1 },
+    );
+    expect(state.effort.burnedJ).toBe(25);
+  });
+
+  it("does not accrue while paused", () => {
+    const paused = runReducer(atRoomStart(), { type: "pause" });
+    expect(rideRun(paused, OVER, 10).effort).toEqual({ burnedJ: 0, peakBurnedJ: 0 });
+  });
+});
+
+describe("score cards in the fold", () => {
+  const holding = (...ids: RunCardId[]): RunState => ({
+    ...atRoomStart(),
+    cards: ids.map((id) => ({ id, consumed: false })),
+  });
+  const result = (index: number, cleared: boolean): RunRoomResult => ({
+    index,
+    kind: "hold",
+    basePoints: 0,
+    score: 0,
+    cleared,
+    shortfallSec: 0,
+  });
+
+  it("Pyro counts the run's peak burn in matches: 3 matches take a full Hold from 240 to 600", () => {
+    const joules = defaultBudgetConfig(FTP).joulesPerMatch;
+    const start = { ...holding("pyro"), effort: { burnedJ: 0, peakBurnedJ: 3 * joules + joules / 2 } };
+    const state = rideRun(start, IN_BAND, HOLD_SEC);
+    expect(state.rooms[0]).toMatchObject({ basePoints: 240, score: 600 });
+  });
+
+  it("Snowball counts only the rooms cleared before this one", () => {
+    const start = { ...holding("snowball"), rooms: [result(1, true), result(2, false), result(3, true)] };
+    const state = rideRun(start, IN_BAND, HOLD_SEC);
+    expect(state.rooms[3]).toMatchObject({ basePoints: 240, score: 360 });
+  });
+
+  it("Steady pays on a clean room and not on one with any shortfall seconds", () => {
+    const clean = rideRun(holding("steady"), IN_BAND, HOLD_SEC);
+    expect(clean.rooms[0]).toMatchObject({ basePoints: 240, score: 360 });
+
+    const dipped = rideRun(rideRun(holding("steady"), 0, 1), IN_BAND, HOLD_SEC - 1);
+    expect(dipped.rooms[0]).toMatchObject({ basePoints: 239, score: 239, shortfallSec: 1 });
+  });
+
+  it("picking a card already owned adds a second copy, and both apply", () => {
+    const seed = seedWhere(
+      (s) =>
+        roomKindAt(s, 1) === "climb" &&
+        roomKindAt(s, 2) === "hold" &&
+        offerCards(s, 0, false).includes("metronome"),
+    );
+    const start = {
+      ...rideRun(makeRunState({ seed }), IN_BAND, WARMUP_SEC + CLIMB_SEC),
+      cards: [{ id: "metronome" as const, consumed: false }],
+    };
+    const picked = runReducer(start, { type: "pick", card: "metronome" });
+    expect(picked.cards.map((c) => c.id)).toEqual(["metronome", "metronome"]);
+
+    const state = rideRun(picked, IN_BAND, DRAFT_WINDOW_SEC + HOLD_SEC);
+    expect(state.rooms[1]).toMatchObject({ kind: "hold", basePoints: 240, score: 1200 });
+  });
+});
+
+describe("liveRoomMult", () => {
+  it("is null outside a room", () => {
+    expect(liveRoomMult(freshRun())).toBeNull();
+    expect(liveRoomMult(atFirstDraft())).toBeNull();
+  });
+
+  it("is the mult the room would bank at now: Steady holds until the first shortfall second", () => {
+    const start = { ...atRoomStart(), cards: [{ id: "steady" as const, consumed: false }] };
+    expect(liveRoomMult(rideRun(start, IN_BAND, 10))).toBe(1.5);
+    expect(liveRoomMult(rideRun(start, 0, 1))).toBe(1);
   });
 });
 

@@ -22,6 +22,7 @@ import {
   rideRun,
   seedWhere,
 } from "@/game/testing/helpers";
+import type { RunCardId } from "@/utilities/types";
 
 describe("competentRunWatts", () => {
   it("rides a Hold room at the middle of its band", () => {
@@ -76,10 +77,12 @@ describe("competentRunWatts", () => {
 });
 
 describe("simulateRun", () => {
-  /** Untapped drafts never auto-pick a card that changes a score or a crack. */
+  /** Cards with no rule yet, so they change neither a score nor a crack. */
+  const INERT: readonly RunCardId[] = ["tailwind", "deepBreath", "allIn"];
+  /** Untapped drafts only ever auto-pick an inert card. */
   const plainPicks = (seed: number) =>
-    !Array.from({ length: MAIN_ROOM_COUNT - 1 }, (_, i) => offerCards(seed, i, false)[0]).some(
-      (id) => id === "metronome" || id === "secondWind" || id === "glassLegs",
+    Array.from({ length: MAIN_ROOM_COUNT - 1 }, (_, i) => offerCards(seed, i, false)[0]).every(
+      (id) => INERT.includes(id),
     );
   /** Climb, Hold, alternating, with plain picks. */
   const PLAIN_SEED = seedWhere(
