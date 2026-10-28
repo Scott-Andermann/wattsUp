@@ -537,9 +537,13 @@ describe("run ride screen", () => {
 
   it("offers the draft as tiles, and a picked Metronome triples the next Hold's mult", async () => {
     // The session seeds off the wall clock: start at a time whose first offer
-    // includes Metronome, after a room that cracks out plainly and before a Hold.
+    // includes Metronome and a card the hand keeps besides, after a room that
+    // cracks out plainly and before a Hold.
+    const keptOther = (seed: number) =>
+      offerCards(seed, 0, false).find((id) => id !== "metronome" && !isOneShot(id));
     const fits = (seed: number) =>
       offerCards(seed, 0, false).includes("metronome") &&
+      keptOther(seed) !== undefined &&
       cracksPlainly(seed, 1) &&
       roomKindAt(seed, 2) === "hold";
     let now = 0;
@@ -559,7 +563,7 @@ describe("run ride screen", () => {
       expect(screen.getByLabelText(CARD_TEXT[id].name)).toBeTruthy();
     }
 
-    const other = offerCards(now % 2 ** 31, 0, false).find((id) => id !== "metronome")!;
+    const other = keptOther(now % 2 ** 31)!;
     await fireEvent.press(screen.getByLabelText(CARD_TEXT[other].name));
     expect(screen.getByLabelText(`${CARD_TEXT[other].name}, 1 copy`)).toBeTruthy();
     await fireEvent.press(screen.getByLabelText("Metronome"));
