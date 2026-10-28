@@ -7,7 +7,7 @@ export const RUN_NAME = "Run";
 export const MIN_COUNTED_RUN_SEC = 300;
 
 /**
- * A run saved the way a race is: no crack and no burn data, and `freeRide` so
+ * A run saved the way a race is: its burn but no crack data, and `freeRide` so
  * the capacity bracket skips it. Run cracks are game events, not capacity
  * evidence. Completed means the finish was reached, however the run ended.
  */
@@ -19,8 +19,8 @@ export function buildRunCommit(state: RunState, options: BuildRideCommitOptions)
     workoutName: RUN_NAME,
     endedAtMs: options.endedAtMs,
     ftpAtRide: options.ftpAtRide,
-    totalBurnJ: 0,
-    peakBurnJ: 0,
+    totalBurnJ: state.effort.burnedJ,
+    peakBurnJ: state.effort.peakBurnedJ,
     cracked: false,
     burnAtCrackJ: null,
     crackAtElapsedSec: null,

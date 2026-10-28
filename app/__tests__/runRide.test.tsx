@@ -172,17 +172,18 @@ const runOutcome = (score: number): StoredRideOutcome => ({
  * The session seeds off the wall clock. Start at a time whose seed draws Hold,
  * Climb, Hold, ... and whose untapped drafts never auto-pick a card that
  * changes crack timing, so at 0 W every room cracks out LATCHED_ROOM_SEC after
- * it opens.
+ * it opens, nor Mountain Goat, the one score card a 0 W Climb would feel.
  */
 const HOLD_FIRST_PLAIN_CRACK_MS = (() => {
-  const changesCracks = (id: string) => id === "secondWind" || id === "glassLegs";
+  const changesZeroWattRun = (id: string) =>
+    id === "secondWind" || id === "glassLegs" || id === "mountainGoat";
   const autoPicks = (seed: number) =>
     Array.from({ length: MAIN_ROOM_COUNT - 1 }, (_, i) => offerCards(seed, i, false)[0]);
   const holdClimb = (seed: number) =>
     Array.from({ length: MAIN_ROOM_COUNT }, (_, i) => roomKindAt(seed, i + 1)).every(
       (kind, i) => kind === (i % 2 === 0 ? "hold" : "climb"),
     );
-  const fits = (seed: number) => holdClimb(seed) && !autoPicks(seed).some(changesCracks);
+  const fits = (seed: number) => holdClimb(seed) && !autoPicks(seed).some(changesZeroWattRun);
   let now = 0;
   while (!fits(now % 2 ** 31)) now++;
   return now;

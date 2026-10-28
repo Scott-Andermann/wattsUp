@@ -1,5 +1,6 @@
 import { advanceVirtualSpeed } from "@/game/coursePhysics";
 import { advanceShortfall, hasLatched } from "@/game/crackDetector";
+import { defaultBudgetConfig, initBudget, toMatches, updateBudget } from "@/game/effortBudget";
 import {
   COOLDOWN_GRADE_PCT,
   DRAFT_GRADE_PCT,
@@ -10,7 +11,13 @@ import {
   WARMUP_GRADE_PCT,
   WARMUP_SEC,
 } from "@/game/runFormat";
-import { crackConfigFor, offerCards, roomScore } from "@/game/runCards";
+import {
+  crackConfigFor,
+  offerCards,
+  type RoomCardsInput,
+  roomMult,
+  roomScore,
+} from "@/game/runCards";
 import {
   accruePoints,
   CLIMB_GRADE_PCT,
@@ -51,6 +58,7 @@ export function initRunState(input: { seed: number; ftp: number; massKg: number 
     score: 0,
     scoreAtFinish: null,
     endCause: null,
+    effort: initBudget(),
   };
 }
 
@@ -113,6 +121,27 @@ export function phaseRemainingSec(state: RunState): number | null {
 
 function roomContext(state: RunState): RoomContext {
   return { ftp: state.ftp, massKg: state.massKg };
+}
+
+/** What the drafted cards score `room` against, as the run stands. */
+function cardsInput(state: RunState, room: RoomPhase): RoomCardsInput {
+  return {
+    kind: room.roomKind,
+    cards: state.cards,
+    shortfallSec: room.shortfallTotalSec,
+    roomsClearedBefore: state.rooms.filter((r) => r.cleared).length,
+    matchesBurned: toMatches(state.effort.peakBurnedJ, defaultBudgetConfig(state.ftp)),
+  };
+}
+
+/** The mult the current room would bank at if it closed now; null outside a room. */
+export function liveRoomMult(state: RunState): number | null {
+  return state.phase.kind === "room" ? roomMult(cardsInput(state, state.phase)) : null;
+}
+
+/** `state` with `dtSec` at `watts` folded into its burn. */
+function burn(state: RunState, watts: number, dtSec: number): RunState {
+  return { ...state, effort: updateBudget(state.effort, watts, dtSec, defaultBudgetConfig(state.ftp)) };
 }
 
 /**
@@ -206,7 +235,7 @@ function ready(state: RunState): RunState {
 
 /** Appends the room's result and adds its score to the run's. */
 function bankRoom(state: RunState, room: RoomPhase, cleared: boolean): RunState {
-  const score = roomScore({ basePoints: room.basePoints, kind: room.roomKind, cards: state.cards });
+  const score = roomScore({ ...cardsInput(state, room), basePoints: room.basePoints });
   return {
     ...state,
     rooms: [
@@ -287,7 +316,7 @@ function tick(state: RunState, watts: number, dtSec: number): RunState {
         shortfallTotalSec: phase.shortfallTotalSec + (shortfallSec > 0 ? step : 0),
         recent,
       };
-      let advanced = { ...state, elapsedSec: state.elapsedSec + step };
+      let advanced = burn({ ...state, elapsedSec: state.elapsedSec + step }, watts, step);
       // A latch takes the whole tick that crossed it; only a room's own end splits a tick.
       let latched = hasLatched(shortfallSec, crack);
       const secondWind = unusedSecondWindAt(state);
@@ -304,7 +333,7 @@ function tick(state: RunState, watts: number, dtSec: number): RunState {
 
     case "draft": {
       const step = Math.min(dtSec, phase.remainingSec);
-      const advanced = { ...state, elapsedSec: state.elapsedSec + step };
+      const advanced = burn({ ...state, elapsedSec: state.elapsedSec + step }, watts, step);
       if (step < phase.remainingSec) {
         return { ...advanced, phase: { ...phase, remainingSec: phase.remainingSec - step } };
       }
@@ -318,7 +347,7 @@ function tick(state: RunState, watts: number, dtSec: number): RunState {
     }
 
     case "cooldown":
-      return { ...state, elapsedSec: state.elapsedSec + dtSec };
+      return burn({ ...state, elapsedSec: state.elapsedSec + dtSec }, watts, dtSec);
   }
 }
 
