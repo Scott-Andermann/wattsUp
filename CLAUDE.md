@@ -157,6 +157,9 @@ fails if a citation stops resolving, so update this block in the same commit as 
   90 % to 120 % FTP, paid per step survived. `game/runFormat.ts#BOSS_ROOM_KIND`
 - **finish** — the end of the main run, reached when its last room closes; the run's score
   is banked there as the score at finish. `game/runFormat.ts#MAIN_ROOM_COUNT`
+- **endless** — the rooms past the finish, in blocks of six like the main run, each 4 % more
+  intense than the last, uncapped. Its first unforgiven latch ends the run.
+  `game/runFormat.ts#ENDLESS_INTENSITY_STEP`
 - **card** — a drafted modifier that changes how a run's rooms score or play; copies stack.
   `game/runCards.ts#CARD_POOL`
 - **draft window** — the soft-pedal spell between two rooms in which one of three offered
