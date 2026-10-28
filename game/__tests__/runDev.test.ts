@@ -232,6 +232,20 @@ describe("forceCrack", () => {
     });
   });
 
+  it("leaves a Sprint unchanged: it has no crack floor to latch against", () => {
+    const sprintFirst = makeRunState({ seed: seedWhere((s) => roomKindAt(s, 1) === "sprint") });
+    const inSprint = rideRun(skipPhase(sprintFirst), 400, 2);
+
+    expect(forceCrack(inSprint)).toBe(inSprint);
+  });
+
+  it("leaves a room unchanged when less time is left than the latch needs", () => {
+    const inRoom = skipPhase(holdFirstRun());
+    const late = rideRun(inRoom, FTP * 0.9, HOLD_SEC - DEFAULT_CRACK_CONFIG.sustainedSec + 1);
+
+    expect(forceCrack(late)).toBe(late);
+  });
+
   it("leaves the run unchanged outside a room: warmup, draft window, cooldown", () => {
     const warmup = holdFirstRun();
     const draft = inFirstDraft();

@@ -79,10 +79,13 @@ export function skipPhase(state: RunState): RunState {
 }
 
 /**
- * Fold 0 W ticks until the current room closes. No-op outside a room. A room
- * with less time left than the latch needs runs out its clock instead.
+ * Fold 0 W ticks until the current room latches. A room that would close
+ * cleared instead (a Sprint, which has no crack floor, or one with less time
+ * left than the latch needs) is left unchanged, as is anything outside a room.
  */
 export function forceCrack(state: RunState): RunState {
   if (state.phase.kind !== "room") return state;
-  return foldUntilPhaseChanges(state, () => 0);
+  const next = foldUntilPhaseChanges(state, () => 0);
+  const closed = next.rooms[state.rooms.length];
+  return closed !== undefined && !closed.cleared ? next : state;
 }
