@@ -8,6 +8,7 @@ import {
   CLIMB_SEC,
   climbParSpeedMps,
   crackFloorWatts,
+  ERG_MAX_WATTS,
   ERG_SETTLE_SEC,
   GRIND_PCT,
   GRIND_SEC,
@@ -404,6 +405,19 @@ describe("endless intensity", () => {
   it("leaves the Hold and Sprint grades alone", () => {
     expect(roomCommand("hold", 0, endless)).toEqual({ mode: "sim", gradePct: HOLD_GRADE_PCT });
     expect(roomCommand("sprint", 0, endless)).toEqual({ mode: "sim", gradePct: SPRINT_GRADE_PCT });
+  });
+
+  it("caps every ERG target and its crack floor at the trainer's ERG_MAX_WATTS", () => {
+    expect(ERG_MAX_WATTS).toBe(1000);
+    // 400 W FTP at intensity 2.6: an uncapped Grind would ask 1040 W, a Ramp's last step 1248 W.
+    const deep = { ...ctx, ftp: 400, intensity: 2.6 };
+    expect(roomCommand("grind", 0, deep)).toEqual({ mode: "erg", watts: 1000 });
+    expect(crackFloorWatts("grind", 3, deep)).toBe(1000);
+    expect(roomCommand("ramp", 185, deep)).toEqual({ mode: "erg", watts: 1000 });
+    expect(crackFloorWatts("ramp", 185, deep)).toBe(1000);
+    // Below the cap a Ramp step is untouched: 400 × 0.9 × 2.6 = 936 W.
+    const first = roomCommand("ramp", 0, deep);
+    expect(first.mode === "erg" && first.watts).toBeCloseTo(936, 9);
   });
 
   it("compounds with All In: the Grind at 1.04 × 1.10", () => {
