@@ -116,6 +116,9 @@ const mockSaves: string[] = [];
 const mockCommitOutcome = jest.fn(async (_commit: RideCommit) => {
   mockSaves.push("outcome");
 });
+const mockCommitRecords = jest.fn(async (_commit: RideCommit) => {
+  mockSaves.push("records");
+});
 const mockSaveSamples = jest.fn(async () => {
   mockSaves.push("samples");
 });
@@ -123,6 +126,7 @@ let mockOutcomes: StoredRideOutcome[] = [];
 
 jest.mock("@/services/effortRecords", () => ({
   commitRideOutcome: (commit: RideCommit) => mockCommitOutcome(commit),
+  commitRideRecords: (commit: RideCommit) => mockCommitRecords(commit),
   loadRideOutcomes: () => Promise.resolve(mockOutcomes),
 }));
 
@@ -254,6 +258,7 @@ beforeEach(() => {
   mockWrites.length = 0;
   mockReconnect.mockClear();
   mockCommitOutcome.mockClear();
+  mockCommitRecords.mockClear();
   mockSaveSamples.mockClear();
   mockSaves.length = 0;
   mockOutcomes = [];
@@ -474,8 +479,11 @@ describe("run ride screen", () => {
       score: 63,
       endCause: "endless-crack",
     });
-    // Samples go quietly, after the outcome.
-    expect(mockSaves).toEqual(["outcome", "samples"]);
+    // The same commit bumps the ride tally, since it counts as a completed ride.
+    expect(commit.countsAsCompletedRide).toBe(true);
+    expect(mockCommitRecords).toHaveBeenCalledWith(commit);
+    // Samples go quietly, after the outcome and the tally.
+    expect(mockSaves).toEqual(["outcome", "records", "samples"]);
   });
 
   it("shows the results against the personal best, flagging a new best", async () => {
@@ -690,6 +698,7 @@ describe("run ride screen", () => {
 
       await waitFor(() => expect(mockBack).toHaveBeenCalledTimes(1));
       expect(mockCommitOutcome).not.toHaveBeenCalled();
+      expect(mockCommitRecords).not.toHaveBeenCalled();
       expect(mockSaveSamples).not.toHaveBeenCalled();
       alert.mockRestore();
     });

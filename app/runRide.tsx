@@ -28,7 +28,7 @@ import { useRideKeepAwake } from "@/hooks/useRideKeepAwake";
 import { saveSamplesQuietly } from "@/hooks/useRideRecorder";
 import { type RunDevOptions, useRunSession } from "@/hooks/useRunSession";
 import { useTrainer } from "@/hooks/useTrainer";
-import { commitRideOutcome, loadRideOutcomes } from "@/services/effortRecords";
+import { commitRideOutcome, commitRideRecords, loadRideOutcomes } from "@/services/effortRecords";
 import { getUserProfile } from "@/services/firestore";
 import type { RunCardId, RunPhase, RunRoomKind } from "@/utilities/types";
 
@@ -204,7 +204,7 @@ export default function RunRideScreen() {
     if (status === "connected") reconnectAttempted.current = false;
   }, [status, reconnect]);
 
-  // Commit on exit, as a race does: the outcome, then the samples quietly.
+  // Commit on exit, as a race does: the outcome, the ride tally, then the samples quietly.
   // A run the dev bar touched is synthetic, so it just exits.
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -228,6 +228,8 @@ export default function RunRideScreen() {
           distanceM: recording.distanceM,
         });
         await commitRideOutcome(commit);
+        // A run sets no effort records; this bumps the ride tally when the commit counts.
+        await commitRideRecords(commit);
         await saveSamplesQuietly(rideId, recording);
       } finally {
         router.back();
