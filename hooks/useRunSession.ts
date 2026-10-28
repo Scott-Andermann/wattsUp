@@ -57,7 +57,13 @@ export interface RunSession {
   isDevRun: boolean;
 }
 
-type SessionAction = RunAction | { type: "devReplace"; state: RunState };
+type SessionAction = RunAction | { type: "devFold"; fold: (s: RunState) => RunState };
+
+/** The run, and whether the dev bar has changed it. */
+interface SessionState {
+  run: RunState;
+  devUsed: boolean;
+}
 
 /**
  * Runs one run off the live trainer feed. The seed is minted here, once, from
@@ -68,16 +74,16 @@ export function useRunSession(
   opts: UseRunSessionOptions,
 ): RunSession {
   const [dev] = useState(opts.dev);
-  const [state, dispatch] = useReducer(sessionReducer, opts, ({ ftp, massKg }) => {
+  const [{ run: state, devUsed }, dispatch] = useReducer(sessionReducer, opts, ({ ftp, massKg }) => {
     const fresh = initRunState({
       seed: dev?.seed ?? Date.now() % 2 ** 31,
       ftp,
       massKg,
       startingCards: dev?.startingCards,
     });
-    return dev?.startRoom === undefined ? fresh : fastForwardToRoom(fresh, dev.startRoom);
+    const run = dev?.startRoom === undefined ? fresh : fastForwardToRoom(fresh, dev.startRoom);
+    return { run, devUsed: false };
   });
-  const [devUsed, setDevUsed] = useState(false);
   const timeWarp = dev?.timeWarp ?? 1;
 
   // Read by the clock callback, so a pause stops recording without re-subscribing.
@@ -103,15 +109,8 @@ export function useRunSession(
   const resume = useCallback(() => dispatch({ type: "resume" }), []);
   const snapshotRecording = useCallback(() => recorder.snapshot(), [recorder]);
 
-  // A press the fold leaves unchanged (Crack in the warmup) is not a use.
-  const devFold = useCallback((fold: (s: RunState) => RunState) => {
-    const next = fold(stateRef.current);
-    if (next === stateRef.current) return;
-    dispatch({ type: "devReplace", state: next });
-    setDevUsed(true);
-  }, []);
-  const devSkip = useCallback(() => devFold(skipPhase), [devFold]);
-  const devCrack = useCallback(() => devFold(forceCrack), [devFold]);
+  const devSkip = useCallback(() => dispatch({ type: "devFold", fold: skipPhase }), []);
+  const devCrack = useCallback(() => dispatch({ type: "devFold", fold: forceCrack }), []);
 
   return useMemo(
     () => ({
@@ -146,7 +145,13 @@ export function useRunSession(
   );
 }
 
-/** `runReducer`, plus the dev bar's swap-in of a folded state. The run reducer gains no dev action. */
-function sessionReducer(state: RunState, action: SessionAction): RunState {
-  return action.type === "devReplace" ? action.state : runReducer(state, action);
+/**
+ * `runReducer`, plus the dev bar's fold, applied to the run as it stands after
+ * every action queued before it. The run reducer gains no dev action. A press
+ * the fold leaves unchanged (Crack in the warmup) is not a use.
+ */
+function sessionReducer(state: SessionState, action: SessionAction): SessionState {
+  if (action.type !== "devFold") return { ...state, run: runReducer(state.run, action) };
+  const run = action.fold(state.run);
+  return run === state.run ? state : { run, devUsed: true };
 }
