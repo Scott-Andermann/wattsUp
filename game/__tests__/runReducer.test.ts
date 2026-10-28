@@ -31,9 +31,11 @@ import {
   SPRINT_SEC,
 } from "@/game/runRooms";
 import {
+  finishBannerScore,
   initRunState,
   liveRoomMult,
   phaseRemainingSec,
+  roomContext,
   runReducer,
   trainerCommand,
 } from "@/game/runReducer";
@@ -78,7 +80,7 @@ const SEED = seedWhere(
 );
 /** Opens on a Climb, a 240 s room like SEED's Hold. */
 const CLIMB_FIRST_SEED = seedWhere((s) => roomKindAt(s, 1) === "climb");
-const ctx = { ftp: FTP, massKg: MASS_KG, tailwind: false, allIn: false };
+const ctx = { ftp: FTP, massKg: MASS_KG, intensity: 1, tailwind: false, allIn: false };
 const par = climbParSpeedMps(ctx);
 
 /** A fresh run on SEED. */
@@ -221,6 +223,7 @@ describe("score cards in the fold", () => {
   const result = (index: number, cleared: boolean): RunRoomResult => ({
     index,
     kind: "hold",
+    intensity: 1,
     basePoints: 0,
     score: 0,
     cleared,
@@ -354,6 +357,7 @@ describe("Hold room", () => {
       {
         index: 1,
         kind: "hold",
+        intensity: 1,
         basePoints: HOLD_SEC,
         score: HOLD_SEC,
         cleared: true,
@@ -587,7 +591,7 @@ describe("cracks", () => {
     // 200 W is under the 220 W floor but above 198 W.
     const state = rideRun(atRoomStart(), BELOW_BAND, HOLD_SEC);
     expect(state.rooms).toEqual([
-      { index: 1, kind: "hold", basePoints: 0, score: 0, cleared: true, shortfallSec: 0 },
+      { index: 1, kind: "hold", intensity: 1, basePoints: 0, score: 0, cleared: true, shortfallSec: 0 },
     ]);
   });
 
@@ -598,7 +602,7 @@ describe("cracks", () => {
 
     const latched = rideRun(almost, SHORT, 1);
     expect(latched.rooms).toEqual([
-      { index: 1, kind: "hold", basePoints: 100, score: 100, cleared: false, shortfallSec: 30 },
+      { index: 1, kind: "hold", intensity: 1, basePoints: 100, score: 100, cleared: false, shortfallSec: 30 },
     ]);
     expect(latched.score).toBe(100);
     expect(latched.elapsedSec).toBe(WARMUP_SEC + 130);
@@ -621,7 +625,7 @@ describe("cracks", () => {
     state = rideRun(state, IN_BAND, HOLD_SEC - 159);
     expect(state.rooms).toEqual([
       // Shortfall seconds are the room's total, not the last unbroken stretch.
-      { index: 1, kind: "hold", basePoints: 182, score: 182, cleared: true, shortfallSec: 58 },
+      { index: 1, kind: "hold", intensity: 1, basePoints: 182, score: 182, cleared: true, shortfallSec: 58 },
     ]);
   });
 
@@ -697,7 +701,7 @@ describe("cracks", () => {
     });
   });
 
-  it("a latch in room 6 still passes the finish, into cooldown", () => {
+  it("a latch in room 6 still passes the finish, riding on to room 7", () => {
     const inLast = rideClean(atRoomStart(), MAIN_RUN_SEC - roomDurationSec("ramp") + 10);
     // Drop the auto-picked cards so no Second Wind forgives this latch.
     const state = rideRun({ ...inLast, cards: [] }, SHORT, DEFAULT_CRACK_CONFIG.sustainedSec);
@@ -707,7 +711,7 @@ describe("cracks", () => {
       cleared: false,
       shortfallSec: 30,
     });
-    expect(state.phase).toEqual({ kind: "cooldown" });
+    expect(state.phase).toMatchObject({ kind: "draft", nextIndex: 7 });
     expect(state.scoreAtFinish).toBe(sum(state.rooms.map((r) => r.score)));
     expect(state.endCause).toBeNull();
   });
@@ -732,9 +736,14 @@ describe("main run", () => {
     expect(state.scoreAtFinish).toBeNull();
   });
 
-  it("passes the finish when room 6 closes and goes to cooldown", () => {
+  it("passes the finish when room 6 closes and rides on into a draft window before room 7", () => {
     const state = rideClean(atRoomStart(), MAIN_RUN_SEC);
-    expect(state.phase).toEqual({ kind: "cooldown" });
+    expect(state.phase).toMatchObject({
+      kind: "draft",
+      nextIndex: 7,
+      offer: offerCards(SEED, 5, false),
+      remainingSec: DRAFT_WINDOW_SEC,
+    });
     expect(state.rooms).toHaveLength(6);
     expect(state.rooms.every((r) => r.cleared)).toBe(true);
     expect(state.scoreAtFinish).toBe(sum(state.rooms.map((r) => r.score)));
@@ -765,6 +774,124 @@ describe("main run", () => {
     expect([scores[0], scores[2]]).toEqual([240, 160]);
     expect(state.score).toBe(sum(scores));
     expect(state.scoreAtFinish).toBe(state.score);
+  });
+});
+
+describe("endless", () => {
+  /** Under 90 % of any room's crack floor. */
+  const SHORT = FTP * 0.5;
+  const unused = { id: "secondWind" as const, consumed: false };
+  const used = { id: "secondWind" as const, consumed: true };
+
+  /** The competent rider from a fresh run on `seed` to the first second of room `index`. */
+  function toRoom(seed: number, index: number): RunState {
+    let state = makeRunState({ seed });
+    for (let i = 0; i < 4 * 3600; i++) {
+      if (state.phase.kind === "room" && state.phase.index === index) return state;
+      state = runReducer(state, { type: "tick", watts: competentRunWatts(state), dtSec: 1 });
+    }
+    throw new Error(`never reached room ${index}`);
+  }
+
+  /** Opens endless on a Hold, a room that latches 30 s into a shortfall. */
+  const HOLD_SEVEN_SEED = seedWhere((s) => roomKindAt(s, MAIN_ROOM_COUNT + 1) === "hold");
+  /** Room 7 on HOLD_SEVEN_SEED holding `cards` in place of whatever the drafts dealt. */
+  const inRoomSeven = (cards: RunState["cards"]): RunState => ({
+    ...toRoom(HOLD_SEVEN_SEED, MAIN_ROOM_COUNT + 1),
+    cards,
+  });
+
+  it("opens room 7, the next block's first, at intensity 1.04", () => {
+    const state = toRoom(SEED, 7);
+    expect(state.phase).toMatchObject({ kind: "room", index: 7, roomKind: roomBlock(SEED, 1)[0] });
+    expect(roomContext(state).intensity).toBe(1.04);
+    const room = state.phase as RoomPhase;
+    expect(trainerCommand(state)).toEqual(
+      roomCommand(room.roomKind, 0, {
+        ...ctx,
+        intensity: 1.04,
+        tailwind: room.tailwind,
+        allIn: room.allIn,
+      }),
+    );
+  });
+
+  it("rides on in blocks of six, each closed by the Ramp, 4 % harder a room", () => {
+    const state = toRoom(SEED, 13);
+    expect(state.rooms.slice(6).map((r) => r.kind)).toEqual(roomBlock(SEED, 1));
+    expect(state.rooms[11].kind).toBe("ramp");
+    expect(state.rooms.map((r) => r.intensity)).toEqual([
+      1, 1, 1, 1, 1, 1, 1.04, 1.08, 1.12, 1.16, 1.2, 1.24,
+    ]);
+    expect(state.rooms.every((r) => r.cleared)).toBe(true);
+    expect(roomContext(state).intensity).toBeCloseTo(1.28, 9);
+  });
+
+  it("keeps the score at finish as room 6 left it while endless rooms bank", () => {
+    const state = toRoom(SEED, 8);
+    const mainRun = state.rooms.slice(0, MAIN_ROOM_COUNT);
+    expect(state.scoreAtFinish).toBe(sum(mainRun.map((r) => r.score)));
+    expect(state.score).toBe(sum(state.rooms.map((r) => r.score)));
+    expect(state.score).toBeGreaterThan(state.scoreAtFinish!);
+  });
+
+  it("ends the run on its first latch: the room closes uncleared, into cooldown, with endless-crack", () => {
+    const almost = rideRun(inRoomSeven([]), SHORT, DEFAULT_CRACK_CONFIG.sustainedSec - 1);
+    expect(almost.phase).toMatchObject({ kind: "room", index: 7 });
+
+    const state = rideRun(almost, SHORT, 1);
+    expect(state.rooms[6]).toMatchObject({
+      index: 7,
+      kind: "hold",
+      intensity: 1.04,
+      cleared: false,
+      shortfallSec: 30,
+    });
+    expect(state.phase).toEqual({ kind: "cooldown" });
+    expect(state.endCause).toBe("endless-crack");
+    expect(state.status).toBe("running");
+    expect(state.scoreAtFinish).toBe(sum(state.rooms.slice(0, MAIN_ROOM_COUNT).map((r) => r.score)));
+  });
+
+  it("measures the latch against the raised floor: in the main run's Hold band, room 7 still cracks", () => {
+    // 200 W: over 90 % of the main run's 220 W floor, under 90 % of room 7's 228.8 W.
+    const state = rideRun(inRoomSeven([]), 200, DEFAULT_CRACK_CONFIG.sustainedSec);
+    expect(state.endCause).toBe("endless-crack");
+  });
+
+  it("lets a held Second Wind forgive an endless latch; the next one ends the run", () => {
+    const forgiven = rideRun(inRoomSeven([unused]), SHORT, DEFAULT_CRACK_CONFIG.sustainedSec);
+    expect(forgiven.phase).toMatchObject({ kind: "room", index: 7, shortfallSec: 0 });
+    expect(forgiven.cards).toEqual([used]);
+    expect(forgiven.endCause).toBeNull();
+
+    const latched = rideRun(forgiven, SHORT, DEFAULT_CRACK_CONFIG.sustainedSec);
+    expect(latched.phase).toEqual({ kind: "cooldown" });
+    expect(latched.endCause).toBe("endless-crack");
+  });
+
+  it("shows the finish banner, with the score at finish, only on the window after room 6", () => {
+    const atFinish = rideClean(atRoomStart(), MAIN_RUN_SEC);
+    expect(atFinish.phase).toMatchObject({ kind: "draft", nextIndex: 7 });
+    expect(finishBannerScore(atFinish)).toBe(atFinish.scoreAtFinish);
+    expect(finishBannerScore(atFinish)).not.toBeNull();
+
+    expect(finishBannerScore(atFirstDraft())).toBeNull();
+    expect(finishBannerScore(rideClean(atRoomStart(), MAIN_RUN_SEC - 1))).toBeNull();
+    const inRoomSeven = toRoom(SEED, 7);
+    expect(finishBannerScore(inRoomSeven)).toBeNull();
+    const beforeRoomEight = rideClean(inRoomSeven, roomDurationSec((inRoomSeven.phase as RoomPhase).roomKind));
+    expect(beforeRoomEight.phase).toMatchObject({ kind: "draft", nextIndex: 8 });
+    expect(finishBannerScore(beforeRoomEight)).toBeNull();
+    expect(finishBannerScore(runReducer(atFinish, { type: "end" }))).toBeNull();
+  });
+
+  it("End in endless banks the room and goes to cooldown as rider-ended, the finish kept", () => {
+    const state = runReducer(rideRun(inRoomSeven([]), IN_BAND, 10), { type: "end" });
+    expect(state.phase).toEqual({ kind: "cooldown" });
+    expect(state.endCause).toBe("rider-ended");
+    expect(state.rooms[6]).toMatchObject({ index: 7, intensity: 1.04, cleared: false });
+    expect(state.scoreAtFinish).not.toBeNull();
   });
 });
 
@@ -936,9 +1063,9 @@ describe("draft window", () => {
     expect(state.elapsedSec).toBe(WARMUP_SEC + HOLD_SEC + 5);
   });
 
-  it("comes five times in the main run, with none after room 6", () => {
+  it("comes after every room, room 6 included", () => {
     const state = rideClean(atRoomStart(), MAIN_RUN_SEC);
-    expect(state.phase).toEqual({ kind: "cooldown" });
+    expect(state.phase).toMatchObject({ kind: "draft", nextIndex: MAIN_ROOM_COUNT + 1 });
     expect(state.cards).toHaveLength(MAIN_ROOM_COUNT - 1);
     // Hold, Climb, Hold, Sprint, Grind and the Ramp's seven steps.
     expect(state.elapsedSec).toBe(
@@ -1186,7 +1313,7 @@ describe("end", () => {
     const mid = rideRun(atRoomStart(), IN_BAND, 90);
     const state = runReducer(mid, { type: "end" });
     expect(state.rooms).toEqual([
-      { index: 1, kind: "hold", basePoints: 90, score: 90, cleared: false, shortfallSec: 0 },
+      { index: 1, kind: "hold", intensity: 1, basePoints: 90, score: 90, cleared: false, shortfallSec: 0 },
     ]);
     expect(state.score).toBe(90);
     expect(state.phase).toEqual({ kind: "cooldown" });
@@ -1216,13 +1343,14 @@ describe("end", () => {
   });
 
   it("is ignored in the cooldown", () => {
-    const cooled = rideClean(atRoomStart(), MAIN_RUN_SEC);
+    const cooled = runReducer(rideClean(atRoomStart(), MAIN_RUN_SEC), { type: "end" });
     expect(runReducer(cooled, { type: "end" })).toBe(cooled);
   });
 });
 
 describe("cooldown", () => {
-  const cooled = () => rideClean(atRoomStart(), MAIN_RUN_SEC);
+  /** Past the finish, ended in the window before room 7. */
+  const cooled = () => runReducer(rideClean(atRoomStart(), MAIN_RUN_SEC), { type: "end" });
 
   it("keeps counting ride time but earns nothing", () => {
     const before = cooled();
@@ -1299,7 +1427,7 @@ describe("phaseRemainingSec", () => {
   });
 
   it("is null in the cooldown, which lasts until Done", () => {
-    expect(phaseRemainingSec(rideClean(atRoomStart(), MAIN_RUN_SEC))).toBeNull();
+    expect(phaseRemainingSec(runReducer(atRoomStart(), { type: "end" }))).toBeNull();
   });
 });
 

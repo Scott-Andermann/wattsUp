@@ -1,6 +1,6 @@
 import { DEFAULT_CRACK_CONFIG } from "@/game/crackDetector";
 import { isOneShot, offerCards } from "@/game/runCards";
-import { DRAFT_WINDOW_SEC, roomKindAt, WARMUP_SEC } from "@/game/runFormat";
+import { DRAFT_WINDOW_SEC, MAIN_ROOM_COUNT, roomKindAt, WARMUP_SEC } from "@/game/runFormat";
 import {
   DEV_MAX_STEP_SEC,
   DEV_TIME_WARPS,
@@ -148,6 +148,39 @@ describe("forceCrack", () => {
     expect(state.phase).toMatchObject({ kind: "draft", nextIndex: 2 });
     expect(state.elapsedSec).toBe(WARMUP_SEC + DEFAULT_CRACK_CONFIG.sustainedSec);
     expect(state.endCause).toBeNull();
+  });
+
+  describe("in endless", () => {
+    /** Room 7 is a room with a crack floor: anything but a Sprint. */
+    const FLOORED_SEVEN_SEED = seedWhere((s) => roomKindAt(s, MAIN_ROOM_COUNT + 1) !== "sprint");
+    /** Room 7's first second, reached by skips, holding `cards` in place of those drafted. */
+    const inRoomSeven = (cards: RunState["cards"]): RunState => {
+      let state = makeRunState({ seed: FLOORED_SEVEN_SEED });
+      while (!(state.phase.kind === "room" && state.phase.index === MAIN_ROOM_COUNT + 1)) {
+        state = skipPhase(state);
+      }
+      return { ...state, cards };
+    };
+
+    it("ends the run: the room closes uncleared, into cooldown, with endless-crack", () => {
+      const state = forceCrack(inRoomSeven([]));
+
+      expect(state.rooms[MAIN_ROOM_COUNT]).toMatchObject({ index: 7, cleared: false });
+      expect(state.phase).toEqual({ kind: "cooldown" });
+      expect(state.endCause).toBe("endless-crack");
+    });
+
+    it("spends a held Second Wind first, then cracks out", () => {
+      const state = forceCrack(inRoomSeven([{ id: "secondWind", consumed: false }]));
+
+      expect(state.cards).toEqual([{ id: "secondWind", consumed: true }]);
+      expect(state.rooms[MAIN_ROOM_COUNT]).toMatchObject({
+        index: 7,
+        cleared: false,
+        shortfallSec: 2 * DEFAULT_CRACK_CONFIG.sustainedSec,
+      });
+      expect(state.endCause).toBe("endless-crack");
+    });
   });
 
   it("leaves the run unchanged outside a room: warmup, draft window, cooldown", () => {

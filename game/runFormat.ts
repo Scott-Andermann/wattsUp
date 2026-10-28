@@ -58,6 +58,22 @@ export function roomBlock(seed: number, blockIndex: number): RunRoomKind[] {
   return [...rooms, BOSS_ROOM_KIND];
 }
 
+/** Endless: each room past the finish raises every target by this share of the main run's. */
+export const ENDLESS_INTENSITY_STEP = 0.04;
+
+/** Whether room `roomIndex` (1-based) is past the finish. */
+export function isEndless(roomIndex: number): boolean {
+  return roomIndex > MAIN_ROOM_COUNT;
+}
+
+/**
+ * How hard room `roomIndex` (1-based) is against the main run: 1 through the
+ * finish, then ENDLESS_INTENSITY_STEP more each room, uncapped.
+ */
+export function roomIntensity(roomIndex: number): number {
+  return 1 + ENDLESS_INTENSITY_STEP * Math.max(0, roomIndex - MAIN_ROOM_COUNT);
+}
+
 /** 1-based room index → kind. */
 export function roomKindAt(seed: number, roomIndex: number): RunRoomKind {
   const position = roomIndex - 1;

@@ -32,7 +32,7 @@ import {
 } from "@/game/runRooms";
 import { FTP, MASS_KG } from "@/game/testing/helpers";
 
-const ctx = { ftp: FTP, massKg: MASS_KG, tailwind: false, allIn: false };
+const ctx = { ftp: FTP, massKg: MASS_KG, intensity: 1, tailwind: false, allIn: false };
 /** Hold ignores speed. */
 const SPEED = 0;
 
@@ -359,5 +359,63 @@ describe("All In", () => {
   it("leaves the Hold and Sprint grades alone", () => {
     expect(roomCommand("hold", 0, allIn)).toEqual({ mode: "sim", gradePct: HOLD_GRADE_PCT });
     expect(roomCommand("sprint", 0, allIn)).toEqual({ mode: "sim", gradePct: SPRINT_GRADE_PCT });
+  });
+});
+
+describe("endless intensity", () => {
+  /** Room 7's. */
+  const endless = { ...ctx, intensity: 1.04 };
+
+  it("scales the Hold band and its floor by 1.04", () => {
+    expect(holdBandWatts(endless)[0]).toBeCloseTo(228.8, 9);
+    expect(holdBandWatts(endless)[1]).toBeCloseTo(244.4, 9);
+    expect(crackFloorWatts("hold", 0, endless)).toBeCloseTo(228.8, 9);
+    expect(accruePoints("hold", 0, 225, 1, SPEED, endless)).toBe(0);
+    expect(accruePoints("hold", 0, 240, 1, SPEED, endless)).toBe(1);
+  });
+
+  it("scales the Grind target and its floor by 1.04", () => {
+    const command = roomCommand("grind", 0, endless);
+    expect(command.mode === "erg" && command.watts).toBeCloseTo(260, 9);
+    expect(crackFloorWatts("grind", 3, endless)).toBeCloseTo(260, 9);
+  });
+
+  it("scales each Ramp step by 1.04", () => {
+    const command = roomCommand("ramp", 0, endless);
+    expect(command.mode === "erg" && command.watts).toBeCloseTo(234, 9);
+    expect(crackFloorWatts("ramp", 185, endless)).toBeCloseTo(312, 9);
+  });
+
+  it("scales the Climb grade, floor and par watts by 1.04", () => {
+    const command = roomCommand("climb", 0, endless);
+    expect(command.mode === "sim" && command.gradePct).toBeCloseTo(5.2, 9);
+    expect(crackFloorWatts("climb", 0, endless)).toBeCloseTo(221, 9);
+    const par = climbParSpeedMps(endless);
+    const next = advanceVirtualSpeed({
+      watts: FTP * CLIMB_PAR_PCT * 1.04,
+      gradePct: 5.2,
+      massKg: MASS_KG,
+      speedMps: par,
+      dt: 1,
+    });
+    expect(Math.abs(next - par)).toBeLessThan(1e-6);
+  });
+
+  it("leaves the Hold and Sprint grades alone", () => {
+    expect(roomCommand("hold", 0, endless)).toEqual({ mode: "sim", gradePct: HOLD_GRADE_PCT });
+    expect(roomCommand("sprint", 0, endless)).toEqual({ mode: "sim", gradePct: SPRINT_GRADE_PCT });
+  });
+
+  it("compounds with All In: the Grind at 1.04 × 1.10", () => {
+    const command = roomCommand("grind", 0, { ...endless, allIn: true });
+    expect(command.mode === "erg" && command.watts).toBeCloseTo(286, 9);
+  });
+
+  it("is under Tailwind's grade drop and ERG cut", () => {
+    const tailwind = { ...endless, tailwind: true };
+    const climb = roomCommand("climb", 0, tailwind);
+    expect(climb.mode === "sim" && climb.gradePct).toBeCloseTo(4.2, 9);
+    const grind = roomCommand("grind", 0, tailwind);
+    expect(grind.mode === "erg" && grind.watts).toBeCloseTo(247, 9);
   });
 });

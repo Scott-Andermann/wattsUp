@@ -20,9 +20,12 @@ const options = { rideId: "run-1", endedAtMs: 600_000, ftpAtRide: 250, distanceM
 /** Inside the Hold band at FTP 250. */
 const IN_BAND = 230;
 
-/** The whole main run ridden by the harness's competent rider, every draft window left to auto-pick, then Done. */
+/**
+ * The whole main run ridden by the harness's competent rider, every draft
+ * window left to auto-pick, then End at the finish and Done.
+ */
 function completedRun(): RunState {
-  const atFinish = simulateRun({ seed: 77, ftp: FTP, massKg: MASS_KG });
+  const atFinish = simulateRun({ seed: 77, ftp: FTP, massKg: MASS_KG, maxRooms: MAIN_ROOM_COUNT });
   return runReducer(atFinish, { type: "done" });
 }
 
@@ -87,7 +90,22 @@ describe("buildRunCommit", () => {
     expect(result.scoreAtFinish).toBe(state.score);
     expect(result.roomsRidden).toBe(MAIN_ROOM_COUNT);
     expect(result.roomsCleared).toBe(MAIN_ROOM_COUNT);
-    expect(result.endCause).toBeNull();
+    expect(result.endCause).toBe("rider-ended");
+  });
+
+  it("saves a run that cracked out of endless as completed, with endless-crack", () => {
+    const atCrack = simulateRun({
+      seed: 77,
+      ftp: FTP,
+      massKg: MASS_KG,
+      maxRooms: 20,
+      watts: (s) => s.ftp * 0.85,
+    });
+    const commit = buildRunCommit(runReducer(atCrack, { type: "done" }), options);
+    expect(commit.endReason).toBe("completed");
+    expect(commit.cracked).toBe(false);
+    expect(commit.runResult?.endCause).toBe("endless-crack");
+    expect(commit.runResult?.roomsRidden).toBeGreaterThan(MAIN_ROOM_COUNT);
   });
 
   it("is completed exactly when the finish was reached", () => {

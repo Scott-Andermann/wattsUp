@@ -1,10 +1,13 @@
 import {
   BOSS_ROOM_KIND,
+  ENDLESS_INTENSITY_STEP,
   EXTRA_ROOM_KINDS,
+  isEndless,
   MAIN_ROOM_COUNT,
   mixSeed,
   REGULAR_ROOM_KINDS,
   roomBlock,
+  roomIntensity,
   roomKindAt,
 } from "@/game/runFormat";
 import type { RunRoomKind } from "@/utilities/types";
@@ -90,5 +93,27 @@ describe("roomKindAt", () => {
         expect(roomKindAt(seed, room)).not.toBe(roomKindAt(seed, room - 1));
       }
     }
+  });
+});
+
+describe("endless", () => {
+  it("pins the intensity step at 4 % a room", () => {
+    expect(ENDLESS_INTENSITY_STEP).toBe(0.04);
+  });
+
+  it("holds intensity at 1 through the main run's six rooms", () => {
+    for (let room = 1; room <= 6; room++) expect(roomIntensity(room)).toBe(1);
+  });
+
+  it("raises it 4 % a room past the finish, uncapped: 1.04 at room 7, 1.24 at room 12", () => {
+    expect(roomIntensity(7)).toBe(1.04);
+    expect(roomIntensity(12)).toBe(1.24);
+    expect(roomIntensity(56)).toBe(3);
+  });
+
+  it("starts with room 7", () => {
+    expect(isEndless(6)).toBe(false);
+    expect(isEndless(7)).toBe(true);
+    expect(isEndless(1)).toBe(false);
   });
 });

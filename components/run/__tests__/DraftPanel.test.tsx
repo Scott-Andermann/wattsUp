@@ -15,6 +15,7 @@ const props = (over: Partial<React.ComponentProps<typeof DraftPanel>> = {}) => (
   locked: false,
   remainingSec: 90,
   nextRoom: "Room 2 · Hold",
+  finishScore: null,
   onPick: jest.fn(),
   onReady: jest.fn(),
   ...over,
@@ -169,6 +170,19 @@ describe("DraftPanel", () => {
     );
     expect(view.getByLabelText("Metronome, 2 copies")).toBeTruthy();
     expect(view.queryByLabelText("Metronome, 3 copies")).toBeNull();
+  });
+
+  it("shows the finish banner with the score at finish, and that endless is next", async () => {
+    const view = await render(<DraftPanel {...props({ finishScore: 812, nextRoom: "Room 7 · Grind" })} />);
+    expect(view.getByText("Finish")).toBeTruthy();
+    expect(view.getByLabelText("score at finish")).toHaveTextContent("812");
+    expect(view.getByText("Riding on into endless")).toBeTruthy();
+  });
+
+  it("shows no finish banner on any other window", async () => {
+    const view = await render(<DraftPanel {...props()} />);
+    expect(view.queryByText("Finish")).toBeNull();
+    expect(view.queryByLabelText("score at finish")).toBeNull();
   });
 
   it("hides Ready before a pick", async () => {
