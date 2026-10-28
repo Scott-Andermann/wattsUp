@@ -656,6 +656,25 @@ describe("run ride screen", () => {
       }
     });
 
+    it("a start room and starting cards open the run there, holding them", async () => {
+      const alert = jest.spyOn(Alert, "alert");
+      mockParams = { seed: "7", warp: "1", startRoom: "7", cards: "metronome,metronome" };
+      const { view } = renderScreen();
+      await view;
+
+      // End at once: room 7 banks uncleared after the six the fast-forward cleared.
+      await fireEvent.press(screen.getByLabelText("End run"));
+      const buttons = alert.mock.calls[0][2] as AlertButton[];
+      await act(async () => {
+        buttons.find((b) => b.text === "End run")?.onPress?.();
+      });
+
+      expect(screen.getByLabelText("rooms cleared")).toHaveTextContent("6/7");
+      expect(screen.getByLabelText("score at finish")).toBeTruthy();
+      expect(screen.getByLabelText("cards").props.children).toMatch(/^metronome, metronome/);
+      alert.mockRestore();
+    });
+
     it("a harness run saves nothing: Done returns to the hub", async () => {
       const alert = jest.spyOn(Alert, "alert");
       mockParams = { seed: "7", warp: "1" };
