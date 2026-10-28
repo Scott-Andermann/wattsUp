@@ -34,6 +34,7 @@ export function DraftPanel({
   locked,
   remainingSec,
   nextRoom,
+  finishScore,
   onPick,
   onReady,
 }: {
@@ -44,6 +45,8 @@ export function DraftPanel({
   remainingSec: number;
   /** e.g. "Room 2 · Hold". */
   nextRoom: string;
+  /** The score at finish on the window after it, shown as the finish banner; null otherwise. */
+  finishScore: number | null;
   onPick: (card: RunCardId) => void;
   onReady: () => void;
 }) {
@@ -62,6 +65,15 @@ export function DraftPanel({
       contentContainerStyle={styles.panelContent}
       showsVerticalScrollIndicator={false}
     >
+      {finishScore !== null ? (
+        <View style={styles.finish}>
+          <Text style={styles.finishTitle}>Finish</Text>
+          <Text style={styles.finishScore} accessibilityLabel="score at finish">
+            {finishScore}
+          </Text>
+          <Text style={styles.finishNext}>Riding on into endless</Text>
+        </View>
+      ) : null}
       <Text style={styles.title}>Draft</Text>
       <Text style={styles.clock}>{formatTime(Math.ceil(remainingSec))}</Text>
       <Text style={styles.next}>{`Next: ${nextRoom}`}</Text>
@@ -165,6 +177,25 @@ export function DraftPanel({
 const styles = StyleSheet.create({
   panel: { flexGrow: 0, flexShrink: 1 },
   panelContent: { gap: 6, paddingVertical: 12 },
+  finish: {
+    alignItems: "center",
+    gap: 2,
+    marginBottom: 12,
+    paddingVertical: 10,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: HUD.pillAccent.border,
+    backgroundColor: HUD.pillAccent.fill,
+  },
+  finishTitle: {
+    fontFamily: HUD_MONO,
+    fontSize: 13,
+    letterSpacing: 2.5,
+    color: HUD.accent,
+    textTransform: "uppercase",
+  },
+  finishScore: { fontFamily: HUD_MONO, fontSize: 36, fontWeight: "700", color: HUD.text },
+  finishNext: { fontFamily: HUD_MONO, fontSize: 12, color: HUD.muted },
   title: {
     alignSelf: "center",
     fontFamily: HUD_MONO,

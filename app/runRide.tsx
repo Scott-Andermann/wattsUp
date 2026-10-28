@@ -17,7 +17,12 @@ import { crackConfigFor } from "@/game/runCards";
 import { bestRunScore, buildRunCommit, toRunResult } from "@/game/runCommit";
 import { roomKindAt } from "@/game/runFormat";
 import { holdBandWatts } from "@/game/runRooms";
-import { liveRoomMult, phaseRemainingSec, roomContext } from "@/game/runReducer";
+import {
+  finishBannerScore,
+  liveRoomMult,
+  phaseRemainingSec,
+  roomContext,
+} from "@/game/runReducer";
 import { useFreshTick } from "@/hooks/useFreshTick";
 import { useRideKeepAwake } from "@/hooks/useRideKeepAwake";
 import { saveSamplesQuietly } from "@/hooks/useRideRecorder";
@@ -88,7 +93,8 @@ function phaseTitle(phase: RunPhase): string {
  * A run. The reducer decides what the trainer should hold, a grade or an ERG
  * target; this screen writes it, on change and again after a reconnect, and
  * nothing for an unchanged command. Between rooms it shows the draft window's
- * cards. End sends the run to cooldown early. The cooldown shows the results against the personal best;
+ * cards, under the finish banner on the window after the finish. End sends the
+ * run to cooldown, as an endless crack does. The cooldown shows the results against the personal best;
  * Done saves the run and returns to the hub. In development builds the run
  * harness's `seed` and `warp` params make a run that is never saved.
  */
@@ -280,6 +286,7 @@ export default function RunRideScreen() {
             locked={phase.locked}
             remainingSec={phase.remainingSec}
             nextRoom={`Room ${phase.nextIndex} · ${roomName(roomKindAt(state.seed, phase.nextIndex))}`}
+            finishScore={finishBannerScore(state)}
             onPick={pick}
             onReady={ready}
           />

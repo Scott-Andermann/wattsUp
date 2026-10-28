@@ -393,6 +393,10 @@ describe("run ride screen", () => {
     await advance(LATCHED_GRIND_SEC - RAMP_STEP_SEC);
     expect(screen.getByText("Draft")).toBeTruthy();
     expect(mockWrites).toEqual(["target 237.5", `grade ${DRAFT_GRADE_PCT}`]);
+    // The window after the finish carries its banner, and previews endless.
+    expect(screen.getByText("Finish")).toBeTruthy();
+    expect(screen.getByLabelText("score at finish")).toHaveTextContent("63");
+    expect(screen.getByText("Next: Room 7 · Hold")).toBeTruthy();
   });
 
   it("releases the trainer on exit", async () => {
@@ -437,6 +441,7 @@ describe("run ride screen", () => {
     await advance(20);
     expect(screen.getByText("Draft")).toBeTruthy();
     expect(screen.getByText("01:30")).toBeTruthy();
+    expect(screen.queryByText("Finish")).toBeNull();
     expect(screen.queryByLabelText("shortfall")).toBeNull();
   });
 
