@@ -726,7 +726,7 @@ export interface RaceResult {
 // Roguelike run: ride-time state. The run screen and HUD read these.
 // ---------------------------------------------------------------------------
 
-export type RunRoomKind = "hold" | "climb" | "sprint";
+export type RunRoomKind = "hold" | "climb" | "sprint" | "grind";
 
 /** Every card a draft can offer. Order is CARD_POOL's (`game/runCards.ts`). */
 export type RunCardId =
@@ -743,7 +743,9 @@ export type RunCardId =
   | "glassLegs";
 
 /** What the trainer should hold right now. The screen writes it on change. */
-export type TrainerCommand = { mode: "sim"; gradePct: number };
+export type TrainerCommand =
+  | { mode: "sim"; gradePct: number }
+  | { mode: "erg"; watts: number };
 
 /** A room as it closed. */
 export interface RunRoomResult {
@@ -782,9 +784,12 @@ export type RunPhase =
       kind: "draft";
       /** 1-based index of the room the window leads into. */
       nextIndex: number;
-      /** Three distinct cards; the first is taken if the window runs out. */
+      /** Three distinct cards; the first is taken if the window runs out without a selection. */
       offer: RunCardId[];
+      /** Pending choice until Ready or expiry. */
       picked: RunCardId | null;
+      /** Ready has committed the choice; no further changes are allowed. */
+      locked: boolean;
       remainingSec: number;
     }
   | { kind: "cooldown" };

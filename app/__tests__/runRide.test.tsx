@@ -9,13 +9,14 @@ import { CARD_TEXT, offerCards } from "@/game/runCards";
 import {
   COOLDOWN_GRADE_PCT,
   DRAFT_GRADE_PCT,
+  DRAFT_SKIP_LEAD_SEC,
   DRAFT_WINDOW_SEC,
   MAIN_ROOM_COUNT,
   roomKindAt,
   WARMUP_GRADE_PCT,
   WARMUP_SEC,
 } from "@/game/runFormat";
-import { CLIMB_GRADE_PCT, HOLD_GRADE_PCT } from "@/game/runRooms";
+import { CLIMB_GRADE_PCT, ERG_SETTLE_SEC, HOLD_GRADE_PCT } from "@/game/runRooms";
 import { RUN_NAME, RUN_SIGNATURE } from "@/game/runCommit";
 import type {
   ConnectionStatus,
@@ -29,6 +30,8 @@ const LATCHED_ROOM_SEC = DEFAULT_CRACK_CONFIG.sustainedSec;
 /** The main run at 0 W: six cracked-out rooms, a draft window between each. */
 const LATCHED_MAIN_RUN_SEC =
   MAIN_ROOM_COUNT * LATCHED_ROOM_SEC + (MAIN_ROOM_COUNT - 1) * DRAFT_WINDOW_SEC;
+/** A Grind checks no crack until its trainer settles. */
+const LATCHED_GRIND_SEC = ERG_SETTLE_SEC + LATCHED_ROOM_SEC;
 
 // Synchronous React Query notifications, as in raceRide.test.tsx.
 notifyManager.setNotifyFunction((fn) => fn());
@@ -49,8 +52,19 @@ jest.mock("expo-router", () => ({
 let mockStatus: ConnectionStatus = "connected";
 let mockLastTick: SensorTick | null = null;
 let mockSimulated = false;
-const mockSetSimGrade = jest.fn().mockResolvedValue(undefined);
+// Every trainer write, in order, so a test can see the target land before ERG.
+const mockWrites: string[] = [];
+const mockSetSimGrade = jest.fn(async (gradePct: number) => {
+  mockWrites.push(`grade ${gradePct}`);
+});
+const mockSetTargetWatts = jest.fn(async (watts: number) => {
+  mockWrites.push(`target ${watts}`);
+});
+const mockSetErgEnabled = jest.fn(async (enabled: boolean) => {
+  mockWrites.push(`erg ${enabled}`);
+});
 const mockReleaseSim = jest.fn().mockResolvedValue(undefined);
+const mockReleaseErg = jest.fn().mockResolvedValue(undefined);
 const mockReconnect = jest.fn().mockResolvedValue(undefined);
 const mockAutoConnect = jest.fn().mockResolvedValue(undefined);
 
@@ -66,6 +80,9 @@ jest.mock("@/hooks/useTrainer", () => ({
     reconnect: mockReconnect,
     setSimGrade: mockSetSimGrade,
     releaseSim: mockReleaseSim,
+    setTargetWatts: mockSetTargetWatts,
+    setErgEnabled: mockSetErgEnabled,
+    releaseErg: mockReleaseErg,
   }),
 }));
 
@@ -172,6 +189,26 @@ const HOLD_FIRST_PLAIN_CRACK_MS = (() => {
   return now;
 })();
 
+/**
+ * A time whose seed draws a Hold, then a Grind, and whose first untapped draft
+ * auto-picks a card that leaves crack timing alone.
+ */
+const GRIND_SECOND_MS = (() => {
+  const fits = (seed: number) =>
+    roomKindAt(seed, 1) === "hold" &&
+    roomKindAt(seed, 2) === "grind" &&
+    !["secondWind", "glassLegs"].includes(offerCards(seed, 0, false)[0]);
+  let now = 0;
+  while (!fits(now % 2 ** 31)) now++;
+  return now;
+})();
+/** From the start to the opening of room 2, the Grind, at 0 W. */
+const TO_GRIND_SEC = WARMUP_SEC + LATCHED_ROOM_SEC + DRAFT_WINDOW_SEC;
+
+/** A room that cracks out LATCHED_ROOM_SEC after it opens at 0 W. */
+const cracksPlainly = (seed: number, roomIndex: number) =>
+  ["hold", "climb"].includes(roomKindAt(seed, roomIndex));
+
 /** Grades written so far, in order. */
 const gradesWritten = () => mockSetSimGrade.mock.calls.map(([g]) => g);
 
@@ -185,6 +222,10 @@ beforeEach(() => {
   mockBack.mockClear();
   mockSetSimGrade.mockClear();
   mockReleaseSim.mockClear();
+  mockSetTargetWatts.mockClear();
+  mockSetErgEnabled.mockClear();
+  mockReleaseErg.mockClear();
+  mockWrites.length = 0;
   mockReconnect.mockClear();
   mockCommitOutcome.mockClear();
   mockSaveSamples.mockClear();
@@ -258,16 +299,60 @@ describe("run ride screen", () => {
     expect(gradesWritten()).toEqual([HOLD_GRADE_PCT]);
   });
 
+  it("hands the trainer to ERG for a Grind, target first, and back to grade after it", async () => {
+    jest.setSystemTime(GRIND_SECOND_MS);
+    const { view } = renderScreen();
+    await view;
+
+    // The window before the Grind holds the grade until its lead.
+    await advance(TO_GRIND_SEC - DRAFT_SKIP_LEAD_SEC - 1);
+    expect(mockSetErgEnabled).not.toHaveBeenCalled();
+    mockWrites.length = 0;
+
+    await advance(1);
+    expect(mockWrites).toEqual(["target 250", "erg true"]);
+
+    // Steady through the room: nothing more until it cracks out.
+    await advance(DRAFT_SKIP_LEAD_SEC + LATCHED_GRIND_SEC - 1);
+    expect(screen.getByText("Grind")).toBeTruthy();
+    expect(mockWrites).toEqual(["target 250", "erg true"]);
+
+    await advance(1);
+    expect(screen.getByText("Draft")).toBeTruthy();
+    expect(mockWrites).toEqual(["target 250", "erg true", `grade ${DRAFT_GRADE_PCT}`]);
+  });
+
+  it("reasserts ERG after a reconnect mid-Grind", async () => {
+    jest.setSystemTime(GRIND_SECOND_MS);
+    const { view, tree } = renderScreen();
+    const { rerender } = await view;
+    await advance(TO_GRIND_SEC);
+    expect(screen.getByText("Grind")).toBeTruthy();
+    mockWrites.length = 0;
+
+    mockStatus = "disconnected";
+    await rerender(tree());
+    await advance(1);
+    expect(mockWrites).toEqual([]);
+
+    mockStatus = "connected";
+    await rerender(tree());
+    await act(async () => {});
+    expect(mockWrites).toEqual(["target 250", "erg true"]);
+  });
+
   it("releases the trainer on exit", async () => {
     const { view } = renderScreen();
     const { unmount } = await view;
     expect(mockReleaseSim).not.toHaveBeenCalled();
+    expect(mockReleaseErg).not.toHaveBeenCalled();
 
     await act(async () => {
       unmount();
     });
 
     expect(mockReleaseSim).toHaveBeenCalled();
+    expect(mockReleaseErg).toHaveBeenCalled();
   });
 
   it("shows the room name, time left, band, room points and run score", async () => {
@@ -381,9 +466,13 @@ describe("run ride screen", () => {
 
   it("offers the draft as tiles, and a picked Metronome triples the next Hold's mult", async () => {
     // The session seeds off the wall clock: start at a time whose first offer
-    // includes Metronome.
+    // includes Metronome, after a room that cracks out plainly and before a Hold.
+    const fits = (seed: number) =>
+      offerCards(seed, 0, false).includes("metronome") &&
+      cracksPlainly(seed, 1) &&
+      roomKindAt(seed, 2) === "hold";
     let now = 0;
-    while (!offerCards(now % 2 ** 31, 0, false).includes("metronome")) now++;
+    while (!fits(now % 2 ** 31)) now++;
     jest.setSystemTime(now);
     const { view } = renderScreen();
     await view;
@@ -399,19 +488,61 @@ describe("run ride screen", () => {
       expect(screen.getByLabelText(CARD_TEXT[id].name)).toBeTruthy();
     }
 
+    const other = offerCards(now % 2 ** 31, 0, false).find((id) => id !== "metronome")!;
+    await fireEvent.press(screen.getByLabelText(CARD_TEXT[other].name));
+    expect(screen.getByLabelText(`${CARD_TEXT[other].name}, 1 copy`)).toBeTruthy();
     await fireEvent.press(screen.getByLabelText("Metronome"));
+    expect(screen.queryByLabelText(`${CARD_TEXT[other].name}, 1 copy`)).toBeNull();
     expect(screen.getByLabelText("Metronome").props.accessibilityState).toMatchObject({
       selected: true,
     });
+    expect(screen.getByLabelText("Metronome, 1 copy")).toBeTruthy();
 
     await advance(DRAFT_WINDOW_SEC);
     expect(screen.getByText("Hold")).toBeTruthy();
     expect(screen.getByLabelText("mult")).toHaveTextContent("×3");
   });
 
+  it("allows changing the draft choice until Ready locks it for the transition", async () => {
+    const { view } = renderScreen();
+    await view;
+    await advance(WARMUP_SEC + LATCHED_ROOM_SEC);
+    const [first, second] = offerCards(HOLD_FIRST_PLAIN_CRACK_MS % 2 ** 31, 0, false);
+    const firstName = CARD_TEXT[first].name;
+    const secondName = CARD_TEXT[second].name;
+
+    await fireEvent.press(screen.getByLabelText(firstName));
+    await fireEvent.press(screen.getByLabelText(secondName));
+    expect(screen.getByLabelText(secondName).props.accessibilityState).toMatchObject({
+      selected: true,
+      disabled: false,
+    });
+    expect(screen.getByLabelText(`${secondName}, 1 copy`)).toBeTruthy();
+    expect(screen.queryByLabelText(`${firstName}, 1 copy`)).toBeNull();
+
+    await fireEvent.press(screen.getByLabelText("Ready"));
+    expect(screen.getByText("00:05")).toBeTruthy();
+    expect(screen.getByLabelText(firstName)).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Get ready" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Get ready" })).toHaveTextContent("Get ready");
+    await fireEvent.press(screen.getByLabelText(firstName));
+    expect(screen.getByLabelText(secondName).props.accessibilityState).toMatchObject({
+      selected: true,
+      disabled: true,
+    });
+    expect(screen.getByLabelText(`${secondName}, 1 copy`)).toBeTruthy();
+
+    await advance(DRAFT_SKIP_LEAD_SEC);
+    expect(screen.queryByText("Draft")).toBeNull();
+  });
+
   it("counts shortfall toward Glass Legs' shorter latch", async () => {
+    const fits = (seed: number) =>
+      offerCards(seed, 0, false).includes("glassLegs") &&
+      cracksPlainly(seed, 1) &&
+      cracksPlainly(seed, 2);
     let now = 0;
-    while (!offerCards(now % 2 ** 31, 0, false).includes("glassLegs")) now++;
+    while (!fits(now % 2 ** 31)) now++;
     jest.setSystemTime(now);
     const { view } = renderScreen();
     await view;

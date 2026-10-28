@@ -5,7 +5,7 @@ jest.mock("@/services/rideSamples", () => ({
 import { act, renderHook } from "@testing-library/react-native";
 
 import { DEFAULT_CRACK_CONFIG } from "@/game/crackDetector";
-import { DRAFT_SKIP_LEAD_SEC, WARMUP_GRADE_PCT, WARMUP_SEC } from "@/game/runFormat";
+import { DRAFT_SKIP_LEAD_SEC, roomKindAt, WARMUP_GRADE_PCT, WARMUP_SEC } from "@/game/runFormat";
 import { useRunSession } from "@/hooks/useRunSession";
 import type { SensorTick } from "@/utilities/types";
 
@@ -98,7 +98,7 @@ describe("useRunSession", () => {
     });
 
     expect(result.current.state.phase).toMatchObject({ kind: "draft", picked: card });
-    expect(result.current.state.cards).toEqual([{ id: card, consumed: false }]);
+    expect(result.current.state.cards).toEqual([]);
 
     await act(async () => {
       result.current.ready();
@@ -107,7 +107,9 @@ describe("useRunSession", () => {
     expect(result.current.state.phase).toMatchObject({
       kind: "draft",
       remainingSec: DRAFT_SKIP_LEAD_SEC,
+      locked: true,
     });
+    expect(result.current.state.cards).toEqual([{ id: card, consumed: false }]);
   });
 
   it("ignores Done outside the cooldown", async () => {
@@ -157,6 +159,10 @@ describe("useRunSession", () => {
   });
 
   it("devCrack closes the room uncleared and marks the run as a dev run", async () => {
+    // A clock whose seed opens on a Hold, a room with a crack floor.
+    let now = 1_000_000;
+    while (roomKindAt(now % 2 ** 31, 1) !== "hold") now++;
+    jest.setSystemTime(now);
     const { result } = await renderHook(() => useRunSession(tick(150), OPTS));
     await act(async () => {
       result.current.devSkip();

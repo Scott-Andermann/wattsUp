@@ -24,7 +24,7 @@ export const DRAFT_SKIP_LEAD_SEC = 5;
 export const MAIN_ROOM_COUNT = 6;
 
 /** Room kinds a run draws from. Only those built so far. */
-export const RUN_ROOM_KINDS: readonly RunRoomKind[] = ["hold", "climb", "sprint"];
+export const RUN_ROOM_KINDS: readonly RunRoomKind[] = ["hold", "climb", "sprint", "grind"];
 
 /**
  * A stable seed for one decision of a run. Each decision gets its own
