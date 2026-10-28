@@ -78,7 +78,7 @@ const SEED = seedWhere(
 );
 /** Opens on a Climb, a 240 s room like SEED's Hold. */
 const CLIMB_FIRST_SEED = seedWhere((s) => roomKindAt(s, 1) === "climb");
-const ctx = { ftp: FTP, massKg: MASS_KG, tailwind: false, allIn: false };
+const ctx = { ftp: FTP, massKg: MASS_KG, intensity: 1, tailwind: false, allIn: false };
 const par = climbParSpeedMps(ctx);
 
 /** A fresh run on SEED. */

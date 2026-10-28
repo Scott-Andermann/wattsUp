@@ -7,6 +7,7 @@ import {
   DRAFT_SKIP_LEAD_SEC,
   DRAFT_WINDOW_SEC,
   MAIN_ROOM_COUNT,
+  roomIntensity,
   roomKindAt,
   WARMUP_GRADE_PCT,
   WARMUP_SEC,
@@ -102,7 +103,11 @@ export function trainerCommand(state: RunState): TrainerCommand {
     case "draft": {
       if (phase.remainingSec > DRAFT_SKIP_LEAD_SEC) return { mode: "sim", gradePct: DRAFT_GRADE_PCT };
       const drafted = phase.locked ? state : takeCard(state, phase.picked ?? phase.offer[0]);
-      return roomCommand(roomKindAt(state.seed, phase.nextIndex), 0, nextRoomContext(drafted));
+      return roomCommand(
+        roomKindAt(state.seed, phase.nextIndex),
+        0,
+        nextRoomContext(drafted, phase.nextIndex),
+      );
     }
     case "cooldown":
       return { mode: "sim", gradePct: COOLDOWN_GRADE_PCT };
@@ -124,22 +129,26 @@ export function phaseRemainingSec(state: RunState): number | null {
   }
 }
 
-/** The current room's targets: its one-shots in a room, none outside one. */
+/**
+ * The current room's targets: its intensity and one-shots in a room; outside
+ * one, the main run's intensity and no one-shots.
+ */
 export function roomContext(state: RunState): RoomContext {
   const { phase } = state;
   const inRoom = phase.kind === "room";
   return {
     ftp: state.ftp,
     massKg: state.massKg,
+    intensity: inRoom ? roomIntensity(phase.index) : 1,
     tailwind: inRoom && phase.tailwind,
     allIn: inRoom && phase.allIn,
   };
 }
 
-/** The next room's targets: the pending one-shots it will take. */
-function nextRoomContext(state: RunState): RoomContext {
+/** Room `index`'s targets, before it opens: its intensity and the pending one-shots it will take. */
+function nextRoomContext(state: RunState, index: number): RoomContext {
   const { tailwind, allIn } = state.pending;
-  return { ftp: state.ftp, massKg: state.massKg, tailwind, allIn };
+  return { ftp: state.ftp, massKg: state.massKg, intensity: roomIntensity(index), tailwind, allIn };
 }
 
 /** What the drafted cards score `room` against, as the run stands. */
@@ -171,7 +180,7 @@ function burn(state: RunState, watts: number, dtSec: number): RunState {
  */
 function enterRoom(state: RunState, index: number): RunState {
   const roomKind = roomKindAt(state.seed, index);
-  const ctx = nextRoomContext(state);
+  const ctx = nextRoomContext(state, index);
   return {
     ...state,
     pending: { ...state.pending, tailwind: false, allIn: false },
@@ -204,7 +213,7 @@ function nextSpeedMps(state: RunState, room: RoomPhase, watts: number, dtSec: nu
   if (room.roomKind !== "climb") return room.speedMps;
   return advanceVirtualSpeed({
     watts,
-    gradePct: climbGradePct(room),
+    gradePct: climbGradePct(roomContext(state)),
     massKg: state.massKg,
     speedMps: room.speedMps,
     dt: dtSec,

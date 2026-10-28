@@ -68,7 +68,7 @@ describe("competentRunWatts", () => {
         roomKind: "climb",
         elapsedSec: 0,
         basePoints: 0,
-        speedMps: climbParSpeedMps({ ftp: FTP, massKg: MASS_KG, allIn: false }),
+        speedMps: climbParSpeedMps({ ftp: FTP, massKg: MASS_KG, intensity: 1, allIn: false }),
         shortfallSec: 0,
         shortfallTotalSec: 0,
         recent: [],
