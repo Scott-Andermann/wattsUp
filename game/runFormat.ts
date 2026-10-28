@@ -23,8 +23,12 @@ export const DRAFT_SKIP_LEAD_SEC = 5;
 /** Rooms in the main run. Closing the last one is the finish. */
 export const MAIN_ROOM_COUNT = 6;
 
-/** Room kinds a run draws from. Only those built so far. */
-export const RUN_ROOM_KINDS: readonly RunRoomKind[] = ["hold", "climb", "sprint", "grind"];
+/** Every block rides each of these once before its boss. */
+export const REGULAR_ROOM_KINDS: readonly RunRoomKind[] = ["hold", "climb", "sprint", "grind"];
+/** The one extra room a block adds is one of these. */
+export const EXTRA_ROOM_KINDS: readonly RunRoomKind[] = ["hold", "climb", "grind"];
+/** The last room of every block. */
+export const BOSS_ROOM_KIND: RunRoomKind = "ramp";
 
 /**
  * A stable seed for one decision of a run. Each decision gets its own
@@ -35,21 +39,23 @@ export function mixSeed(seed: number, salt: string, index: number): number {
 }
 
 /**
- * Rooms for block `blockIndex` (0-based), a main run's worth each. Every kind
- * is drawn uniformly from those that differ from the room before it, the last
- * of the previous block included, so no kind runs back to back.
+ * Rooms for block `blockIndex` (0-based), a main run's worth each: every
+ * regular kind once plus one extra, shuffled, then the boss. A shuffle that
+ * puts a kind back to back is redrawn. The boss is never among the rooms
+ * before it, so a block boundary cannot repeat a kind either.
  */
 export function roomBlock(seed: number, blockIndex: number): RunRoomKind[] {
-  let previous: RunRoomKind | null =
-    blockIndex > 0 ? roomBlock(seed, blockIndex - 1)[MAIN_ROOM_COUNT - 1] : null;
   const rng = mulberry32(mixSeed(seed, "block", blockIndex));
-  const block: RunRoomKind[] = [];
-  for (let i = 0; i < MAIN_ROOM_COUNT; i++) {
-    const choices = RUN_ROOM_KINDS.filter((kind) => kind !== previous);
-    previous = choices[Math.floor(rng() * choices.length)];
-    block.push(previous);
-  }
-  return block;
+  const extra = EXTRA_ROOM_KINDS[Math.floor(rng() * EXTRA_ROOM_KINDS.length)];
+  const rooms = [...REGULAR_ROOM_KINDS, extra];
+  do {
+    // Fisher–Yates.
+    for (let i = rooms.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [rooms[i], rooms[j]] = [rooms[j], rooms[i]];
+    }
+  } while (rooms.some((kind, i) => i > 0 && kind === rooms[i - 1]));
+  return [...rooms, BOSS_ROOM_KIND];
 }
 
 /** 1-based room index → kind. */

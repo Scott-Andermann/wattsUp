@@ -153,6 +153,8 @@ fails if a citation stops resolving, so update this block in the same commit as 
   `game/runRooms.ts#crackFloorWatts`
 - **ERG settle** — the opening seconds of an ERG room, while the trainer finds its target:
   the room earns nothing and has no crack floor. `game/runRooms.ts#ERG_SETTLE_SEC`
+- **boss** — the last room of every block of six, always the Ramp: ERG stepping up from
+  90 % to 120 % FTP, paid per step survived. `game/runFormat.ts#BOSS_ROOM_KIND`
 - **finish** — the end of the main run, reached when its last room closes; the run's score
   is banked there as the score at finish. `game/runFormat.ts#MAIN_ROOM_COUNT`
 - **card** — a drafted modifier that changes how a run's rooms score or play; copies stack.
@@ -177,7 +179,7 @@ fails if a citation stops resolving, so update this block in the same commit as 
 - **split** — per-segment elapsed time and average watts on a course ride.
   `game/courseSplits.ts#creditSplit`
 - **ERG** — trainer mode where the app writes an absolute watt target and the trainer holds
-  it regardless of cadence. Used by power workouts and a run's Grind.
+  it regardless of cadence. Used by power workouts and a run's Grind and Ramp.
   `services/ble/ftmsControl.ts#setTargetPower`
 - **simulation grade** — trainer mode where the app writes gradient and physical constants
   and resistance follows the terrain. Used by course rides.

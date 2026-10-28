@@ -16,7 +16,14 @@ import {
   WARMUP_GRADE_PCT,
   WARMUP_SEC,
 } from "@/game/runFormat";
-import { CLIMB_GRADE_PCT, ERG_SETTLE_SEC, HOLD_GRADE_PCT } from "@/game/runRooms";
+import {
+  CLIMB_GRADE_PCT,
+  ERG_SETTLE_SEC,
+  HOLD_GRADE_PCT,
+  RAMP_STEP_SEC,
+  SPRINT_GRADE_PCT,
+  SPRINT_SEC,
+} from "@/game/runRooms";
 import { RUN_NAME, RUN_SIGNATURE } from "@/game/runCommit";
 import type {
   ConnectionStatus,
@@ -28,11 +35,16 @@ import type {
 
 /** With no tick the clock resolves 0 W, so every room cracks out this long after it opens. */
 const LATCHED_ROOM_SEC = DEFAULT_CRACK_CONFIG.sustainedSec;
-/** The main run at 0 W: six cracked-out rooms, a draft window between each. */
-const LATCHED_MAIN_RUN_SEC =
-  MAIN_ROOM_COUNT * LATCHED_ROOM_SEC + (MAIN_ROOM_COUNT - 1) * DRAFT_WINDOW_SEC;
-/** A Grind checks no crack until its trainer settles. */
+/** An ERG room, Grind or Ramp, checks no crack until its trainer settles. */
 const LATCHED_GRIND_SEC = ERG_SETTLE_SEC + LATCHED_ROOM_SEC;
+/**
+ * HOLD_FIRST_PLAIN_CRACK_MS's main run at 0 W: Hold, Climb and Hold crack out,
+ * the Sprint has no crack floor and rides its full length, the Grind and the
+ * Ramp crack out after their settle; a draft window between each.
+ */
+const TO_RAMP_SEC =
+  3 * LATCHED_ROOM_SEC + SPRINT_SEC + LATCHED_GRIND_SEC + (MAIN_ROOM_COUNT - 1) * DRAFT_WINDOW_SEC;
+const LATCHED_MAIN_RUN_SEC = TO_RAMP_SEC + LATCHED_GRIND_SEC;
 
 // Synchronous React Query notifications, as in raceRide.test.tsx.
 notifyManager.setNotifyFunction((fn) => fn());
@@ -171,23 +183,26 @@ const runOutcome = (score: number): StoredRideOutcome => ({
 
 /**
  * The session seeds off the wall clock. Start at a time whose seed draws Hold,
- * Climb, Hold, ... and whose untapped drafts never auto-pick a card that
- * changes crack timing or a room's or window's shape, so at 0 W every room
- * cracks out LATCHED_ROOM_SEC after it opens, nor Mountain Goat, the one score
- * card a 0 W Climb would feel. The first window's second card is one the hand
- * keeps, not a one-shot.
+ * Climb, Hold, Sprint, Grind and the Ramp, and whose untapped drafts never
+ * auto-pick a card that changes crack timing or a room's or window's shape, so
+ * at 0 W every room but the Sprint cracks out on the default latch; nor
+ * Mountain Goat or Snowball, the score cards a 0 W run would feel (the Sprint
+ * clears, so Snowball would lift the Grind and the Ramp). The first window's
+ * second card is one the hand keeps, not a one-shot.
  */
 const HOLD_FIRST_PLAIN_CRACK_MS = (() => {
   const changesZeroWattRun = (id: RunCardId) =>
-    id === "secondWind" || id === "glassLegs" || id === "mountainGoat" || isOneShot(id);
+    id === "secondWind" ||
+    id === "glassLegs" ||
+    id === "mountainGoat" ||
+    id === "snowball" ||
+    isOneShot(id);
   const autoPicks = (seed: number) =>
     Array.from({ length: MAIN_ROOM_COUNT - 1 }, (_, i) => offerCards(seed, i, false)[0]);
-  const holdClimb = (seed: number) =>
-    Array.from({ length: MAIN_ROOM_COUNT }, (_, i) => roomKindAt(seed, i + 1)).every(
-      (kind, i) => kind === (i % 2 === 0 ? "hold" : "climb"),
-    );
+  const rooms = (seed: number) =>
+    Array.from({ length: MAIN_ROOM_COUNT }, (_, i) => roomKindAt(seed, i + 1)).join();
   const fits = (seed: number) =>
-    holdClimb(seed) &&
+    rooms(seed) === "hold,climb,hold,sprint,grind,ramp" &&
     !autoPicks(seed).some(changesZeroWattRun) &&
     !isOneShot(offerCards(seed, 0, false)[1]);
   let now = 0;
@@ -267,12 +282,14 @@ describe("run ride screen", () => {
     expect(gradesWritten()).toEqual([WARMUP_GRADE_PCT, HOLD_GRADE_PCT, DRAFT_GRADE_PCT]);
 
     await advance(LATCHED_MAIN_RUN_SEC - LATCHED_ROOM_SEC);
-    // This clock's seed alternates Hold and Climb from a Hold.
-    const rooms = [1, 2, 3].flatMap(() => [HOLD_GRADE_PCT, CLIMB_GRADE_PCT]);
+    // Hold, Climb, Hold, Sprint, then the Grind and the Ramp, which write ERG, not a grade.
     expect(gradesWritten()).toEqual([
       WARMUP_GRADE_PCT,
-      ...rooms.slice(0, -1).flatMap((grade) => [grade, DRAFT_GRADE_PCT]),
-      CLIMB_GRADE_PCT,
+      ...[HOLD_GRADE_PCT, CLIMB_GRADE_PCT, HOLD_GRADE_PCT, SPRINT_GRADE_PCT].flatMap((grade) => [
+        grade,
+        DRAFT_GRADE_PCT,
+      ]),
+      DRAFT_GRADE_PCT,
       COOLDOWN_GRADE_PCT,
     ]);
   });
@@ -348,6 +365,28 @@ describe("run ride screen", () => {
     expect(mockWrites).toEqual(["target 250", "erg true"]);
   });
 
+  it("raises the Ramp's ERG target at each step, and hands back to grade at the crack", async () => {
+    const { view } = renderScreen();
+    await view;
+
+    await advance(WARMUP_SEC + TO_RAMP_SEC - DRAFT_SKIP_LEAD_SEC - 1);
+    mockWrites.length = 0;
+    await advance(1);
+    expect(mockWrites).toEqual(["target 225", "erg true"]);
+
+    await advance(DRAFT_SKIP_LEAD_SEC + RAMP_STEP_SEC - 1);
+    expect(screen.getByText("Ramp")).toBeTruthy();
+    mockWrites.length = 0;
+
+    await advance(1);
+    expect(mockWrites).toEqual(["target 237.5"]);
+
+    // At 0 W it cracks out after its settle, into the cooldown.
+    await advance(LATCHED_GRIND_SEC - RAMP_STEP_SEC);
+    expect(screen.getByText("Cooldown")).toBeTruthy();
+    expect(mockWrites).toEqual(["target 237.5", `grade ${COOLDOWN_GRADE_PCT}`]);
+  });
+
   it("releases the trainer on exit", async () => {
     const { view } = renderScreen();
     const { unmount } = await view;
@@ -411,12 +450,13 @@ describe("run ride screen", () => {
     expect(commit.freeRide).toBe(true);
     expect(commit.cracked).toBe(false);
     expect(commit.endReason).toBe("completed");
-    // At 0 W every room cracked out: ridden, not cleared, yet the finish was reached.
-    // Only the three Climbs scored, coasting from par to a stall: 3 each.
+    // At 0 W every room but the Sprint cracked out, yet the finish was reached.
+    // The Climb scored 3, coasting from par to a stall; the Grind 30, a point a
+    // second from its settle to the crack; the Ramp 30, for the step it survived.
     expect(commit.runResult).toMatchObject({
       roomsRidden: MAIN_ROOM_COUNT,
-      roomsCleared: 0,
-      scoreAtFinish: 9,
+      roomsCleared: 1,
+      scoreAtFinish: 63,
     });
     // Samples go quietly, after the outcome.
     expect(mockSaves).toEqual(["outcome", "samples"]);

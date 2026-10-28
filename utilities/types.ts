@@ -726,7 +726,7 @@ export interface RaceResult {
 // Roguelike run: ride-time state. The run screen and HUD read these.
 // ---------------------------------------------------------------------------
 
-export type RunRoomKind = "hold" | "climb" | "sprint" | "grind";
+export type RunRoomKind = "hold" | "climb" | "sprint" | "grind" | "ramp";
 
 /** Every card a draft can offer. Order is CARD_POOL's (`game/runCards.ts`). */
 export type RunCardId =

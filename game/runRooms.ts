@@ -23,6 +23,16 @@ export const GRIND_SEC = 180;
 /** Share of FTP a Grind holds in ERG. */
 export const GRIND_PCT = 1.0;
 
+/** The boss: ERG from RAMP_START_PCT of FTP, up RAMP_STEP_PCT every RAMP_STEP_SEC to RAMP_CAP_PCT. */
+export const RAMP_START_PCT = 0.9;
+export const RAMP_STEP_PCT = 0.05;
+export const RAMP_CAP_PCT = 1.2;
+export const RAMP_STEP_SEC = 30;
+/** Paid as each step is completed. */
+export const RAMP_POINTS_PER_STEP = 30;
+/** 0.90 → 1.20 in 0.05 steps: seven. */
+const RAMP_STEPS = Math.round((RAMP_CAP_PCT - RAMP_START_PCT) / RAMP_STEP_PCT) + 1;
+
 /**
  * Opening seconds of an ERG room in which the trainer settles onto its target:
  * no points and no crack floor.
@@ -69,12 +79,14 @@ export function roomDurationSec(kind: RunRoomKind): number {
       return GRIND_SEC;
     case "sprint":
       return SPRINT_SEC;
+    case "ramp":
+      return RAMP_STEPS * RAMP_STEP_SEC;
   }
 }
 
 export function roomCommand(
   kind: RunRoomKind,
-  _elapsedSec: number,
+  elapsedSec: number,
   ctx: RoomContext,
 ): TrainerCommand {
   switch (kind) {
@@ -86,7 +98,28 @@ export function roomCommand(
       return { mode: "erg", watts: grindWatts(ctx) };
     case "sprint":
       return { mode: "sim", gradePct: riddenGrade(SPRINT_GRADE_PCT, ctx) };
+    case "ramp":
+      return { mode: "erg", watts: rampWatts(elapsedSec, ctx) };
   }
+}
+
+/** Ramp steps completed by `elapsedSec` into the room. */
+export function rampStepsSurvived(elapsedSec: number): number {
+  return Math.min(RAMP_STEPS, Math.floor(elapsedSec / RAMP_STEP_SEC));
+}
+
+/**
+ * The Ramp's ERG target at `elapsedSec`: the current step, held at the cap once
+ * reached. All In and Tailwind scale it as they do a Grind's.
+ */
+export function rampWatts(
+  elapsedSec: number,
+  ctx: Pick<RoomContext, "ftp" | "allIn" | "tailwind">,
+): number {
+  const step = Math.min(RAMP_STEPS - 1, rampStepsSurvived(elapsedSec));
+  // Summed rather than multiplied by (start + step × pct), which drifts off the half-watt.
+  const base = ctx.ftp * RAMP_START_PCT + ctx.ftp * RAMP_STEP_PCT * step;
+  return base * targetScale(ctx) * (ctx.tailwind ? TAILWIND_ERG_SCALE : 1);
 }
 
 /** [low, high] watts of the Hold band. */
@@ -122,7 +155,8 @@ export function climbParSpeedMps(ctx: Pick<RoomContext, "ftp" | "massKg" | "allI
  * Watts the shared crack detector measures this room's shortfall against.
  * Hold: the band's low edge. Climb: CLIMB_FLOOR_PCT of FTP. Sprint: null, no
  * crack check, so it never latches. Grind: the ERG target, once the trainer
- * has settled. Null means no crack check.
+ * has settled. Ramp: the current step's target, once settled at the room's
+ * open. Null means no crack check.
  */
 export function crackFloorWatts(
   kind: RunRoomKind,
@@ -136,6 +170,8 @@ export function crackFloorWatts(
       return ctx.ftp * CLIMB_FLOOR_PCT * targetScale(ctx);
     case "grind":
       return elapsedSec < ERG_SETTLE_SEC ? null : grindWatts(ctx);
+    case "ramp":
+      return elapsedSec < ERG_SETTLE_SEC ? null : rampWatts(elapsedSec, ctx);
     case "sprint":
       return null;
   }
@@ -146,7 +182,7 @@ export function crackFloorWatts(
  * Climb is time-boxed, so it pays for speed: each second earns virtual speed
  * over par. A Sprint earns nothing per sample; sprintPoints scores it. A Grind
  * pays each second survived past the settle; its crack floor is what holds the
- * rider to the target.
+ * rider to the target. A Ramp pays RAMP_POINTS_PER_STEP as each step completes.
  */
 export function accruePoints(
   kind: RunRoomKind,
@@ -165,6 +201,11 @@ export function accruePoints(
       return dtSec * (speedMps / climbParSpeedMps(ctx));
     case "grind":
       return Math.max(0, elapsedSec + dtSec - Math.max(elapsedSec, ERG_SETTLE_SEC));
+    case "ramp":
+      return (
+        RAMP_POINTS_PER_STEP *
+        (rampStepsSurvived(elapsedSec + dtSec) - rampStepsSurvived(elapsedSec))
+      );
     case "sprint":
       return 0;
   }

@@ -1,12 +1,18 @@
 import {
+  BOSS_ROOM_KIND,
+  EXTRA_ROOM_KINDS,
   MAIN_ROOM_COUNT,
   mixSeed,
+  REGULAR_ROOM_KINDS,
   roomBlock,
   roomKindAt,
-  RUN_ROOM_KINDS,
 } from "@/game/runFormat";
+import type { RunRoomKind } from "@/utilities/types";
 
 const SEEDS = Array.from({ length: 200 }, (_, i) => i * 7919 + 1);
+
+const count = (rooms: RunRoomKind[], kind: RunRoomKind) =>
+  rooms.filter((room) => room === kind).length;
 
 describe("mixSeed", () => {
   it("is stable for the same inputs", () => {
@@ -21,21 +27,42 @@ describe("mixSeed", () => {
 });
 
 describe("roomBlock", () => {
-  it("draws only the room kinds that exist so far", () => {
-    expect(RUN_ROOM_KINDS).toEqual(["hold", "climb", "sprint", "grind"]);
+  it("pins the composition", () => {
+    expect(REGULAR_ROOM_KINDS).toEqual(["hold", "climb", "sprint", "grind"]);
+    expect(EXTRA_ROOM_KINDS).toEqual(["hold", "climb", "grind"]);
+    expect(BOSS_ROOM_KIND).toBe("ramp");
+    expect(MAIN_ROOM_COUNT).toBe(6);
   });
 
-  it("holds a main run's worth of rooms, drawn from those kinds", () => {
-    for (const seed of SEEDS.slice(0, 20)) {
+  it("closes every block with the Ramp, over 200 seeds", () => {
+    for (const seed of SEEDS) {
       const block = roomBlock(seed, 0);
       expect(block).toHaveLength(MAIN_ROOM_COUNT);
-      for (const kind of block) expect(RUN_ROOM_KINDS).toContain(kind);
+      expect(block[MAIN_ROOM_COUNT - 1]).toBe("ramp");
+      expect(roomBlock(seed, 1)[MAIN_ROOM_COUNT - 1]).toBe("ramp");
     }
   });
 
-  it("draws every kind, the Sprint included, over 200 seeds", () => {
-    const drawn = new Set(SEEDS.flatMap((seed) => roomBlock(seed, 0)));
-    expect([...drawn].sort()).toEqual([...RUN_ROOM_KINDS].sort());
+  it("rides each regular kind once plus one extra Hold, Climb or Grind before it, over 200 seeds", () => {
+    for (const seed of SEEDS) {
+      const rooms = roomBlock(seed, 0).slice(0, MAIN_ROOM_COUNT - 1);
+      expect(count(rooms, "sprint")).toBe(1);
+      expect(count(rooms, "ramp")).toBe(0);
+      const doubled = (["hold", "climb", "grind"] as const).filter((k) => count(rooms, k) === 2);
+      const single = (["hold", "climb", "grind"] as const).filter((k) => count(rooms, k) === 1);
+      expect(doubled).toHaveLength(1);
+      expect(single).toHaveLength(2);
+    }
+  });
+
+  it("draws each extra kind over 200 seeds", () => {
+    const extras = new Set(
+      SEEDS.map((seed) => {
+        const rooms = roomBlock(seed, 0);
+        return (["hold", "climb", "grind"] as const).find((k) => count(rooms, k) === 2);
+      }),
+    );
+    expect([...extras].sort()).toEqual(["climb", "grind", "hold"]);
   });
 
   it("is the same block for the same seed", () => {
@@ -53,7 +80,7 @@ describe("roomKindAt", () => {
   it("reads 1-based rooms out of consecutive blocks", () => {
     const seed = 99;
     expect(roomKindAt(seed, 1)).toBe(roomBlock(seed, 0)[0]);
-    expect(roomKindAt(seed, MAIN_ROOM_COUNT)).toBe(roomBlock(seed, 0)[MAIN_ROOM_COUNT - 1]);
+    expect(roomKindAt(seed, MAIN_ROOM_COUNT)).toBe("ramp");
     expect(roomKindAt(seed, MAIN_ROOM_COUNT + 1)).toBe(roomBlock(seed, 1)[0]);
   });
 
